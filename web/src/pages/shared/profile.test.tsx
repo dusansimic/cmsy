@@ -105,15 +105,22 @@ test("signs out when the session of this device ends", async () => {
   expect(endMySession).toHaveBeenCalledExactlyOnceWith("s1");
 });
 
-test("connects the provider and shows the result", async () => {
+test("asks for the password before it connects the provider", async () => {
   const assign = vi.spyOn(browser, "assign").mockImplementation(() => {});
+  const startProviderLink = vi.fn<(password: string) => void>();
   const screen = await renderApp({
     path: "/t/bakery/profile?error=email_not_verified",
     auth: { getLoginPage: () => loginPage("bakery", "Company login") },
     profile: {
       getMe: () => ({ user: anna, tenant }),
       listMySessions: () => ({}),
-      startProviderLink: () => ({ url: "https://id.example.com/authorize" }),
+      startProviderLink: ({ currentPassword }) => {
+        startProviderLink(currentPassword);
+        if (currentPassword === "wrong") {
+          throw reasonError(ErrorReason.WRONG_PASSWORD, Code.InvalidArgument);
+        }
+        return { url: "https://id.example.com/authorize" };
+      },
     },
   });
 
@@ -121,8 +128,39 @@ test("connects the provider and shows the result", async () => {
     .element(screen.getByRole("alert"))
     .toHaveTextContent("The provider did not verify your email address.");
   await screen.getByRole("button", { name: "Connect Company login" }).click();
+  const dialog = screen.getByRole("dialog");
+  const password = dialog.getByLabelText("Current password");
+  await expect.element(password).toHaveAttribute("autocomplete", "current-password");
 
-  await expect.poll(() => assign.mock.calls.length).toBe(1);
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect.element(password).toHaveAccessibleDescription("Enter a value.");
+  expect(startProviderLink).not.toHaveBeenCalled();
+
+  await password.fill("wrong");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect.element(password).toHaveAccessibleDescription("The current password is wrong.");
+  expect(assign).not.toHaveBeenCalled();
+
+  await password.fill("the old password");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+
+  await expect.poll(() => assign.mock.calls).toEqual([["https://id.example.com/authorize"]]);
+  expect(startProviderLink.mock.calls).toEqual([["wrong"], ["the old password"]]);
+});
+
+test("does not connect an account without a password", async () => {
+  const screen = await renderApp({
+    path: "/t/bakery/profile",
+    auth: { getLoginPage: () => loginPage("bakery", "Company login") },
+    profile: {
+      getMe: () => ({ user: { ...anna, hasPassword: false }, tenant }),
+      listMySessions: () => ({}),
+    },
+  });
+
+  await expect
+    .element(screen.getByRole("button", { name: "Connect Company login" }))
+    .toBeDisabled();
 });
 
 test("does not disconnect an account without a password", async () => {

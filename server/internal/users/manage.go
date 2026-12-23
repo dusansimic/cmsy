@@ -182,11 +182,11 @@ func (s userService) InviteUser(ctx context.Context, req *cmsyv1.InviteUserReque
 	var slug string
 	err := s.manage(ctx, func(c change) error {
 		slug = c.tenant.Slug
-		_, err := c.q.GetUserByEmail(ctx, platformdb.GetUserByEmailParams{TenantID: &c.tenant.ID, Email: email})
-		if err == nil {
+		user, err := c.q.GetUserByEmail(ctx, platformdb.GetUserByEmailParams{TenantID: &c.tenant.ID, Email: email})
+		if err == nil && !onlyAskedForAccess(user) {
 			return emailTaken()
 		}
-		if !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		now := time.Now()
@@ -217,6 +217,13 @@ func (s userService) InviteUser(ctx context.Context, req *cmsyv1.InviteUserReque
 		Invite: inviteMessage(invite),
 		Link:   auth.Link(s.publicURL, "/t/"+slug+"/invite", token),
 	}, nil
+}
+
+// onlyAskedForAccess is true for a user who never got in. Anyone can ask for
+// access with the email of another person, so an invite wins. AcceptInvite
+// removes this user. The query DeleteUserWithoutLogin has the same rule.
+func onlyAskedForAccess(u platformdb.PlatformUser) bool {
+	return u.LastLoginAt == nil && (u.Status == auth.StatusPending || u.Status == auth.StatusRejected)
 }
 
 func (s userService) ListInvites(ctx context.Context, _ *cmsyv1.ListInvitesRequest) (*cmsyv1.ListInvitesResponse, error) {

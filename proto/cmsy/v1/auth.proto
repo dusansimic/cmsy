@@ -71,12 +71,14 @@ service AuthService {
   rpc GetInvite(GetInviteRequest) returns (GetInviteResponse) {
     option (cmsy.v1.access) = {public: true};
   }
-  // AcceptInvite makes the user and logs in. The link works one time.
+  // AcceptInvite makes the user and logs in. The link works one time. It
+  // removes a user with this email who only asked for access.
   rpc AcceptInvite(AcceptInviteRequest) returns (AcceptInviteResponse) {
     option (cmsy.v1.access) = {public: true};
   }
   // ResetPassword uses a password reset link. It ends all sessions of the user
-  // and then logs in.
+  // and then logs in. If the user had a password, it also removes the connection
+  // with the login provider.
   rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse) {
     option (cmsy.v1.access) = {public: true};
   }

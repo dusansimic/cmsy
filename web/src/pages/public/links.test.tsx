@@ -151,6 +151,9 @@ test("sets a new password and shows a used link", async () => {
     profile,
   });
 
+  await expect
+    .element(screen.getByText("connect the provider again on your profile page", { exact: false }))
+    .toBeVisible();
   await screen.getByLabelText("New password").fill("a long password");
   await screen.getByRole("button", { name: "Set password" }).click();
   await expect
@@ -170,6 +173,10 @@ test("resets the password of the deployment administrator", async () => {
   const screen = await renderApp({ path: "/admin/reset#token" });
 
   await expect.element(screen.getByRole("heading", { name: "Set a new password" })).toBeVisible();
+  // This account has no login provider.
+  await expect
+    .element(screen.getByText("connect the provider again", { exact: false }))
+    .not.toBeInTheDocument();
 });
 
 test("leads to the setup from the start page", async () => {

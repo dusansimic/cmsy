@@ -154,10 +154,15 @@ func (s authService) StartProviderLogin(ctx context.Context, _ *cmsyv1.StartProv
 	return &cmsyv1.StartProviderLoginResponse{Url: url}, nil
 }
 
-func (s profileService) StartProviderLink(ctx context.Context, _ *cmsyv1.StartProviderLinkRequest) (*cmsyv1.StartProviderLinkResponse, error) {
+func (s profileService) StartProviderLink(ctx context.Context, req *cmsyv1.StartProviderLinkRequest) (*cmsyv1.StartProviderLinkResponse, error) {
 	call := auth.CallFrom(ctx)
 	tenant, err := call.TargetTenant()
 	if err != nil {
+		return nil, err
+	}
+	// A change or reset of the password after this check ends the other
+	// sessions, and the callback needs the session.
+	if _, err := s.checkCurrentPassword(ctx, call, req.GetCurrentPassword()); err != nil {
 		return nil, err
 	}
 	var row platformdb.PlatformIdp
@@ -191,6 +196,10 @@ func (s profileService) UnlinkProvider(ctx context.Context, _ *cmsyv1.UnlinkProv
 	}
 	err = call.Tx(ctx, s.db, func(tx pgx.Tx) error {
 		q := platformdb.New(tx)
+		// A login at the provider that runs now must not use the old identity.
+		if err := q.LockProvider(ctx, tenant.ID); err != nil {
+			return err
+		}
 		user, err := q.LockUser(ctx, platformdb.LockUserParams{ID: call.User.ID, TenantID: &tenant.ID})
 		if err != nil {
 			return err

@@ -60,6 +60,14 @@ UPDATE platform.users SET last_login_at = @now, password_hash = @password_hash
 WHERE id = @id AND tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
 RETURNING *;
 
+-- name: DeleteUserWithoutLogin :one
+-- Removes a user who only asked for access and never logged in. The identity
+-- goes away with the user.
+DELETE FROM platform.users
+WHERE tenant_id = @tenant_id AND email = @email
+    AND status IN ('pending', 'rejected') AND last_login_at IS NULL
+RETURNING *;
+
 -- name: ListTenantUserCounts :many
 SELECT tenant_id,
     count(*) FILTER (WHERE status = 'active') AS active,

@@ -5,6 +5,7 @@ package db_test
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"uuid"
 
@@ -135,7 +136,6 @@ func TestAccountTables(t *testing.T) {
 		t.Errorf("a sees the users %v", got)
 	}
 	for what, statement := range map[string]string{
-		"delete users":   "DELETE FROM platform.users",
 		"move a user":    "UPDATE platform.users SET tenant_id = NULL",
 		"change session": "UPDATE platform.sessions SET expires_at = now()",
 	} {
@@ -150,6 +150,36 @@ func TestAccountTables(t *testing.T) {
 	}
 	if got := values(t, d, b, "SELECT email FROM platform.users"); !slices.Equal(got, []string{"x@example.com"}) {
 		t.Errorf("emails of b = %v", got)
+	}
+
+	// A tenant can delete only a user who asked for access and never logged
+	// in. The deployment cannot delete users.
+	wantCode(t, "delete users as the deployment", refused, deployment("DELETE FROM platform.users"))
+	for i, c := range []struct {
+		status   string
+		loggedIn bool
+	}{
+		{"pending", false}, {"rejected", false}, {"active", false}, {"disabled", false}, {"rejected", true},
+	} {
+		for _, tenant := range []db.Tenant{a, b} {
+			err := deployment(`INSERT INTO platform.users (tenant_id, email, name, role, status, last_login_at)
+				VALUES ($1, $2, 'x', 'writer', $3, CASE WHEN $4 THEN now() END)`,
+				tenant.ID, strconv.Itoa(i)+"@example.com", c.status, c.loggedIn)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := run(t, d, a, "DELETE FROM platform.users"); err != nil {
+		t.Fatal(err)
+	}
+	const emails = "SELECT email FROM platform.users ORDER BY email"
+	kept := []string{"2@example.com", "3@example.com", "4@example.com", "y@example.com"}
+	if got := values(t, d, a, emails); !slices.Equal(got, kept) {
+		t.Errorf("a keeps %v", got)
+	}
+	if got := values(t, d, b, emails); len(got) != 6 {
+		t.Errorf("b keeps %v", got)
 	}
 }
 

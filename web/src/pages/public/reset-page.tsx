@@ -67,6 +67,9 @@ function Reset() {
       {token ? (
         <div className="space-y-6">
           <PageHeading title={t("reset.title")}>{t("reset.lead")}</PageHeading>
+          {!scope.deployment && (
+            <p className="text-sm text-muted-foreground">{t("reset.provider")}</p>
+          )}
           <ResetForm key={token} token={token} />
         </div>
       ) : (

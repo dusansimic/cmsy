@@ -279,7 +279,8 @@ func TestTenants(t *testing.T) {
 		t.Errorf("tenants = %v", list.GetTenants())
 	}
 
-	// The log of the deployment has its own events only.
+	// The log of the deployment has its own events and the new tenants. The events
+	// of the deleted tenant are gone.
 	events, err := root.audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{})
 	must(t, err)
 	var actions []string
@@ -290,7 +291,7 @@ func TestTenants(t *testing.T) {
 			t.Errorf("event = %v", e)
 		}
 	}
-	if want := []string{"tenant.deleted", "setup.completed"}; !slices.Equal(actions, want) {
+	if want := []string{"tenant.deleted", "tenant.created", "setup.completed"}; !slices.Equal(actions, want) {
 		t.Errorf("actions = %v", actions)
 	}
 }

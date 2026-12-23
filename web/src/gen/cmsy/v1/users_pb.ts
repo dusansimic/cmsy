@@ -553,7 +553,8 @@ export const UserService: GenService<{
   },
   /**
    * InviteUser makes an invite link. It is valid for 7 days. A new invite for
-   * the same email replaces the old one.
+   * the same email replaces the old one. A user who is pending or rejected and
+   * never logged in does not take the email: AcceptInvite removes this user.
    *
    * @generated from rpc cmsy.v1.UserService.InviteUser
    */

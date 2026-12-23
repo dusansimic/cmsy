@@ -174,7 +174,8 @@ func (b *browser) providerLogin(t testing.TB, answers url.Values) string {
 
 func (b *browser) startLink(t testing.TB, answers url.Values) *url.URL {
 	t.Helper()
-	res, err := b.profile.StartProviderLink(context.Background(), &cmsyv1.StartProviderLinkRequest{})
+	res, err := b.profile.StartProviderLink(context.Background(),
+		&cmsyv1.StartProviderLinkRequest{CurrentPassword: testPassword})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +615,7 @@ func TestProviderLink(t *testing.T) {
 		t.Errorf("me = %v", me)
 	}
 	want(t, "another identity", ana.land(t, second), "/t/a/profile?error=already_linked")
-	_, err := ana.profile.StartProviderLink(ctx, &cmsyv1.StartProviderLinkRequest{})
+	_, err := ana.profile.StartProviderLink(ctx, &cmsyv1.StartProviderLinkRequest{CurrentPassword: testPassword})
 	wantCode(t, "link again", err, connect.CodeFailedPrecondition)
 	want(t, "identity of another user", bob.link(t, person("ana", "y@example.net")),
 		"/t/a/profile?error=identity_in_use")

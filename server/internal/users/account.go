@@ -244,7 +244,20 @@ func (s authService) AcceptInvite(ctx context.Context, req *cmsyv1.AcceptInviteR
 	var token string
 	err = call.Tx(ctx, s.db, func(tx pgx.Tx) error {
 		q := platformdb.New(tx)
+		// A login at the provider must not add a waiting user between the delete
+		// and the insert below.
+		if err := q.LockProvider(ctx, tenant.ID); err != nil {
+			return err
+		}
 		if err := useLink(ctx, q, call, purposeInvite, invite.TokenHash); err != nil {
+			return err
+		}
+		// The invite wins over a person who only asked for access. An approval at
+		// the same time wins only if it is first: then the insert fails.
+		removed, err := q.DeleteUserWithoutLogin(ctx,
+			platformdb.DeleteUserWithoutLoginParams{TenantID: &tenant.ID, Email: value(invite.Email)})
+		found := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		inserted, err := q.InsertUser(ctx, platformdb.InsertUserParams{
@@ -258,7 +271,11 @@ func (s authService) AcceptInvite(ctx context.Context, req *cmsyv1.AcceptInviteR
 			return err
 		}
 		user, token, err = s.signIn(ctx, tx, call, inserted.ID, &hash, "invite.accepted", "")
-		return err
+		if err != nil || !found {
+			return err
+		}
+		ctx := db.WithActor(ctx, auth.Actor(auth.RoleOf(user.Role), user.ID, user.Name, user.Email))
+		return db.AddAuditEvent(ctx, tx, &tenant.ID, "user.access_request_removed", userDetails(removed))
 	})
 	if err != nil {
 		return nil, err
@@ -286,6 +303,13 @@ func (s authService) ResetPassword(ctx context.Context, req *cmsyv1.ResetPasswor
 	err = call.Tx(ctx, s.db, func(tx pgx.Tx) error {
 		q := platformdb.New(tx)
 		tenantID := call.SessionTenant()
+		// A login at the provider that runs now must not use the identity that
+		// this reset removes. The deployment admin has no provider.
+		if tenantID != nil {
+			if err := q.LockProvider(ctx, *tenantID); err != nil {
+				return err
+			}
+		}
 		// The user first, then the link: the same order as CreatePasswordReset.
 		locked, err := q.LockUser(ctx, platformdb.LockUserParams{ID: *link.UserID, TenantID: tenantID})
 		if err != nil {
@@ -305,8 +329,22 @@ func (s authService) ResetPassword(ctx context.Context, req *cmsyv1.ResetPasswor
 		if err != nil {
 			return err
 		}
+		// The account can be stolen, so the reset ends each way in. A user without
+		// a password can only log in with the provider and keeps it.
+		var unlinked int64
+		if tenantID != nil && locked.PasswordHash != nil {
+			unlinked, err = q.DeleteIdentity(ctx,
+				platformdb.DeleteIdentityParams{UserID: locked.ID, TenantID: *tenantID})
+			if err != nil {
+				return err
+			}
+		}
 		user, token, err = s.signIn(ctx, tx, call, locked.ID, &hash, "user.password_reset", "")
-		return err
+		if err != nil || unlinked == 0 {
+			return err
+		}
+		ctx := db.WithActor(ctx, auth.Actor(auth.RoleOf(user.Role), user.ID, user.Name, user.Email))
+		return db.AddAuditEvent(ctx, tx, tenantID, "user.provider_unlinked", userDetails(user))
 	})
 	if err != nil {
 		return nil, err

@@ -48,7 +48,8 @@ service ProfileService {
     };
   }
   // StartProviderLink gives the address of the login provider, to connect it
-  // with this account.
+  // with this account. It needs the current password: a connection is a second
+  // way to log in, so a stolen session alone must not add it.
   rpc StartProviderLink(StartProviderLinkRequest) returns (StartProviderLinkResponse) {
     option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
   }
@@ -115,7 +116,12 @@ message EndMyOtherSessionsRequest {}
 
 message EndMyOtherSessionsResponse {}
 
-message StartProviderLinkRequest {}
+message StartProviderLinkRequest {
+  string current_password = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+}
 
 message StartProviderLinkResponse {
   string url = 1;

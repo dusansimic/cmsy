@@ -4,8 +4,13 @@ import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { useScope, useScopes } from "@/api/scope-context";
-import { useErrorText } from "@/api/use-error-text";
-import { ConfirmDialog, returnFocusTo } from "@/components/dialogs";
+import {
+  ConfirmDialog,
+  DialogButtons,
+  ModalDialog,
+  type ReturnFocus,
+  returnFocusTo,
+} from "@/components/dialogs";
 import { useAppForm, useServerError, useValidators, validationLogic } from "@/components/form";
 import { PageHeading } from "@/components/page-heading";
 import { LoadError, Loading } from "@/components/query-state";
@@ -124,20 +129,81 @@ function PasswordForm({ email }: { email: string }) {
   );
 }
 
+/**
+ * Asks for the password and then opens the provider. A stolen session alone must
+ * not connect another way to sign in.
+ */
+function ConnectDialog({
+  label,
+  email,
+  onClose,
+  returnFocus,
+}: {
+  label: string;
+  email: string;
+  onClose: () => void;
+  returnFocus: ReturnFocus;
+}) {
+  const { t } = useTranslation();
+  const validators = useValidators();
+  const server = useServerError();
+  const link = useMutation(ProfileService.method.startProviderLink);
+
+  const form = useAppForm({
+    defaultValues: { currentPassword: "" },
+    validationLogic,
+    onSubmit: async ({ value }) => {
+      await server.run(
+        async () => {
+          const { url } = await link.mutateAsync(value);
+          browser.assign(url);
+        },
+        { [ErrorReason.WRONG_PASSWORD]: "currentPassword" },
+      );
+    },
+  });
+
+  return (
+    <ModalDialog
+      title={t("profile.connectTitle", { label })}
+      description={t("profile.connectText")}
+      onClose={onClose}
+      returnFocus={returnFocus}
+    >
+      <form.AppForm>
+        <form.Form server={server}>
+          <form.FormError />
+          {/* Password managers need the user name in the same form. */}
+          <input type="text" autoComplete="username" value={email} readOnly hidden />
+          <form.AppField name="currentPassword" validators={{ onDynamic: validators.required }}>
+            {(field) => (
+              <field.PasswordField
+                label={t("fields.currentPassword")}
+                autoComplete="current-password"
+                required
+              />
+            )}
+          </form.AppField>
+          <DialogButtons onCancel={onClose}>
+            <form.SubmitButton>{t("profile.connectContinue")}</form.SubmitButton>
+          </DialogButtons>
+        </form.Form>
+      </form.AppForm>
+    </ModalDialog>
+  );
+}
+
 /** Connects the account with the login provider of the tenant, or removes that. */
 function ProviderSection() {
   const { t } = useTranslation();
   const tenant = useTenant();
   const { user, providerLinked } = useMe();
   const queryClient = useQueryClient();
-  const errorText = useErrorText();
   const providerErrorText = useProviderErrorText();
   const show = useNoticeStore((state) => state.show);
   const [search] = useSearchParams();
   const [asking, setAsking] = useState<HTMLElement>();
-  const link = useMutation(ProfileService.method.startProviderLink, {
-    onSuccess: ({ url }) => browser.assign(url),
-  });
+  const [connecting, setConnecting] = useState<HTMLElement>();
   const unlink = useMutation(ProfileService.method.unlinkProvider);
 
   if (!tenant || (!tenant.providerLabel && !providerLinked)) {
@@ -158,11 +224,6 @@ function ProviderSection() {
           <AlertDescription>{providerErrorText(error)}</AlertDescription>
         </Alert>
       )}
-      {link.isError && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorText(link.error)}</AlertDescription>
-        </Alert>
-      )}
       <p className="text-sm text-muted-foreground">
         {providerLinked ? t("profile.providerLinked") : t("profile.providerNotLinked")}
       </p>
@@ -180,15 +241,27 @@ function ProviderSection() {
           )}
         </>
       ) : (
-        <Button
-          variant="outline"
-          className="h-auto min-h-8 py-1 whitespace-normal"
-          disabled={link.isPending}
-          focusableWhenDisabled
-          onClick={() => link.mutate({})}
-        >
-          {t("profile.connect", { label })}
-        </Button>
+        <>
+          <Button
+            variant="outline"
+            className="h-auto min-h-8 py-1 whitespace-normal"
+            disabled={!user?.hasPassword}
+            onClick={(event) => setConnecting(event.currentTarget)}
+          >
+            {t("profile.connect", { label })}
+          </Button>
+          {!user?.hasPassword && (
+            <p className="text-sm text-muted-foreground">{t("profile.connectNeedsPassword")}</p>
+          )}
+        </>
+      )}
+      {connecting && (
+        <ConnectDialog
+          label={label}
+          email={user?.email ?? ""}
+          onClose={() => setConnecting(undefined)}
+          returnFocus={returnFocusTo(connecting)}
+        />
       )}
       {asking && (
         <ConfirmDialog

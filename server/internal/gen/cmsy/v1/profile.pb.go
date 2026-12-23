@@ -582,9 +582,10 @@ func (*EndMyOtherSessionsResponse) Descriptor() ([]byte, []int) {
 }
 
 type StartProviderLinkRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CurrentPassword string                 `protobuf:"bytes,1,opt,name=current_password,json=currentPassword,proto3" json:"current_password,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StartProviderLinkRequest) Reset() {
@@ -615,6 +616,13 @@ func (x *StartProviderLinkRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use StartProviderLinkRequest.ProtoReflect.Descriptor instead.
 func (*StartProviderLinkRequest) Descriptor() ([]byte, []int) {
 	return file_cmsy_v1_profile_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *StartProviderLinkRequest) GetCurrentPassword() string {
+	if x != nil {
+		return x.CurrentPassword
+	}
+	return ""
 }
 
 type StartProviderLinkResponse struct {
@@ -766,8 +774,10 @@ const file_cmsy_v1_profile_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\tsessionId\"\x16\n" +
 	"\x14EndMySessionResponse\"\x1b\n" +
 	"\x19EndMyOtherSessionsRequest\"\x1c\n" +
-	"\x1aEndMyOtherSessionsResponse\"\x1a\n" +
-	"\x18StartProviderLinkRequest\"-\n" +
+	"\x1aEndMyOtherSessionsResponse\"Q\n" +
+	"\x18StartProviderLinkRequest\x125\n" +
+	"\x10current_password\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80\x01R\x0fcurrentPassword\"-\n" +
 	"\x19StartProviderLinkResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\"\x17\n" +
 	"\x15UnlinkProviderRequest\"\x18\n" +

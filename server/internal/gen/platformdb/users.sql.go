@@ -161,6 +161,39 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, arg DeleteUserSessions
 	return err
 }
 
+const deleteUserWithoutLogin = `-- name: DeleteUserWithoutLogin :one
+DELETE FROM platform.users
+WHERE tenant_id = $1 AND email = $2
+    AND status IN ('pending', 'rejected') AND last_login_at IS NULL
+RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified
+`
+
+type DeleteUserWithoutLoginParams struct {
+	TenantID *uuid.UUID
+	Email    string
+}
+
+// Removes a user who only asked for access and never logged in. The identity
+// goes away with the user.
+func (q *Queries) DeleteUserWithoutLogin(ctx context.Context, arg DeleteUserWithoutLoginParams) (PlatformUser, error) {
+	row := q.db.QueryRow(ctx, deleteUserWithoutLogin, arg.TenantID, arg.Email)
+	var i PlatformUser
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Scope,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.Status,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+		&i.EmailUnverified,
+	)
+	return i, err
+}
+
 const getDeploymentAdmin = `-- name: GetDeploymentAdmin :one
 SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users WHERE tenant_id IS NULL
 `

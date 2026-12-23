@@ -65,6 +65,8 @@ function useEventText() {
         return t("audit.actions.user_role_changed", values);
       case "user.access_requested":
         return t("audit.actions.user_access_requested");
+      case "user.access_request_removed":
+        return t("audit.actions.user_access_request_removed", values);
       case "user.email_changed":
         return t("audit.actions.user_email_changed", values);
       case "user.provider_linked":

@@ -219,10 +219,12 @@ type AuthServiceClient interface {
 	// GetInvite reads an invite link. It has side effects on purpose: a GET
 	// request would put the token in the URL.
 	GetInvite(context.Context, *v1.GetInviteRequest) (*v1.GetInviteResponse, error)
-	// AcceptInvite makes the user and logs in. The link works one time.
+	// AcceptInvite makes the user and logs in. The link works one time. It
+	// removes a user with this email who only asked for access.
 	AcceptInvite(context.Context, *v1.AcceptInviteRequest) (*v1.AcceptInviteResponse, error)
 	// ResetPassword uses a password reset link. It ends all sessions of the user
-	// and then logs in.
+	// and then logs in. If the user had a password, it also removes the connection
+	// with the login provider.
 	ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error)
 	// StartProviderLogin gives the address of the login provider of the tenant.
 	// The browser opens it.
@@ -267,10 +269,12 @@ type AuthServiceHandler interface {
 	// GetInvite reads an invite link. It has side effects on purpose: a GET
 	// request would put the token in the URL.
 	GetInvite(context.Context, *v1.GetInviteRequest) (*v1.GetInviteResponse, error)
-	// AcceptInvite makes the user and logs in. The link works one time.
+	// AcceptInvite makes the user and logs in. The link works one time. It
+	// removes a user with this email who only asked for access.
 	AcceptInvite(context.Context, *v1.AcceptInviteRequest) (*v1.AcceptInviteResponse, error)
 	// ResetPassword uses a password reset link. It ends all sessions of the user
-	// and then logs in.
+	// and then logs in. If the user had a password, it also removes the connection
+	// with the login provider.
 	ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error)
 	// StartProviderLogin gives the address of the login provider of the tenant.
 	// The browser opens it.

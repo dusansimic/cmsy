@@ -449,7 +449,8 @@ export const AuthService: GenService<{
     output: typeof GetInviteResponseSchema;
   },
   /**
-   * AcceptInvite makes the user and logs in. The link works one time.
+   * AcceptInvite makes the user and logs in. The link works one time. It
+   * removes a user with this email who only asked for access.
    *
    * @generated from rpc cmsy.v1.AuthService.AcceptInvite
    */
@@ -460,7 +461,8 @@ export const AuthService: GenService<{
   },
   /**
    * ResetPassword uses a password reset link. It ends all sessions of the user
-   * and then logs in.
+   * and then logs in. If the user had a password, it also removes the connection
+   * with the login provider.
    *
    * @generated from rpc cmsy.v1.AuthService.ResetPassword
    */

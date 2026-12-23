@@ -61,36 +61,10 @@ func (s profileService) UpdateName(ctx context.Context, req *cmsyv1.UpdateNameRe
 func (s profileService) ChangePassword(ctx context.Context, req *cmsyv1.ChangePasswordRequest) (*cmsyv1.ChangePasswordResponse, error) {
 	call := auth.CallFrom(ctx)
 	tenantID := call.SessionTenant()
-	// A stolen session must not allow many guesses of the password.
-	keys := auth.LoginKeys(accountKey(tenantID, call.User.Email), call.IP)
-	if wait := s.logins.Try(keys...); wait > 0 {
-		return nil, rpcerr.RateLimited(wait)
-	}
-
-	var user platformdb.PlatformUser
-	err := call.Tx(ctx, s.db, func(tx pgx.Tx) error {
-		var err error
-		user, err = platformdb.New(tx).GetUser(ctx, platformdb.GetUserParams{ID: call.User.ID, TenantID: tenantID})
-		return err
-	})
+	user, err := s.checkCurrentPassword(ctx, call, req.GetCurrentPassword())
 	if err != nil {
 		return nil, err
 	}
-	if user.PasswordHash == nil {
-		s.logins.Succeeded(keys...)
-		return nil, rpcerr.New(connect.CodeFailedPrecondition, cmsyv1.ErrorReason_ERROR_REASON_NO_PASSWORD,
-			"this account has no password")
-	}
-	ok, _, err := auth.CheckPassword(ctx, *user.PasswordHash, req.GetCurrentPassword())
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		// Not "unauthenticated": the session is still good.
-		return nil, rpcerr.New(connect.CodeInvalidArgument, cmsyv1.ErrorReason_ERROR_REASON_WRONG_PASSWORD,
-			"the current password is wrong")
-	}
-	s.logins.Succeeded(keys...)
 	hash, err := auth.HashPassword(ctx, req.GetNewPassword())
 	if err != nil {
 		return nil, err
@@ -128,6 +102,44 @@ func (s profileService) ChangePassword(ctx context.Context, req *cmsyv1.ChangePa
 		return nil, err
 	}
 	return &cmsyv1.ChangePasswordResponse{}, nil
+}
+
+// checkCurrentPassword checks the password of the signed-in user, for a change
+// that a stolen session alone must not make. It returns the user.
+func (s *service) checkCurrentPassword(
+	ctx context.Context, call *auth.Call, password string,
+) (platformdb.PlatformUser, error) {
+	var user platformdb.PlatformUser
+	tenantID := call.SessionTenant()
+	// A stolen session must not allow many guesses of the password.
+	keys := auth.LoginKeys(accountKey(tenantID, call.User.Email), call.IP)
+	if wait := s.logins.Try(keys...); wait > 0 {
+		return user, rpcerr.RateLimited(wait)
+	}
+	err := call.Tx(ctx, s.db, func(tx pgx.Tx) error {
+		var err error
+		user, err = platformdb.New(tx).GetUser(ctx, platformdb.GetUserParams{ID: call.User.ID, TenantID: tenantID})
+		return err
+	})
+	if err != nil {
+		return user, err
+	}
+	if user.PasswordHash == nil {
+		s.logins.Succeeded(keys...)
+		return user, rpcerr.New(connect.CodeFailedPrecondition, cmsyv1.ErrorReason_ERROR_REASON_NO_PASSWORD,
+			"this account has no password")
+	}
+	ok, _, err := auth.CheckPassword(ctx, *user.PasswordHash, password)
+	if err != nil {
+		return user, err
+	}
+	if !ok {
+		// Not "unauthenticated": the session is still good.
+		return user, rpcerr.New(connect.CodeInvalidArgument, cmsyv1.ErrorReason_ERROR_REASON_WRONG_PASSWORD,
+			"the current password is wrong")
+	}
+	s.logins.Succeeded(keys...)
+	return user, nil
 }
 
 func (s profileService) ListMySessions(ctx context.Context, _ *cmsyv1.ListMySessionsRequest) (*cmsyv1.ListMySessionsResponse, error) {

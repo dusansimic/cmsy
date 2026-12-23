@@ -46,9 +46,11 @@ VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: ListAuditEvents :many
 -- A NULL tenant_id gives the events of the deployment. A NULL before gives the
--- newest events.
+-- newest events. The deployment also sees the start and the new names of the
+-- tenants, because it does not look into the log of each tenant for them.
 SELECT * FROM platform.audit_log
-WHERE tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
+WHERE (tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
+        OR (sqlc.narg(tenant_id) IS NULL AND action IN ('tenant.created', 'tenant.renamed')))
     AND (sqlc.narg(before)::uuid IS NULL OR id < sqlc.narg(before)::uuid)
 ORDER BY id DESC
 LIMIT @page_size;

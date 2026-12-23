@@ -181,7 +181,8 @@ func (q *Queries) InsertTenant(ctx context.Context, arg InsertTenantParams) (Pla
 
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT id, tenant_id, action, details, created_at, actor_kind, actor_user_id, actor_name FROM platform.audit_log
-WHERE tenant_id IS NOT DISTINCT FROM $1
+WHERE (tenant_id IS NOT DISTINCT FROM $1
+        OR ($1 IS NULL AND action IN ('tenant.created', 'tenant.renamed')))
     AND ($2::uuid IS NULL OR id < $2::uuid)
 ORDER BY id DESC
 LIMIT $3
@@ -194,7 +195,8 @@ type ListAuditEventsParams struct {
 }
 
 // A NULL tenant_id gives the events of the deployment. A NULL before gives the
-// newest events.
+// newest events. The deployment also sees the start and the new names of the
+// tenants, because it does not look into the log of each tenant for them.
 func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]PlatformAuditLog, error) {
 	rows, err := q.db.Query(ctx, listAuditEvents, arg.TenantID, arg.Before, arg.PageSize)
 	if err != nil {

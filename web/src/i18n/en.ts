@@ -196,6 +196,8 @@ export const en = {
     lead: "All your sessions end. Then you are signed in.",
     submit: "Set password",
     invalidHelp: "Ask for a new reset link.",
+    provider:
+      "If your account had a password and a connected login provider, connect the provider again on your profile page.",
   },
   welcome: {
     title: "Welcome, {{name}}",
@@ -306,6 +308,10 @@ export const en = {
     providerNotLinked: "Connect your account to sign in with the login provider.",
     connect: "Connect {{label}}",
     connectDefault: "provider",
+    connectTitle: "Connect {{label}}",
+    connectText: "Enter your password. Then sign in at the provider.",
+    connectContinue: "Continue",
+    connectNeedsPassword: "You cannot connect, because your account has no password.",
     disconnect: "Disconnect provider",
     disconnectTitle: "Disconnect the login provider?",
     disconnectText: "Then you sign in with your password only.",
@@ -481,6 +487,7 @@ export const en = {
       user_enabled: "enabled {{email}}",
       user_role_changed: "changed the role of {{email}} from {{oldRole}} to {{role}}",
       user_access_requested: "asked for access",
+      user_access_request_removed: "removed the earlier access request of {{email}}",
       user_email_changed: "got a new email from the provider: {{oldEmail}} is now {{email}}",
       user_provider_linked: "connected the account with the login provider",
       user_provider_unlinked: "disconnected the account from the login provider",

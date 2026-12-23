@@ -119,7 +119,8 @@ type ProfileServiceClient interface {
 	EndMySession(context.Context, *v1.EndMySessionRequest) (*v1.EndMySessionResponse, error)
 	EndMyOtherSessions(context.Context, *v1.EndMyOtherSessionsRequest) (*v1.EndMyOtherSessionsResponse, error)
 	// StartProviderLink gives the address of the login provider, to connect it
-	// with this account.
+	// with this account. It needs the current password: a connection is a second
+	// way to log in, so a stolen session alone must not add it.
 	StartProviderLink(context.Context, *v1.StartProviderLinkRequest) (*v1.StartProviderLinkResponse, error)
 	// UnlinkProvider removes the connection with the login provider.
 	UnlinkProvider(context.Context, *v1.UnlinkProviderRequest) (*v1.UnlinkProviderResponse, error)
@@ -141,7 +142,8 @@ type ProfileServiceHandler interface {
 	EndMySession(context.Context, *v1.EndMySessionRequest) (*v1.EndMySessionResponse, error)
 	EndMyOtherSessions(context.Context, *v1.EndMyOtherSessionsRequest) (*v1.EndMyOtherSessionsResponse, error)
 	// StartProviderLink gives the address of the login provider, to connect it
-	// with this account.
+	// with this account. It needs the current password: a connection is a second
+	// way to log in, so a stolen session alone must not add it.
 	StartProviderLink(context.Context, *v1.StartProviderLinkRequest) (*v1.StartProviderLinkResponse, error)
 	// UnlinkProvider removes the connection with the login provider.
 	UnlinkProvider(context.Context, *v1.UnlinkProviderRequest) (*v1.UnlinkProviderResponse, error)

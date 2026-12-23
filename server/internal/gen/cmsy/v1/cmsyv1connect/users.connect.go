@@ -156,7 +156,8 @@ var (
 type UserServiceClient interface {
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	// InviteUser makes an invite link. It is valid for 7 days. A new invite for
-	// the same email replaces the old one.
+	// the same email replaces the old one. A user who is pending or rejected and
+	// never logged in does not take the email: AcceptInvite removes this user.
 	InviteUser(context.Context, *v1.InviteUserRequest) (*v1.InviteUserResponse, error)
 	ListInvites(context.Context, *v1.ListInvitesRequest) (*v1.ListInvitesResponse, error)
 	RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error)
@@ -188,7 +189,8 @@ func NewUserServiceClient(client *connect.Client) UserServiceClient {
 type UserServiceHandler interface {
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	// InviteUser makes an invite link. It is valid for 7 days. A new invite for
-	// the same email replaces the old one.
+	// the same email replaces the old one. A user who is pending or rejected and
+	// never logged in does not take the email: AcceptInvite removes this user.
 	InviteUser(context.Context, *v1.InviteUserRequest) (*v1.InviteUserResponse, error)
 	ListInvites(context.Context, *v1.ListInvitesRequest) (*v1.ListInvitesResponse, error)
 	RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error)

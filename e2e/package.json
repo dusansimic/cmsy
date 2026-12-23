@@ -1,0 +1,17 @@
+{
+  "name": "@cmsy/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "license": "BSD-2-Clause",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "~1.66.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

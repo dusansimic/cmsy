@@ -11,6 +11,7 @@ import {
   TextFormat,
   TypeChangeSchema,
 } from "@/gen/cmsy/v1/schema_pb";
+import type { AssetKind } from "@/gen/cmsy/v1/media_pb";
 import { apiName } from "@/lib/slug";
 
 export type FieldKind = NonNullable<Field["settings"]["case"]>;
@@ -28,6 +29,7 @@ export const fieldKinds: readonly FieldKind[] = [
   "dateTime",
   "select",
   "relation",
+  "media",
 ];
 
 export interface Option {
@@ -63,6 +65,8 @@ export interface FieldState {
   multiple: boolean;
   /** The ID of the target type of a relation. */
   target: string;
+  /** The kinds of files that a media field accepts. Empty means all. */
+  accepts: AssetKind[];
 }
 
 export interface TypeState {
@@ -103,6 +107,7 @@ export function newField(key: string): FieldState {
     options: [{ value: "", label: "" }],
     multiple: false,
     target: "",
+    accepts: [],
   };
 }
 
@@ -151,6 +156,10 @@ function fromField(field: Field, keyOf: (name: string) => string): FieldState {
       break;
     case "relation":
       state.target = settings.value.targetTypeId;
+      state.multiple = settings.value.multiple;
+      break;
+    case "media":
+      state.accepts = [...settings.value.kinds];
       state.multiple = settings.value.multiple;
       break;
     case "richText":
@@ -226,6 +235,8 @@ function toSettings(
         case: "relation",
         value: { targetTypeId: field.target, multiple: field.multiple },
       };
+    case "media":
+      return { case: "media", value: { multiple: field.multiple, kinds: field.accepts } };
     // The other kinds have no settings. The default is for the linter.
     case "richText":
     case "boolean":

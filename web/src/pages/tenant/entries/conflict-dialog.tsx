@@ -11,8 +11,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { EntrySummary } from "@/gen/cmsy/v1/entries_pb";
+import type { Asset } from "@/gen/cmsy/v1/media_pb";
 import type { Field } from "@/gen/cmsy/v1/schema_pb";
 import { formatDateTime } from "@/lib/format";
+import { AssetThumb } from "../media/asset-thumb";
 import { useEntryTitle } from "./entry-status";
 import { shortId } from "./model";
 import { RichTextView } from "./rich-text-view";
@@ -25,6 +27,7 @@ export const choiceKey = ({ locale, field, theirs }: Conflict) =>
 interface Lookup {
   fields: Field[];
   related: Record<string, EntrySummary>;
+  assets: Record<string, Asset>;
   localeName: (code: string) => string;
 }
 
@@ -33,7 +36,8 @@ function ValueView({
   field,
   value,
   related,
-}: { field: Field; value: JsonValue } & Pick<Lookup, "related">) {
+  assets,
+}: { field: Field; value: JsonValue } & Pick<Lookup, "related" | "assets">) {
   const { t } = useTranslation();
   const entryTitle = useEntryTitle();
   const { settings } = field;
@@ -48,6 +52,30 @@ function ValueView({
     return <RichTextView value={value} />;
   }
   const items = Array.isArray(value) ? value : [value];
+  if (settings.case === "media") {
+    return (
+      <span className="block space-y-1">
+        {items.map((item) => {
+          const id = typeof item === "string" ? item : "";
+          const asset = assets[id];
+          return (
+            <span key={id} className="flex items-center gap-2">
+              {asset && (
+                <AssetThumb
+                  asset={asset}
+                  sizes="40px"
+                  className="size-10 shrink-0 rounded-md bg-muted object-contain"
+                />
+              )}
+              <span className="min-w-0">
+                {asset?.fileName ?? t("media.unknownAsset", { id: shortId(id) })}
+              </span>
+            </span>
+          );
+        })}
+      </span>
+    );
+  }
   const text = items.map((item) => {
     const raw = typeof item === "string" ? item : JSON.stringify(item);
     if (settings.case === "select") {
@@ -76,11 +104,13 @@ function Side({
   lookup: Lookup;
 }) {
   const { t } = useTranslation();
-  const { fields, related } = lookup;
+  const { fields, related, assets } = lookup;
 
   if (conflict.field) {
     const field = fields.find((item) => item.id === conflict.field);
-    return field ? <ValueView field={field} value={value ?? null} related={related} /> : null;
+    return field ? (
+      <ValueView field={field} value={value ?? null} related={related} assets={assets} />
+    ) : null;
   }
   if (value === undefined) {
     return <em>{t("conflict.removed")}</em>;
@@ -94,7 +124,12 @@ function Side({
           <div key={field.id}>
             <dt className="text-muted-foreground">{field.label}</dt>
             <dd>
-              <ValueView field={field} value={values[field.id]!} related={related} />
+              <ValueView
+                field={field}
+                value={values[field.id]!}
+                related={related}
+                assets={assets}
+              />
             </dd>
           </div>
         ))}

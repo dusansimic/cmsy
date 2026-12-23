@@ -10,13 +10,16 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { EntrySummary, FieldError as ServerError } from "@/gen/cmsy/v1/entries_pb";
+import type { Asset } from "@/gen/cmsy/v1/media_pb";
 import type { ContentType, Field as SchemaField, SelectOption } from "@/gen/cmsy/v1/schema_pb";
 import { homePath } from "@/lib/paths";
+import type { NotTaken } from "./entry-store";
 import { useFieldErrorText } from "./field-error-text";
 import { fromLocalInput, hintFor, toLocalInput } from "./model";
 import { RelationControl } from "./relation-control";
 
 const RichTextEditor = lazy(() => import("./rich-text-editor"));
+const MediaControl = lazy(() => import("../media/media-control"));
 
 /** The ID of the control of a field, for links that go to it. */
 export const controlId = (locale: string, fieldId: string) =>
@@ -34,8 +37,17 @@ export interface ControlProps {
   type: ContentType;
   types: ContentType[];
   related: Record<string, EntrySummary>;
+  assets: Record<string, Asset>;
+  /** The language on the screen, also for a field that is not translated. */
+  formLocale: { code: string; name: string };
   onChange: (value: JsonValue | null) => void;
   onSelect: (entry: EntrySummary) => void;
+  onSelectAsset: (asset: Asset) => void;
+  /** The uploads that this media field waits for. */
+  uploads: number[];
+  notTaken: NotTaken[];
+  /** Uploads files for this field. Gives their IDs. */
+  onUpload: (files: File[]) => number[];
   onRemakeSlug: () => void;
 }
 
@@ -425,6 +437,33 @@ export function FieldControl(props: ControlProps) {
               onSelect={onSelect}
               onChange={(next) => onChange(multiple && next.length > 0 ? next : (next[0] ?? null))}
             />
+          )}
+        </Frame>
+      );
+    }
+    case "media": {
+      const { multiple, kinds } = settings.value;
+      return (
+        <Frame {...common} as="group">
+          {() => (
+            <Suspense fallback={<Loading />}>
+              <MediaControl
+                label={field.label}
+                multiple={multiple}
+                kinds={kinds}
+                value={asList(value)}
+                assets={props.assets}
+                locale={props.formLocale.code}
+                localeName={props.formLocale.name}
+                onSelect={props.onSelectAsset}
+                uploads={props.uploads}
+                notTaken={props.notTaken}
+                onUpload={props.onUpload}
+                onChange={(next) =>
+                  onChange(multiple && next.length > 0 ? next : (next[0] ?? null))
+                }
+              />
+            </Suspense>
           )}
         </Frame>
       );

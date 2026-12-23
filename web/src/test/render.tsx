@@ -3,6 +3,7 @@ import { createMemoryRouter, type RouteObject } from "react-router";
 import { render } from "vitest-browser-react";
 import { createScopes } from "@/api/scopes";
 import { App } from "@/app";
+import { AssetService } from "@/gen/cmsy/v1/assets_pb";
 import { AuditService } from "@/gen/cmsy/v1/audit_pb";
 import { AuthService, SetupService } from "@/gen/cmsy/v1/auth_pb";
 import { EntryService } from "@/gen/cmsy/v1/entries_pb";
@@ -16,6 +17,7 @@ import { UserService } from "@/gen/cmsy/v1/users_pb";
 import { routes as appRoutes } from "@/routes";
 
 interface Services {
+  assets?: Partial<ServiceImpl<typeof AssetService>>;
   audit?: Partial<ServiceImpl<typeof AuditService>>;
   auth?: Partial<ServiceImpl<typeof AuthService>>;
   entries?: Partial<ServiceImpl<typeof EntryService>>;
@@ -40,6 +42,7 @@ export async function renderApp({ path = "/", routes = appRoutes, ...services }:
     (interceptors) =>
       createRouterTransport(
         ({ service }) => {
+          service(AssetService, services.assets ?? {});
           service(AuditService, services.audit ?? {});
           service(AuthService, services.auth ?? {});
           service(EntryService, services.entries ?? {});

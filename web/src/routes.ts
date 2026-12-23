@@ -100,6 +100,14 @@ export const routes: RouteObject[] = [
                   { path: "content/:type/:entry", lazy: lazyPage(content, "EntryPage") },
                   { path: "sent-back", lazy: lazyPage(review, "SentBackPage") },
                   {
+                    path: "media",
+                    lazy: lazyPage(() => import("@/pages/tenant/media/media-page"), "MediaPage"),
+                  },
+                  {
+                    path: "media/:asset",
+                    lazy: lazyPage(() => import("@/pages/tenant/media/asset-page"), "AssetPage"),
+                  },
+                  {
                     lazy: lazyPage(guard, "EditorOnly"),
                     children: [
                       { path: "review", lazy: lazyPage(review, "ReviewPage") },

@@ -13,8 +13,10 @@ import { errorDetail, isNotFound } from "@/api/errors";
 import type { Entry, EntrySummary, FieldError } from "@/gen/cmsy/v1/entries_pb";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import type { Locale } from "@/gen/cmsy/v1/locales_pb";
+import type { Asset } from "@/gen/cmsy/v1/media_pb";
 import type { ContentType } from "@/gen/cmsy/v1/schema_pb";
 import { uuidv7 } from "@/lib/uuid";
+import { accepts } from "../media/asset-kinds";
 import {
   followingSlugs,
   isTranslatedType,
@@ -80,6 +82,27 @@ export interface Rejected {
   value: JsonValue | undefined;
 }
 
+/** An upload that a media field waits for. */
+export interface FieldUpload {
+  /** The ID in the list of uploads. */
+  id: number;
+  locale: string;
+  fieldId: string;
+  name: string;
+  /** The value of a field with one file when the upload started. */
+  before: JsonValue | undefined;
+}
+
+/**
+ * An uploaded file that stays only in the library. "kind" means that the field
+ * does not accept it, "changed" that the field or the language changed.
+ */
+export interface NotTaken {
+  id: number;
+  name: string;
+  reason: "kind" | "changed";
+}
+
 /**
  * The result of an action: done, not done because edits are not saved, or not
  * done because changes of another user came into the form.
@@ -110,8 +133,12 @@ export interface EntryState {
   save: SaveState;
   /** The linked entries, by ID. */
   related: Record<string, EntrySummary>;
+  /** The assets of the values, by ID. */
+  assets: Record<string, Asset>;
   /** Goes up when a value is replaced, so that its input starts again. */
   versions: Record<string, number>;
+  uploads: FieldUpload[];
+  notTaken: NotTaken[];
 }
 
 interface Options {
@@ -147,8 +174,8 @@ function keepLost(lost: Changes[], changes: Changes) {
   }
 }
 
-const byId = (entries: EntrySummary[]) =>
-  Object.fromEntries(entries.map((summary) => [summary.id, summary]));
+const byId = <T extends { id: string }>(items: T[]) =>
+  Object.fromEntries(items.map((item) => [item.id, item]));
 
 const bump = (versions: Record<string, number>, keys: string[]) => {
   const next = { ...versions };
@@ -191,7 +218,10 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     conflicts: [],
     save: { kind: "idle" },
     related: byId(entry?.related ?? []),
+    assets: byId(entry?.relatedAssets ?? []),
     versions: {},
+    uploads: [],
+    notTaken: [],
   }));
   const get = store.getState;
   const set = store.setState;
@@ -331,6 +361,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       conflicts,
       versions: bump(state.versions, replaced),
       related: { ...state.related, ...byId(next.related) },
+      assets: { ...state.assets, ...byId(next.relatedAssets) },
     });
     if (conflicts.length === 0 && merged.replaced.length > 0 && !kept) {
       tell("merged");
@@ -362,6 +393,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       values: merged.values,
       versions: bump(state.versions, merged.replaced),
       related: { ...state.related, ...byId(next.related) },
+      assets: { ...state.assets, ...byId(next.relatedAssets) },
       save: hasChanges(diff(merged.base, merged.values))
         ? { kind: "edited" }
         : { kind: "saved", at: new Date() },
@@ -392,6 +424,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       // What the server does not have is saved next.
       base: server,
       related: { ...state.related, ...byId(next.related) },
+      assets: { ...state.assets, ...byId(next.relatedAssets) },
       save: hasChanges(diff(server, state.values))
         ? { kind: "edited" }
         : { kind: "saved", at: new Date() },
@@ -589,6 +622,46 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     edited(values);
   };
 
+  const dropUpload = (id: number) =>
+    set({ uploads: get().uploads.filter((upload) => upload.id !== id) });
+
+  /** Puts the file of an upload into its field, if the field still takes it. */
+  const takeUpload = (id: number, asset: Asset) => {
+    const state = get();
+    const upload = state.uploads.find((item) => item.id === id);
+    if (!upload) {
+      return;
+    }
+    dropUpload(id);
+    const { locale, fieldId, before, name } = upload;
+    const refuse = (reason: NotTaken["reason"]) =>
+      set({ notTaken: [...get().notTaken, { id, name, reason }] });
+
+    const field = fieldsOf(state.context).find((item) => item.id === fieldId);
+    const languageGone =
+      locale !== "" &&
+      (!(locale in state.values.locales) ||
+        !state.context.locales.some((item) => item.code === locale));
+    if (field?.settings.case !== "media" || field.translated !== (locale !== "") || languageGone) {
+      refuse("changed");
+      return;
+    }
+    const { multiple, kinds } = field.settings.value;
+    if (!accepts(kinds, asset.kind)) {
+      refuse("kind");
+      return;
+    }
+    const value = getValue(state.values, locale, fieldId);
+    // Another file that the user or somebody else chose stays.
+    if (!multiple && !equal(value, before)) {
+      refuse("changed");
+      return;
+    }
+    set({ assets: { ...get().assets, [asset.id]: asset } });
+    const list = Array.isArray(value) ? value.filter((item) => item !== asset.id) : [];
+    change(locale, fieldId, multiple ? [...list, asset.id] : asset.id);
+  };
+
   const unseen = () => {
     const result = merges !== seen;
     seen = merges;
@@ -744,6 +817,31 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
 
     addRelated(summary: EntrySummary) {
       set({ related: { ...get().related, [summary.id]: summary } });
+    },
+
+    addAsset(asset: Asset) {
+      set({ assets: { ...get().assets, [asset.id]: asset } });
+    },
+
+    /** Remembers for which field the uploads are. */
+    expectUploads(locale: string, fieldId: string, added: { id: number; name: string }[]) {
+      const state = get();
+      const settings = state.context.type.fields.find((item) => item.id === fieldId)?.settings;
+      const one = settings?.case === "media" && !settings.value.multiple;
+      const before = one ? getValue(state.values, locale, fieldId) : undefined;
+      // A field with one file waits only for the newest upload.
+      const others = state.uploads.filter(
+        (upload) => !one || upload.locale !== locale || upload.fieldId !== fieldId,
+      );
+      set({
+        uploads: [...others, ...added.map((item) => ({ ...item, locale, fieldId, before }))],
+      });
+    },
+    takeUpload,
+    /** The upload was canceled. */
+    dropUpload,
+    clearNotTaken() {
+      set({ notTaken: [] });
     },
 
     /** Stops the timer, when the page closes. */

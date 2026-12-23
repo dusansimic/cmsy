@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type Entry, FieldErrorKind } from "@/gen/cmsy/v1/entries_pb";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
+import { AssetKind, AssetSchema } from "@/gen/cmsy/v1/media_pb";
 import { ContentTypeSchema } from "@/gen/cmsy/v1/schema_pb";
 import { article, type EntryInit, entryError, entryOf, ids, locales } from "@/test/entries";
 import { createEntryStore, type EntryApi, type Notice, saveDelayMs } from "./entry-store";
@@ -800,5 +801,39 @@ describe("changes of another user before an action", () => {
     store.leaveField();
 
     expect(store.unseen()).toBe(false);
+  });
+});
+
+/** The context after a change of the field "cover". */
+const gallery = (kinds: AssetKind[], fields = true) => ({
+  type: create(ContentTypeSchema, {
+    id: article.id,
+    name: "article",
+    fields: fields
+      ? [{ id: "cover", name: "cover", settings: { case: "media", value: { kinds } } }]
+      : [],
+  }),
+  locales,
+});
+
+describe("uploads of a media field", () => {
+  const picture = create(AssetSchema, { id: "asset-1", kind: AssetKind.IMAGE });
+  test.each([
+    { name: "kind limit", next: gallery([AssetKind.VIDEO]), reason: "kind" },
+    { name: "field removed", next: gallery([], false), reason: "changed" },
+  ])("does not take the file after a change: $name", async ({ next, reason }) => {
+    const memory = server(entryOf());
+    const before = gallery([]);
+    const store = createEntryStore({ api: memory.api, context: before, entry: entryOf() });
+    store.expectUploads("", "cover", [{ id: 7, name: "a.jpg" }]);
+    memory.api.context.mockResolvedValue(next);
+    memory.api.save.mockRejectedValueOnce(entryError(ErrorReason.SCHEMA_CHANGED));
+    store.change("", "cover", "old");
+    await wait();
+
+    store.takeUpload(7, picture);
+
+    expect(store.getState().notTaken).toEqual([{ id: 7, name: "a.jpg", reason }]);
+    expect(store.getState().uploads).toEqual([]);
   });
 });

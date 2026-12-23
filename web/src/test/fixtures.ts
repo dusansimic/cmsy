@@ -32,9 +32,14 @@ export const wanda = {
 } satisfies UserInit;
 
 /** An error as the server makes it, with a reason. */
-export function reasonError(reason: ErrorReason, code = Code.FailedPrecondition, seconds = 0) {
+export function reasonError(
+  reason: ErrorReason,
+  code = Code.FailedPrecondition,
+  seconds = 0,
+  subject = "",
+) {
   return new ConnectError("server text that no user must see", code, undefined, [
-    { desc: ErrorDetailSchema, value: { reason, retryAfterSeconds: BigInt(seconds) } },
+    { desc: ErrorDetailSchema, value: { reason, retryAfterSeconds: BigInt(seconds), subject } },
   ]);
 }
 

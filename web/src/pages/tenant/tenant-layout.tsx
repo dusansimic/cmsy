@@ -12,6 +12,12 @@ export function TenantLayout() {
     <AccountLayout
       nav={({ user }) => [
         { to: home, label: t("nav.home"), end: true },
+        ...(user?.role === Role.EDITOR || user?.role === Role.ADMIN
+          ? [
+              { to: `${home}/types`, label: t("nav.types") },
+              { to: `${home}/languages`, label: t("nav.languages") },
+            ]
+          : []),
         ...(user?.role === Role.ADMIN
           ? [
               { to: `${home}/users`, label: t("nav.users") },

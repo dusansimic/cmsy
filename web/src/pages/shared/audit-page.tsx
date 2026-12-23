@@ -28,6 +28,10 @@ function useEventText() {
 
   return ({ action, details }: AuditEvent): string => {
     const values = {
+      code: details.code ?? "",
+      type: details.type ?? "",
+      maxTypes: details.max_content_types ?? "",
+      maxFields: details.max_fields ?? "",
       email: details.email ?? "",
       name: details.name ?? "",
       slug: details.slug ?? "",
@@ -86,6 +90,20 @@ function useEventText() {
         return t("audit.actions.tenant_renamed", values);
       case "tenant.deleted":
         return t("audit.actions.tenant_deleted", values);
+      case "tenant.limits_changed":
+        return t("audit.actions.tenant_limits_changed", values);
+      case "content_type.created":
+        return t("audit.actions.content_type_created", values);
+      case "content_type.changed":
+        return t("audit.actions.content_type_changed", values);
+      case "content_type.deleted":
+        return t("audit.actions.content_type_deleted", values);
+      case "locale.added":
+        return t("audit.actions.locale_added", values);
+      case "locale.changed":
+        return t("audit.actions.locale_changed", values);
+      case "locale.deleted":
+        return t("audit.actions.locale_deleted", values);
       default:
         return t("audit.actions.unknown", { action });
     }

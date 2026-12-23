@@ -8,10 +8,12 @@ import { DialogButtons, ModalDialog, returnFocusTo } from "@/components/dialogs"
 import { useAppForm, useServerError, useValidators, validationLogic } from "@/components/form";
 import { PageHeading } from "@/components/page-heading";
 import { EmptyState, LoadError, Loading } from "@/components/query-state";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import { TenantService } from "@/gen/cmsy/v1/tenants_pb";
+import { languageName } from "@/lib/language";
 import { slugify } from "@/lib/slug";
 import { useNoticeStore } from "@/stores/notices";
 
@@ -31,7 +33,10 @@ function CreateDialog({ button, onClose }: { button: HTMLElement; onClose: () =>
     onSubmit: async ({ value }) => {
       await server.run(
         async () => {
-          await create.mutateAsync(value);
+          await create.mutateAsync({
+            ...value,
+            defaultLocaleName: languageName(value.defaultLocale),
+          });
           await queryClient.invalidateQueries();
           show(t("tenants.created", { name: value.name }));
           onClose();
@@ -103,6 +108,27 @@ function CreateDialog({ button, onClose }: { button: HTMLElement; onClose: () =>
   );
 }
 
+/** More tables than this make a backup slow. */
+const manyTables = 10_000n;
+
+function TableCount({ count }: { count: bigint }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {t("tenants.tables", { number: count.toLocaleString("en") })}
+      </p>
+      {count >= manyTables && (
+        <Alert role="note">
+          <AlertTitle>{t("tenants.tablesWarningTitle")}</AlertTitle>
+          <AlertDescription>{t("tenants.tablesWarning")}</AlertDescription>
+        </Alert>
+      )}
+    </div>
+  );
+}
+
 export function TenantsPage() {
   const { t } = useTranslation();
   const tenants = useQuery(TenantService.method.listTenants);
@@ -155,6 +181,7 @@ export function TenantsPage() {
       <PageHeading title={t("tenants.title")} />
       <Button onClick={(event) => setButton(event.currentTarget)}>{t("tenants.add")}</Button>
       {content()}
+      {tenants.data && <TableCount count={tenants.data.tableCount} />}
       {button && <CreateDialog button={button} onClose={() => setButton(undefined)} />}
     </div>
   );

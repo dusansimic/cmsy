@@ -15,6 +15,7 @@ interface Props<Row> {
   rowKey: (row: Row) => string;
   /** One cell for each column, in the same order. */
   renderCells: (row: Row) => ReactNode[];
+  rowClassName?: (row: Row) => string | undefined;
 }
 
 // A change of the CSS "display" can remove the table meaning in a browser, so
@@ -22,7 +23,14 @@ interface Props<Row> {
 /* oxlint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role */
 
 /** A table that shows each row as a card on a narrow screen. */
-export function DataTable<Row>({ label, columns, rows, rowKey, renderCells }: Props<Row>) {
+export function DataTable<Row>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  renderCells,
+  rowClassName,
+}: Props<Row>) {
   const renderRow = (row: Row) => {
     const cells = renderCells(row);
     return columns.map((column, index) => (
@@ -67,7 +75,10 @@ export function DataTable<Row>({ label, columns, rows, rowKey, renderCells }: Pr
           <tr
             role="row"
             key={rowKey(row)}
-            className="border-b last:border-b-0 max-sm:block max-sm:rounded-lg max-sm:border max-sm:p-2 max-sm:last:border-b"
+            className={cn(
+              "border-b last:border-b-0 max-sm:block max-sm:rounded-lg max-sm:border max-sm:p-2 max-sm:last:border-b",
+              rowClassName?.(row),
+            )}
           >
             {renderRow(row)}
           </tr>

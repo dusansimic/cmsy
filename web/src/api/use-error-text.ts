@@ -27,7 +27,8 @@ export function useErrorText() {
     }
     const key = detail && detail.reason !== ErrorReason.UNSPECIFIED && reasonKeys[detail.reason];
     if (key) {
-      return t(key);
+      // Some texts name the content type, field or language with the problem.
+      return t(key, { subject: detail.subject });
     }
     if (violationField(error) !== undefined) {
       return t("errors.invalidValue");

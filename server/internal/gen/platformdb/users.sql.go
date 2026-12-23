@@ -775,6 +775,41 @@ func (q *Queries) ListTenantUserCounts(ctx context.Context) ([]ListTenantUserCou
 	return items, nil
 }
 
+const listUserNames = `-- name: ListUserNames :many
+SELECT id, name FROM platform.users
+WHERE tenant_id = $1::uuid AND id = ANY($2::uuid[])
+`
+
+type ListUserNamesParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+type ListUserNamesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) ListUserNames(ctx context.Context, arg ListUserNamesParams) ([]ListUserNamesRow, error) {
+	rows, err := q.db.Query(ctx, listUserNames, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserNamesRow
+	for rows.Next() {
+		var i ListUserNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users
 WHERE tenant_id = $1

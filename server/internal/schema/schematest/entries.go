@@ -80,6 +80,13 @@ func InsertEntry(ctx context.Context, tx pgx.Tx, t schema.ContentType, e Entry) 
 	if _, err := tx.Exec(ctx, "INSERT INTO documents (id, type_id) VALUES ($1, $2)", id, t.ID); err != nil {
 		return id, fmt.Errorf("insert the document: %w", err)
 	}
+	if e.Published != nil {
+		_, err := tx.Exec(ctx, `UPDATE documents SET status = 'published', published_at = now(),
+			first_published_at = now() WHERE id = $1`, id)
+		if err != nil {
+			return id, fmt.Errorf("publish the document: %w", err)
+		}
+	}
 	for _, state := range []string{"draft", "published"} {
 		s := e.states()[state]
 		if s == nil {

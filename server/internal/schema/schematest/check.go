@@ -185,6 +185,16 @@ func Check(ctx context.Context, tx pgx.Tx) error {
 			failures = append(failures, fmt.Errorf("%s: %w", t.Name, err))
 			continue
 		}
+		// An entry is a draft only if it has no published version.
+		wrong, err := lines(ctx, tx, fmt.Sprintf(`SELECT d.id::text FROM documents d WHERE d.type_id = $1
+			AND (d.status = 'draft') = EXISTS (SELECT FROM %s c WHERE c.doc_id = d.id AND c.state = 'published')`,
+			quote("c_"+t.Name)), t.ID)
+		if err != nil {
+			return err
+		}
+		if len(wrong) > 0 {
+			failures = append(failures, fmt.Errorf("%s: entries with a wrong status: %v", t.Name, wrong))
+		}
 		if !t.Translated() {
 			continue
 		}

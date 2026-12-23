@@ -1,0 +1,424 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// EntryService manages the entries of the content types.
+//
+// An entry always has a draft. Publishing copies the draft to the published
+// version, which the website sees. For a type with translated fields, the entry
+// has one or more languages, and each language is published on its own.
+//
+// Values are JSON, with the ID of the field as the key. No value is null.
+//   text, long_text, slug, select: string
+//   rich_text: the JSON document of Tiptap
+//   integer, decimal: string, to keep the full precision
+//   boolean: true or false
+//   date: "2026-12-31"; date_time: RFC 3339, "2026-12-31T10:00:00Z"
+//   select with multiple: list of strings
+//   relation: ID of the entry; with multiple a list of IDs
+service EntryService {
+  rpc ListEntries(ListEntriesRequest) returns (ListEntriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  rpc GetEntry(GetEntryRequest) returns (GetEntryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // CreateEntry makes a draft. A type of the kind single can have one entry.
+  rpc CreateEntry(CreateEntryRequest) returns (CreateEntryResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // SaveEntry changes the draft. A value must have the form of its field. The
+  // other rules, such as required, are checked when the entry is published.
+  rpc SaveEntry(SaveEntryRequest) returns (SaveEntryResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // DeleteEntry removes an entry. A writer can delete only an entry that was
+  // never published. An entry that other entries use cannot be deleted.
+  rpc DeleteEntry(DeleteEntryRequest) returns (DeleteEntryResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // ListEntryUses gives the entries that link to an entry.
+  rpc ListEntryUses(ListEntryUsesRequest) returns (ListEntryUsesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+
+  // CheckEntry tells what stops the publishing of the draft. It changes nothing.
+  rpc CheckEntry(CheckEntryRequest) returns (CheckEntryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  rpc PublishEntry(PublishEntryRequest) returns (PublishEntryResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // UnpublishEntry takes languages, or the full entry, from the website. The
+  // draft stays.
+  rpc UnpublishEntry(UnpublishEntryRequest) returns (UnpublishEntryResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+
+  // SetReady marks the draft as ready for review, or removes the mark.
+  rpc SetReady(SetReadyRequest) returns (SetReadyResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // SendBack removes the mark and leaves a note for the writers.
+  rpc SendBack(SendBackRequest) returns (SendBackResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // ListReady gives all drafts that are ready for review, the oldest mark first.
+  rpc ListReady(ListReadyRequest) returns (ListReadyResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // ListSentBack gives the drafts that the caller marked as ready and an editor
+  // sent back.
+  rpc ListSentBack(ListSentBackRequest) returns (ListSentBackResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // GetReviewCounts is for the numbers in the navigation.
+  rpc GetReviewCounts(GetReviewCountsRequest) returns (GetReviewCountsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+}
+
+enum EntryStatus {
+  ENTRY_STATUS_UNSPECIFIED = 0;
+  // Not published.
+  ENTRY_STATUS_DRAFT = 1;
+  // Published, and the draft is the same.
+  ENTRY_STATUS_PUBLISHED = 2;
+  // Published, and the draft has changes.
+  ENTRY_STATUS_CHANGED = 3;
+}
+
+// EntrySummary is an entry in a list.
+message EntrySummary {
+  string id = 1;
+  string type_id = 2;
+  // From the title field, in the requested language if the entry has it, then in
+  // the default language, then in any other language. Empty if there is none.
+  string title = 3;
+  EntryStatus status = 4;
+  bool ready = 5;
+  // The languages of the draft and of the published version. Empty for a type
+  // without translated fields.
+  repeated string draft_locales = 6;
+  repeated string published_locales = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  // Empty if the user is not known.
+  string updated_by_name = 9;
+}
+
+message Entry {
+  string id = 1;
+  string type_id = 2;
+  // Goes up with each change of the draft.
+  int64 revision = 3;
+  EntryStatus status = 4;
+  EntryVersion draft = 5;
+  // Not set if the entry is not published.
+  EntryVersion published = 6;
+  // The entries that the values of both versions link to.
+  repeated EntrySummary related = 7;
+
+  // True if the current draft is marked as ready for review.
+  bool ready = 8;
+  string ready_by_name = 9;
+  google.protobuf.Timestamp ready_at = 10;
+  // The last note of an editor who sent the draft back. Empty if there is none.
+  string review_note = 11;
+  string review_note_by_name = 12;
+  google.protobuf.Timestamp review_note_at = 13;
+
+  google.protobuf.Timestamp created_at = 14;
+  string created_by_name = 15;
+  google.protobuf.Timestamp updated_at = 16;
+  string updated_by_name = 17;
+  // Not set if the entry was never published.
+  google.protobuf.Timestamp first_published_at = 18;
+}
+
+// EntryVersion has the values of all visible fields and languages.
+message EntryVersion {
+  // The fields that are not translated.
+  google.protobuf.Struct shared = 1;
+  // Empty for a type without translated fields.
+  repeated LocaleValues locales = 2;
+}
+
+message LocaleValues {
+  string locale = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+  google.protobuf.Struct values = 2;
+}
+
+enum FieldErrorKind {
+  FIELD_ERROR_KIND_UNSPECIFIED = 0;
+  FIELD_ERROR_KIND_REQUIRED = 1;
+  // The value does not have the form of the field.
+  FIELD_ERROR_KIND_INVALID = 2;
+  FIELD_ERROR_KIND_TOO_LONG = 3;
+  FIELD_ERROR_KIND_PATTERN = 4;
+  FIELD_ERROR_KIND_EMAIL = 5;
+  FIELD_ERROR_KIND_URL = 6;
+  FIELD_ERROR_KIND_TOO_SMALL = 7;
+  FIELD_ERROR_KIND_TOO_LARGE = 8;
+  // The value is not one of the options.
+  FIELD_ERROR_KIND_OPTION = 9;
+  // Another entry has the value. See entry_id.
+  FIELD_ERROR_KIND_NOT_UNIQUE = 10;
+  // The linked entry does not exist or has another type.
+  FIELD_ERROR_KIND_TARGET = 11;
+}
+
+message FieldError {
+  string field_id = 1;
+  // Empty for a field that is not translated.
+  string locale = 2;
+  FieldErrorKind kind = 3;
+  // The limit, for the kinds that have one.
+  string limit = 4;
+  string entry_id = 5;
+}
+
+enum EntrySort {
+  // Newest change first.
+  ENTRY_SORT_UNSPECIFIED = 0;
+  ENTRY_SORT_UPDATED_ASC = 1;
+  ENTRY_SORT_TITLE_ASC = 2;
+  ENTRY_SORT_TITLE_DESC = 3;
+}
+
+message ListEntriesRequest {
+  string type_id = 1 [(buf.validate.field).string.uuid = true];
+  // A part of the title, in any language. Upper and lower case are the same.
+  string search = 2 [(buf.validate.field).string = {
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+  // Unspecified gives all.
+  EntryStatus status = 3 [(buf.validate.field).enum.defined_only = true];
+  // Only entries that have this language in the draft. Titles are in it.
+  string locale = 4 [(buf.validate.field).string.max_len = 35];
+  EntrySort sort = 5 [(buf.validate.field).enum.defined_only = true];
+  // 0 means 25.
+  int32 page_size = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  string page_token = 7 [(buf.validate.field).string.max_len = 2000];
+}
+
+message ListEntriesResponse {
+  repeated EntrySummary entries = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetEntryRequest {
+  oneof entry {
+    option (buf.validate.oneof).required = true;
+    string id = 1 [(buf.validate.field).string.uuid = true];
+    // The entry of a type of the kind single.
+    string single_type_id = 2 [(buf.validate.field).string.uuid = true];
+  }
+}
+
+message GetEntryResponse {
+  Entry entry = 1;
+}
+
+message CreateEntryRequest {
+  string type_id = 1 [(buf.validate.field).string.uuid = true];
+  // For a type with translated fields, at least one language is necessary. A
+  // language can have no values.
+  EntryVersion values = 2;
+  // A new ID that the client makes. If the answer was lost, the client can send
+  // the same request again: the server returns the entry that it made, and does
+  // not change it. Empty means that the server makes the ID.
+  string id = 3 [(buf.validate.field) = {
+    ignore: IGNORE_IF_ZERO_VALUE
+    string: {uuid: true}
+  }];
+}
+
+message CreateEntryResponse {
+  Entry entry = 1;
+}
+
+message SaveEntryRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  // The revision that the user edited. If the draft has another one, the
+  // answer is ERROR_REASON_ENTRY_CHANGED.
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  // Only the changed values. null removes a value. A language that the draft
+  // does not have is added.
+  EntryVersion changes = 3;
+  // Languages to remove from the draft. A published language must be
+  // unpublished first, and one language must stay.
+  repeated string remove_locales = 4 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {max_len: 35}
+    }
+  }];
+}
+
+message SaveEntryResponse {
+  Entry entry = 1;
+}
+
+message DeleteEntryRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  // The user knows that the entry is published now. Without it, a published
+  // entry gives ERROR_REASON_ENTRY_CHANGED.
+  bool published = 3;
+}
+
+message DeleteEntryResponse {}
+
+message EntryUse {
+  EntrySummary entry = 1;
+  string field_label = 2;
+  // The link is in the draft, in the published version, or in both.
+  bool in_draft = 3;
+  bool in_published = 4;
+}
+
+message ListEntryUsesRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListEntryUsesResponse {
+  // At most 50.
+  repeated EntryUse uses = 1;
+  int64 total = 2;
+}
+
+message CheckEntryRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message CheckEntryResponse {
+  int64 revision = 1;
+  // For all visible languages of the draft. Errors of fields that are not
+  // translated stop each language.
+  repeated FieldError errors = 2;
+  // Linked entries that are not published. They do not stop the publishing. The
+  // website gets the link when they are published.
+  repeated EntrySummary unpublished_targets = 3;
+}
+
+message PublishEntryRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  // The revision that the editor sees.
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  // The languages to publish. Must be empty for a type without translated
+  // fields, and not empty for the others. The fields that are not translated
+  // change for all languages.
+  repeated string locales = 3 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {max_len: 35}
+    }
+  }];
+}
+
+message PublishEntryResponse {
+  Entry entry = 1;
+}
+
+message UnpublishEntryRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  // Must be empty for a type without translated fields, and not empty for the
+  // others. If no published language stays, the entry is not published.
+  repeated string locales = 3 [(buf.validate.field).repeated = {
+    max_items: 50
+    unique: true
+    items: {
+      string: {max_len: 35}
+    }
+  }];
+}
+
+message UnpublishEntryResponse {
+  Entry entry = 1;
+}
+
+message SetReadyRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  bool ready = 3;
+}
+
+message SetReadyResponse {
+  Entry entry = 1;
+}
+
+message SendBackRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  string note = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1000
+    pattern: "^[^\\x00]*$"
+  }];
+}
+
+message SendBackResponse {
+  Entry entry = 1;
+}
+
+message ReviewItem {
+  EntrySummary entry = 1;
+  // Who marked the draft as ready, and when.
+  string ready_by_name = 2;
+  google.protobuf.Timestamp ready_at = 3;
+  // Only for ListSentBack.
+  string note = 4;
+  string note_by_name = 5;
+  google.protobuf.Timestamp note_at = 6;
+}
+
+message ListReadyRequest {
+  string page_token = 1 [(buf.validate.field).string.max_len = 200];
+}
+
+message ListReadyResponse {
+  // At most 50.
+  repeated ReviewItem items = 1;
+  string next_page_token = 2;
+}
+
+message ListSentBackRequest {
+  string page_token = 1 [(buf.validate.field).string.max_len = 200];
+}
+
+message ListSentBackResponse {
+  // At most 50, the newest note first.
+  repeated ReviewItem items = 1;
+  string next_page_token = 2;
+}
+
+message GetReviewCountsRequest {}
+
+message GetReviewCountsResponse {
+  // 0 for a writer.
+  int64 ready = 1;
+  int64 sent_back = 2;
+}

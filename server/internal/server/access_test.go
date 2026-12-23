@@ -67,6 +67,13 @@ func TestMethodsWithoutSideEffects(t *testing.T) {
 	want := []string{
 		"/cmsy.v1.AuditService/ListAuditEvents",
 		"/cmsy.v1.AuthService/GetLoginPage",
+		"/cmsy.v1.EntryService/CheckEntry",
+		"/cmsy.v1.EntryService/GetEntry",
+		"/cmsy.v1.EntryService/GetReviewCounts",
+		"/cmsy.v1.EntryService/ListEntries",
+		"/cmsy.v1.EntryService/ListEntryUses",
+		"/cmsy.v1.EntryService/ListReady",
+		"/cmsy.v1.EntryService/ListSentBack",
 		"/cmsy.v1.LocaleService/ListLocales",
 		"/cmsy.v1.LocaleService/PlanLocaleDeletion",
 		"/cmsy.v1.ProfileService/GetMe",

@@ -302,15 +302,21 @@ func checkPattern(pattern string) bool {
 	return err == nil
 }
 
-// decimal reads an exact decimal number. An empty text gives nil.
-func decimal(text string) (*big.Rat, bool) {
-	if text == "" {
-		return nil, true
-	}
+// ParseDecimal reads an exact decimal number with at most 30 digits before and
+// after the point.
+func ParseDecimal(text string) (*big.Rat, bool) {
 	if !decimalPattern.MatchString(text) {
 		return nil, false
 	}
 	return new(big.Rat).SetString(text)
+}
+
+// decimal reads a limit of a field. An empty text gives nil.
+func decimal(text string) (*big.Rat, bool) {
+	if text == "" {
+		return nil, true
+	}
+	return ParseDecimal(text)
 }
 
 func checkOptions(field string, options []Option) error {

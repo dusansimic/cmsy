@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package cmsy.v1;
 
+import "cmsy/v1/entries.proto";
+
 // ErrorReason tells a client why a call failed. The client translates it.
 enum ErrorReason {
   ERROR_REASON_UNSPECIFIED = 0;
@@ -66,6 +68,22 @@ enum ErrorReason {
   // The change needs too much time. Nothing changed. Split it into smaller
   // changes.
   ERROR_REASON_CHANGE_TOO_LARGE = 31;
+  // Another user saved the entry after the client read it.
+  ERROR_REASON_ENTRY_CHANGED = 32;
+  // Values are wrong. See field_errors.
+  ERROR_REASON_ENTRY_INVALID = 33;
+  // Other entries link to this entry.
+  ERROR_REASON_ENTRY_IN_USE = 34;
+  // The type can have only one entry, and it exists already.
+  ERROR_REASON_ENTRY_EXISTS = 35;
+  // Only an editor can delete an entry that was published at some time.
+  ERROR_REASON_ENTRY_WAS_PUBLISHED = 36;
+  // The language is published. Unpublish it first. See subject.
+  ERROR_REASON_LOCALE_PUBLISHED = 37;
+  // The draft is not marked as ready for review.
+  ERROR_REASON_NOT_READY = 38;
+  // The draft with all languages has too much content.
+  ERROR_REASON_ENTRY_TOO_LARGE = 39;
 }
 
 // ErrorDetail is in the details of an error of this API.
@@ -75,4 +93,6 @@ message ErrorDetail {
   int64 retry_after_seconds = 2;
   // The name of the content type, field or language with the problem.
   string subject = 3;
+  // Only for ERROR_REASON_ENTRY_INVALID.
+  repeated FieldError field_errors = 4;
 }

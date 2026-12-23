@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+// SystemService gives facts about this installation. It needs no login.
+service SystemService {
+  // GetInfo returns the version of the server.
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  // Release version, for example "1.4.0", or "dev" for a local build.
+  string version = 1;
+}

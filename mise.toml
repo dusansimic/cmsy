@@ -192,6 +192,11 @@ description = "Run the Go integration tests (needs Docker)"
 dir = "server"
 run = "sh scripts/go-test.sh -tags integration -count=1 ./..."
 
+[tasks."test:fuzz"]
+description = "Run each Go fuzz test for FUZZ_TIME (by default 5m)"
+dir = "server"
+run = "sh scripts/go-fuzz.sh"
+
 [tasks."build:oidctest"]
 description = "Build the test login provider for the end-to-end tests"
 dir = "server"

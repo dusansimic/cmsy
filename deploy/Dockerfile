@@ -12,7 +12,8 @@ COPY web web
 COPY packages packages
 RUN --mount=type=cache,id=cmsy-pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter './web...' \
-    && pnpm --dir web build
+    && pnpm --dir web build \
+    && mv web/dist/.licenses.txt /web-licenses.txt
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie AS server
 ARG TARGETOS
@@ -23,10 +24,13 @@ COPY server/go.mod server/go.sum ./
 RUN --mount=type=cache,id=cmsy-gomod,target=/go/pkg/mod go mod download
 COPY server ./
 COPY --from=web /src/web/dist internal/webui/dist
+COPY --from=web /web-licenses.txt /tmp/
 RUN --mount=type=cache,id=cmsy-gomod,target=/go/pkg/mod \
     --mount=type=cache,id=cmsy-gobuild,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/cmsy ./cmd/cmsy
+    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/cmsy ./cmd/cmsy \
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH sh scripts/licenses.sh > /tmp/go-licenses.txt \
+    && cat /tmp/go-licenses.txt /tmp/web-licenses.txt > /out/THIRD_PARTY_LICENSES
 
 FROM debian:trixie-slim
 ARG VERSION=dev
@@ -41,6 +45,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=server /out/cmsy /usr/local/bin/cmsy
 COPY LICENSE /usr/share/doc/cmsy/LICENSE
+COPY --from=server /out/THIRD_PARTY_LICENSES /usr/share/doc/cmsy/THIRD_PARTY_LICENSES
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=2m --start-interval=2s \

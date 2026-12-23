@@ -21,5 +21,5 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "licenses", "vite.config.ts", "vitest.config.ts"]
 }

@@ -134,6 +134,11 @@ version = "2.2.0"
 backend = "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go"
 specifiers = ["2.2.0"]
 
+[[tools."go:github.com/google/go-licenses/v2"]]
+version = "2.0.1"
+backend = "go:github.com/google/go-licenses/v2"
+specifiers = ["2.0.1"]
+
 [[tools."go:golang.org/x/vuln/cmd/govulncheck"]]
 version = "1.11.0"
 backend = "go:golang.org/x/vuln/cmd/govulncheck"

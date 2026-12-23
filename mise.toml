@@ -17,6 +17,7 @@ actionlint = "1.7.12"
 zizmor = "1.33.1"
 hadolint = "2.17.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+"go:github.com/google/go-licenses/v2" = "2.0.1"
 
 # The ports come from the daemons below, so that each git worktree has its own.
 # Only DATABASE_URL is global. The other server settings are on the tasks,
@@ -72,6 +73,11 @@ outputs = ["node_modules/.modules.yaml"]
 description = "Install the browser for the component tests"
 depends = ["install"]
 run = 'pnpm --dir web exec playwright install ${CI:+--with-deps} chromium'
+
+[tasks."browsers:e2e"]
+description = "Install the browser for the end-to-end tests"
+depends = ["install"]
+run = 'pnpm --dir e2e exec playwright install ${CI:+--with-deps} chromium'
 
 [tasks.dev]
 description = "Start Postgres, S3, the server and the web dev server"
@@ -130,7 +136,8 @@ run = [
   "buf lint",
   "buf format --diff --exit-code",
   "hadolint deploy/Dockerfile",
-  "if [ -d .github/workflows ]; then actionlint && zizmor .github/workflows; fi",
+  "actionlint",
+  "zizmor .github",
   "pnpm lint",
   "pnpm format:check",
   "pnpm typecheck",
@@ -143,6 +150,17 @@ run = [
   "cd server && golangci-lint fmt",
   "buf format --write",
   "pnpm format",
+]
+
+[tasks."check:licenses"]
+description = "Fail if a production dependency has a licence that is not allowed"
+depends = ["install"]
+# OFL-1.1 is also allowed, but only for fonts. See web/licenses/check.ts.
+env = { ALLOWED_LICENSES = "MIT,ISC,BSD-2-Clause,BSD-3-Clause,Apache-2.0,0BSD,Zlib,Unlicense,CC0-1.0,MPL-2.0,BlueOak-1.0.0,Python-2.0", GOOS = "linux", CGO_ENABLED = "0" }
+run = [
+  # The log has only warnings about assembly files. The check writes its errors to stderr.
+  'cd server && go-licenses check ./cmd/cmsy --ignore github.com/dusansimic/cmsy --allowed_licenses "$ALLOWED_LICENSES" --logtostderr=false --log_file=/dev/null --stderrthreshold=ERROR',
+  "node web/licenses/check.ts",
 ]
 
 [tasks.vuln]
@@ -165,7 +183,7 @@ run = "sh scripts/go-test.sh -tags integration -count=1 ./..."
 
 [tasks."test:e2e"]
 description = "Run the end-to-end tests against the image cmsy:dev"
-depends = ["install"]
+depends = ["browsers:e2e"]
 env = { CMSY_IMAGE = "cmsy:dev" }
 run = "pnpm --dir e2e test"
 
@@ -188,6 +206,7 @@ description = "Run the same checks as CI"
 run = [
   { task = "lint" },
   { task = "check:gen" },
+  { task = "check:licenses" },
   { task = "test" },
   { task = "test:integration" },
   { task = "image" },

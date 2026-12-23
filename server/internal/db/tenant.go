@@ -74,6 +74,18 @@ func (d *DB) TenantByID(ctx context.Context, id uuid.UUID) (Tenant, error) {
 	return d.tenant(row), nil
 }
 
+// TenantByKey returns the tenant with the key.
+func (d *DB) TenantByKey(ctx context.Context, key string) (Tenant, error) {
+	row, err := platformdb.New(d.app).GetTenantByKey(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Tenant{}, ErrTenantNotFound
+	}
+	if err != nil {
+		return Tenant{}, fmt.Errorf("find the tenant: %w", err)
+	}
+	return d.tenant(row), nil
+}
+
 // ListTenants returns all tenants, for the deployment admin.
 func (d *DB) ListTenants(ctx context.Context) ([]Tenant, error) {
 	var tenants []Tenant

@@ -127,6 +127,8 @@ func (s tenantService) ListWaitingUsers(ctx context.Context, _ *cmsyv1.ListWaiti
 				Status:      auth.StatusOf(row.Status),
 				HasPassword: row.PasswordHash != nil,
 				CreatedAt:   timestamppb.New(row.CreatedAt),
+
+				EmailUnverified: row.EmailUnverified,
 			}
 			if row.LastLoginAt != nil {
 				user.LastLoginAt = timestamppb.New(*row.LastLoginAt)

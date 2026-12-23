@@ -9,30 +9,30 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/auth"
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
-	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
 	"github.com/dusansimic/cmsy/server/internal/rpcerr"
 )
 
-type profileService struct {
-	*service
-	// The provider link is not there yet.
-	cmsyv1connect.UnimplementedProfileServiceHandler
-}
+type profileService struct{ *service }
 
 func (s profileService) GetMe(ctx context.Context, _ *cmsyv1.GetMeRequest) (*cmsyv1.GetMeResponse, error) {
 	call := auth.CallFrom(ctx)
 	var user platformdb.PlatformUser
+	var linked bool
 	err := call.Tx(ctx, s.db, func(tx pgx.Tx) error {
+		q := platformdb.New(tx)
 		var err error
-		user, err = platformdb.New(tx).GetUser(ctx,
-			platformdb.GetUserParams{ID: call.User.ID, TenantID: call.SessionTenant()})
+		user, err = q.GetUser(ctx, platformdb.GetUserParams{ID: call.User.ID, TenantID: call.SessionTenant()})
+		if err != nil || call.Deployment {
+			return err
+		}
+		linked, err = q.HasIdentity(ctx, platformdb.HasIdentityParams{UserID: user.ID, TenantID: call.Tenant.ID})
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	res := &cmsyv1.GetMeResponse{User: userMessage(user)}
+	res := &cmsyv1.GetMeResponse{User: userMessage(user), ProviderLinked: linked}
 	if !call.Deployment {
 		res.Tenant = &cmsyv1.TenantInfo{Slug: call.Tenant.Slug, Name: call.Tenant.Name}
 	}

@@ -226,6 +226,27 @@ type AuthServiceClient interface {
 	ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error)
 	// StartProviderLogin gives the address of the login provider of the tenant.
 	// The browser opens it.
+	//
+	// The provider returns to the server, which redirects the browser to:
+	//   /t/{slug}                       the login is done
+	//   /t/{slug}/waiting               the user waits for approval
+	//   /t/{slug}/login?error={code}    the login failed
+	//   /t/{slug}/profile?linked=1      the account is connected
+	//   /t/{slug}/profile?error={code}  the connection failed
+	// The codes are:
+	//   attempt_expired     too old, used, or of another browser
+	//   provider_error      the provider refused, or its answer is wrong
+	//   email_missing       the provider sent no email
+	//   email_not_verified  the domain list needs a verified email
+	//   domain_not_allowed  the domain is not in the list
+	//   email_exists        a user has this email. Log in with the password and
+	//                       connect the provider in the profile.
+	//   account_disabled    ERROR_REASON_ACCOUNT_DISABLED
+	//   account_rejected    ERROR_REASON_ACCOUNT_REJECTED
+	//   too_many_pending    too many users of the tenant wait for approval
+	//   identity_in_use     another user is connected with this provider account
+	//   already_linked      the user is connected with another provider account
+	//   server_error        an error of cmsy
 	StartProviderLogin(context.Context, *v1.StartProviderLoginRequest) (*v1.StartProviderLoginResponse, error)
 }
 
@@ -253,6 +274,27 @@ type AuthServiceHandler interface {
 	ResetPassword(context.Context, *v1.ResetPasswordRequest) (*v1.ResetPasswordResponse, error)
 	// StartProviderLogin gives the address of the login provider of the tenant.
 	// The browser opens it.
+	//
+	// The provider returns to the server, which redirects the browser to:
+	//   /t/{slug}                       the login is done
+	//   /t/{slug}/waiting               the user waits for approval
+	//   /t/{slug}/login?error={code}    the login failed
+	//   /t/{slug}/profile?linked=1      the account is connected
+	//   /t/{slug}/profile?error={code}  the connection failed
+	// The codes are:
+	//   attempt_expired     too old, used, or of another browser
+	//   provider_error      the provider refused, or its answer is wrong
+	//   email_missing       the provider sent no email
+	//   email_not_verified  the domain list needs a verified email
+	//   domain_not_allowed  the domain is not in the list
+	//   email_exists        a user has this email. Log in with the password and
+	//                       connect the provider in the profile.
+	//   account_disabled    ERROR_REASON_ACCOUNT_DISABLED
+	//   account_rejected    ERROR_REASON_ACCOUNT_REJECTED
+	//   too_many_pending    too many users of the tenant wait for approval
+	//   identity_in_use     another user is connected with this provider account
+	//   already_linked      the user is connected with another provider account
+	//   server_error        an error of cmsy
 	StartProviderLogin(context.Context, *v1.StartProviderLoginRequest) (*v1.StartProviderLoginResponse, error)
 }
 

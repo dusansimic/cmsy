@@ -56,6 +56,8 @@ const (
 	ErrorReason_ERROR_REASON_TENANT_BUSY ErrorReason = 15
 	// The tenant is offline, because a database migration failed.
 	ErrorReason_ERROR_REASON_TENANT_OFFLINE ErrorReason = 16
+	// The login provider of the tenant does not answer correctly.
+	ErrorReason_ERROR_REASON_PROVIDER_UNAVAILABLE ErrorReason = 17
 )
 
 // Enum value maps for ErrorReason.
@@ -78,25 +80,27 @@ var (
 		14: "ERROR_REASON_SLUG_MISMATCH",
 		15: "ERROR_REASON_TENANT_BUSY",
 		16: "ERROR_REASON_TENANT_OFFLINE",
+		17: "ERROR_REASON_PROVIDER_UNAVAILABLE",
 	}
 	ErrorReason_value = map[string]int32{
-		"ERROR_REASON_UNSPECIFIED":         0,
-		"ERROR_REASON_EMAIL_TAKEN":         1,
-		"ERROR_REASON_LAST_ADMIN":          2,
-		"ERROR_REASON_INVITE_INVALID":      3,
-		"ERROR_REASON_RATE_LIMITED":        4,
-		"ERROR_REASON_SLUG_TAKEN":          5,
-		"ERROR_REASON_INVALID_CREDENTIALS": 6,
-		"ERROR_REASON_ACCOUNT_PENDING":     7,
-		"ERROR_REASON_ACCOUNT_DISABLED":    8,
-		"ERROR_REASON_ACCOUNT_REJECTED":    9,
-		"ERROR_REASON_SETUP_DONE":          10,
-		"ERROR_REASON_WRONG_PASSWORD":      11,
-		"ERROR_REASON_NO_PASSWORD":         12,
-		"ERROR_REASON_INVALID_STATUS":      13,
-		"ERROR_REASON_SLUG_MISMATCH":       14,
-		"ERROR_REASON_TENANT_BUSY":         15,
-		"ERROR_REASON_TENANT_OFFLINE":      16,
+		"ERROR_REASON_UNSPECIFIED":          0,
+		"ERROR_REASON_EMAIL_TAKEN":          1,
+		"ERROR_REASON_LAST_ADMIN":           2,
+		"ERROR_REASON_INVITE_INVALID":       3,
+		"ERROR_REASON_RATE_LIMITED":         4,
+		"ERROR_REASON_SLUG_TAKEN":           5,
+		"ERROR_REASON_INVALID_CREDENTIALS":  6,
+		"ERROR_REASON_ACCOUNT_PENDING":      7,
+		"ERROR_REASON_ACCOUNT_DISABLED":     8,
+		"ERROR_REASON_ACCOUNT_REJECTED":     9,
+		"ERROR_REASON_SETUP_DONE":           10,
+		"ERROR_REASON_WRONG_PASSWORD":       11,
+		"ERROR_REASON_NO_PASSWORD":          12,
+		"ERROR_REASON_INVALID_STATUS":       13,
+		"ERROR_REASON_SLUG_MISMATCH":        14,
+		"ERROR_REASON_TENANT_BUSY":          15,
+		"ERROR_REASON_TENANT_OFFLINE":       16,
+		"ERROR_REASON_PROVIDER_UNAVAILABLE": 17,
 	}
 )
 
@@ -188,7 +192,7 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x14cmsy/v1/errors.proto\x12\acmsy.v1\"k\n" +
 	"\vErrorDetail\x12,\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.cmsy.v1.ErrorReasonR\x06reason\x12.\n" +
-	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds*\xad\x04\n" +
+	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds*\xd4\x04\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ERROR_REASON_EMAIL_TAKEN\x10\x01\x12\x1b\n" +
@@ -207,7 +211,8 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x1bERROR_REASON_INVALID_STATUS\x10\r\x12\x1e\n" +
 	"\x1aERROR_REASON_SLUG_MISMATCH\x10\x0e\x12\x1c\n" +
 	"\x18ERROR_REASON_TENANT_BUSY\x10\x0f\x12\x1f\n" +
-	"\x1bERROR_REASON_TENANT_OFFLINE\x10\x10B\x96\x01\n" +
+	"\x1bERROR_REASON_TENANT_OFFLINE\x10\x10\x12%\n" +
+	"!ERROR_REASON_PROVIDER_UNAVAILABLE\x10\x11B\x96\x01\n" +
 	"\vcom.cmsy.v1B\vErrorsProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
 
 var (

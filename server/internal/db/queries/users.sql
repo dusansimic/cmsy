@@ -3,8 +3,8 @@
 -- A NULL tenant_id means the deployment.
 
 -- name: InsertUser :one
-INSERT INTO platform.users (tenant_id, email, name, role, status, password_hash)
-VALUES (sqlc.narg(tenant_id), @email, @name, @role, @status, sqlc.narg(password_hash))
+INSERT INTO platform.users (tenant_id, email, name, role, status, password_hash, email_unverified)
+VALUES (sqlc.narg(tenant_id), @email, @name, @role, @status, sqlc.narg(password_hash), @email_unverified)
 RETURNING *;
 
 -- name: GetUser :one
@@ -71,7 +71,7 @@ GROUP BY tenant_id;
 -- name: ListPendingUsers :many
 -- sqlc.embed does not work with a schema name, so the columns are a list.
 SELECT users.id, users.email, users.name, users.role, users.status, users.password_hash,
-    users.created_at, users.last_login_at, tenants.slug AS tenant_slug, tenants.name AS tenant_name
+    users.created_at, users.last_login_at, users.email_unverified, tenants.slug AS tenant_slug, tenants.name AS tenant_name
 FROM platform.users
 JOIN platform.tenants ON tenants.id = users.tenant_id
 WHERE users.status = 'pending'
@@ -173,3 +173,10 @@ WHERE user_id = @user_id AND tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
 DELETE FROM platform.sessions
 WHERE (expires_at <= @now OR last_used_at <= @idle_since)
     AND tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id);
+
+-- name: SetUserEmail :exec
+UPDATE platform.users SET email = @email, email_unverified = false
+WHERE id = @id AND tenant_id = @tenant_id;
+
+-- name: CountPendingUsers :one
+SELECT count(*) FROM platform.users WHERE tenant_id = @tenant_id AND status = 'pending';

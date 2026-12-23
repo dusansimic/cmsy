@@ -137,11 +137,88 @@ func TestAccountTables(t *testing.T) {
 	for what, statement := range map[string]string{
 		"delete users":   "DELETE FROM platform.users",
 		"move a user":    "UPDATE platform.users SET tenant_id = NULL",
-		"change email":   "UPDATE platform.users SET email = 'y@example.com'",
 		"change session": "UPDATE platform.sessions SET expires_at = now()",
 	} {
 		wantCode(t, what, refused, run(t, d, a, statement))
 		wantCode(t, what+" as the deployment", refused, deployment(statement))
+	}
+	// The login with a provider changes the email, only in the own tenant.
+	const changeEmail = "UPDATE platform.users SET email = 'y@example.com'"
+	wantCode(t, "change email as the deployment", refused, deployment(changeEmail))
+	if err := run(t, d, a, changeEmail); err != nil {
+		t.Fatal(err)
+	}
+	if got := values(t, d, b, "SELECT email FROM platform.users"); !slices.Equal(got, []string{"x@example.com"}) {
+		t.Errorf("emails of b = %v", got)
+	}
+}
+
+// The database keeps providers, identities and login attempts apart.
+func TestProviderTables(t *testing.T) {
+	ctx := t.Context()
+	d := open(t, testenv.Database(t))
+	a, b := create(t, d, "a", "en"), create(t, d, "b", "en")
+	deployment := func(statement string, args ...any) error {
+		return d.InDeployment(ctx, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, statement, args...)
+			return err
+		})
+	}
+	userA, userB, root := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	idpA, idpB := uuid.NewV7(), uuid.NewV7()
+	for _, args := range [][]any{
+		{userA, a.ID, "writer"}, {userB, b.ID, "writer"}, {root, nil, "deployment_admin"},
+	} {
+		err := deployment(`INSERT INTO platform.users (id, tenant_id, email, name, role, status)
+			VALUES ($1, $2, 'x@example.com', 'x', $3, 'active')`, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, tenant := range map[uuid.UUID]uuid.UUID{idpA: a.ID, idpB: b.ID} {
+		err := deployment(`INSERT INTO platform.idps (id, tenant_id, preset, issuer, client_id, client_secret, updated_at)
+			VALUES ($1, $2, 'oidc', 'https://id.example.com', 'c', 's', now())`, id, tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const identity = `INSERT INTO platform.user_identities (idp_id, subject, tenant_id, user_id)
+		VALUES ($1, $2, $3, $4)`
+	const foreignKey = "23503"
+	wantCode(t, "user of another tenant", foreignKey, run(t, d, a, identity, idpA, "s", a.ID, userB))
+	wantCode(t, "provider of another tenant", foreignKey, run(t, d, a, identity, idpB, "s", a.ID, userA))
+	wantCode(t, "the deployment admin", foreignKey, run(t, d, a, identity, idpA, "s", a.ID, root))
+	wantCode(t, "a row of b", refused, run(t, d, a, identity, idpB, "s", b.ID, userB))
+	if err := run(t, d, a, identity, idpA, "s", a.ID, userA); err != nil {
+		t.Fatal(err)
+	}
+
+	const attempt = `INSERT INTO platform.login_attempts
+		(state_hash, browser_hash, tenant_id, idp_id, purpose, nonce, pkce_verifier, user_id, created_at, expires_at)
+		VALUES (sha256(uuidv7()::text::bytea), sha256(''), $1, $2, 'link', 'n', 'v', $3, now(), now())`
+	wantCode(t, "link of another user", foreignKey, run(t, d, a, attempt, a.ID, idpA, userB))
+	wantCode(t, "attempt at another provider", foreignKey, run(t, d, a, attempt, a.ID, idpB, userA))
+	wantCode(t, "attempt in b", refused, run(t, d, a, attempt, b.ID, idpB, userB))
+	if err := run(t, d, a, attempt, a.ID, idpA, userA); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := values(t, d, a, "SELECT id::text FROM platform.idps"); !slices.Equal(got, []string{idpA.String()}) {
+		t.Errorf("a sees the providers %v", got)
+	}
+	for _, table := range []string{"user_identities", "login_attempts"} {
+		if got := values(t, d, b, "SELECT user_id::text FROM platform."+table); len(got) != 0 {
+			t.Errorf("b sees %s of a: %v", table, got)
+		}
+	}
+	for what, statement := range map[string]string{
+		"change the provider": "UPDATE platform.idps SET enabled = true",
+		"delete the provider": "DELETE FROM platform.idps",
+		"move an identity":    "UPDATE platform.user_identities SET subject = 'other'",
+		"change an attempt":   "UPDATE platform.login_attempts SET expires_at = now()",
+	} {
+		wantCode(t, what, refused, run(t, d, a, statement))
 	}
 }
 

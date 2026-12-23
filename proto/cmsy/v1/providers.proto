@@ -15,17 +15,29 @@ service ProviderService {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (cmsy.v1.access) = {deployment_admin: true};
   }
+  // SaveProvider makes or changes the provider.
+  //
+  // If the issuer changes, the server removes the connections of all users with
+  // the provider, because a "sub" of another issuer can be another person. The
+  // web app must warn before it saves. The client secret must then be entered
+  // again. A new client ID alone keeps the connections.
   rpc SaveProvider(SaveProviderRequest) returns (SaveProviderResponse) {
     option (cmsy.v1.access) = {deployment_admin: true};
   }
+  // DeleteProvider removes the provider and the connections of all users with
+  // it. A user without a password then needs a password reset link of an admin.
   rpc DeleteProvider(DeleteProviderRequest) returns (DeleteProviderResponse) {
     option (cmsy.v1.access) = {deployment_admin: true};
   }
   // StartProviderTest starts a real login with the saved settings. It makes no
-  // user.
+  // user. The provider returns to the web page
+  // /admin/provider-test?id={test_id}. If the discovery fails, url is that page
+  // and the result is ready.
   rpc StartProviderTest(StartProviderTestRequest) returns (StartProviderTestResponse) {
     option (cmsy.v1.access) = {deployment_admin: true};
   }
+  // GetProviderTest also works without Cmsy-Tenant, because the result page
+  // has only the test ID. A test result exists for 10 minutes.
   rpc GetProviderTest(GetProviderTestRequest) returns (GetProviderTestResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (cmsy.v1.access) = {deployment_admin: true};
@@ -51,6 +63,7 @@ message ProviderSettings {
   string issuer = 4;
   string client_id = 5;
   bool client_secret_set = 6;
+  // The login page shows it. Empty gives the name of the preset.
   string button_label = 7;
   // Use emails that the provider did not verify.
   bool trust_emails = 8;
@@ -96,6 +109,8 @@ message SaveProviderRequest {
 message SaveProviderResponse {
   ProviderSettings settings = 1;
   string callback_url = 2;
+  // The number of users who lost the connection, because the issuer changed.
+  int32 removed_connections = 3;
 }
 
 message DeleteProviderRequest {}
@@ -144,4 +159,6 @@ message GetProviderTestResponse {
   repeated ProviderProblem problems = 2;
   // The claims that the provider sent.
   map<string, string> claims = 3;
+  // The tenant of the test.
+  string tenant_slug = 4;
 }

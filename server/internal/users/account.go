@@ -13,18 +13,19 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/auth"
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
-	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
 	"github.com/dusansimic/cmsy/server/internal/rpcerr"
 )
 
 type setupService struct{ *service }
 
-type authService struct {
-	*service
-	// The provider login is not there yet.
-	cmsyv1connect.UnimplementedAuthServiceHandler
-}
+type authService struct{ *service }
+
+// The methods of a login, as the audit log names them.
+const (
+	methodPassword = "password"
+	methodProvider = "provider"
+)
 
 func (s setupService) GetSetupState(ctx context.Context, _ *cmsyv1.GetSetupStateRequest) (*cmsyv1.GetSetupStateResponse, error) {
 	var required bool
@@ -84,7 +85,7 @@ func (s setupService) CompleteSetup(ctx context.Context, req *cmsyv1.CompleteSet
 		if err := q.DeleteSetupLinks(ctx); err != nil {
 			return err
 		}
-		user, token, err = s.signIn(ctx, tx, call, inserted.ID, &hash, "setup.completed")
+		user, token, err = s.signIn(ctx, tx, call, inserted.ID, &hash, "setup.completed", "")
 		return err
 	})
 	if err != nil {
@@ -95,11 +96,28 @@ func (s setupService) CompleteSetup(ctx context.Context, req *cmsyv1.CompleteSet
 }
 
 func (s authService) GetLoginPage(ctx context.Context, _ *cmsyv1.GetLoginPageRequest) (*cmsyv1.GetLoginPageResponse, error) {
-	tenant, err := auth.CallFrom(ctx).TargetTenant()
+	call, tenant, err := asTenant(auth.CallFrom(ctx))
 	if err != nil {
 		return nil, err
 	}
-	return &cmsyv1.GetLoginPageResponse{TenantName: tenant.Name, TenantSlug: tenant.Slug, PasswordLogin: true}, nil
+	res := &cmsyv1.GetLoginPageResponse{TenantName: tenant.Name, TenantSlug: tenant.Slug, PasswordLogin: true}
+	if !tenant.Online {
+		return res, nil
+	}
+	err = call.Tx(ctx, s.db, func(tx pgx.Tx) error {
+		row, err := platformdb.New(tx).GetProvider(ctx, tenant.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err == nil && row.Enabled {
+			res.ProviderLabel = buttonLabel(row)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 func (s authService) Login(ctx context.Context, req *cmsyv1.LoginRequest) (*cmsyv1.LoginResponse, error) {
@@ -166,7 +184,7 @@ func (s authService) Login(ctx context.Context, req *cmsyv1.LoginRequest) (*cmsy
 		if err := statusError(locked.Status); err != nil {
 			return err
 		}
-		user, token, err = s.signIn(ctx, tx, call, locked.ID, hash, "user.login")
+		user, token, err = s.signIn(ctx, tx, call, locked.ID, hash, "user.login", methodPassword)
 		return err
 	})
 	if err != nil {
@@ -239,7 +257,7 @@ func (s authService) AcceptInvite(ctx context.Context, req *cmsyv1.AcceptInviteR
 		if err != nil {
 			return err
 		}
-		user, token, err = s.signIn(ctx, tx, call, inserted.ID, &hash, "invite.accepted")
+		user, token, err = s.signIn(ctx, tx, call, inserted.ID, &hash, "invite.accepted", "")
 		return err
 	})
 	if err != nil {
@@ -287,7 +305,7 @@ func (s authService) ResetPassword(ctx context.Context, req *cmsyv1.ResetPasswor
 		if err != nil {
 			return err
 		}
-		user, token, err = s.signIn(ctx, tx, call, locked.ID, &hash, "user.password_reset")
+		user, token, err = s.signIn(ctx, tx, call, locked.ID, &hash, "user.password_reset", "")
 		return err
 	})
 	if err != nil {
@@ -298,9 +316,10 @@ func (s authService) ResetPassword(ctx context.Context, req *cmsyv1.ResetPasswor
 }
 
 // signIn sets the password hash and the login time, makes a session and writes
-// the event. The transaction must hold the lock of the user row.
+// the event. The method of a login is in the event. The transaction must hold
+// the lock of the user row.
 func (s *service) signIn(
-	ctx context.Context, tx pgx.Tx, call *auth.Call, id uuid.UUID, passwordHash *string, action string,
+	ctx context.Context, tx pgx.Tx, call *auth.Call, id uuid.UUID, passwordHash *string, action, method string,
 ) (platformdb.PlatformUser, string, error) {
 	now := time.Now()
 	tenantID := call.SessionTenant()
@@ -315,7 +334,11 @@ func (s *service) signIn(
 		return user, "", err
 	}
 	ctx = db.WithActor(ctx, auth.Actor(auth.RoleOf(user.Role), user.ID, user.Name, user.Email))
-	return user, token, db.AddAuditEvent(ctx, tx, tenantID, action, userDetails(user))
+	details := userDetails(user)
+	if method != "" {
+		details["method"] = method
+	}
+	return user, token, db.AddAuditEvent(ctx, tx, tenantID, action, details)
 }
 
 // findLink reads an unused one-time link of the scope of the call, and counts

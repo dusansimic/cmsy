@@ -52,3 +52,6 @@ WHERE tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
     AND (sqlc.narg(before)::uuid IS NULL OR id < sqlc.narg(before)::uuid)
 ORDER BY id DESC
 LIMIT @page_size;
+
+-- name: GetTenantByKey :one
+SELECT * FROM platform.tenants WHERE key = $1;

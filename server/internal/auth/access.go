@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"sync"
@@ -54,6 +55,8 @@ type Call struct {
 	User      *User
 	IP        netip.Addr
 	UserAgent string
+	// cookies has the values of the header Cookie.
+	cookies []string
 }
 
 // User is the signed-in user of a call.
@@ -103,6 +106,36 @@ func (c *Call) TargetTenant() (db.Tenant, error) {
 		return db.Tenant{}, rpcerr.Invalid("the header " + tenantHeader + " is missing")
 	}
 	return *c.Tenant, nil
+}
+
+// header is the header of a request, of an RPC or of plain HTTP.
+type header interface {
+	Get(name string) string
+	Values(name string) []string
+}
+
+// HTTPCall is the Call of a plain HTTP request for a tenant, outside the RPC
+// API. It has no user.
+func (a *Auth) HTTPCall(r *http.Request, tenant db.Tenant) *Call {
+	call := a.newCall(r.Context(), r.RemoteAddr, r.Header)
+	call.Tenant = &tenant
+	return call
+}
+
+// newCall reads what the request says about the client.
+func (a *Auth) newCall(ctx context.Context, peer string, h header) *Call {
+	call := &Call{
+		IP:        ClientIP(peer, h.Values("X-Forwarded-For"), a.trusted),
+		UserAgent: h.Get("User-Agent"),
+		cookies:   h.Values("Cookie"),
+	}
+	if len(a.trusted) == 0 && h.Get("X-Forwarded-For") != "" && (call.IP.IsPrivate() || call.IP.IsLoopback()) {
+		a.proxyWarning.Do(func() {
+			slog.WarnContext(ctx, "requests come through a reverse proxy, but CMSY_TRUSTED_PROXIES is not set: "+
+				"all users have the same address, so they share one login limit", "proxy", call.IP)
+		})
+	}
+	return call
 }
 
 // SessionTenant is the tenant of the account of the caller. It is nil for the
@@ -163,16 +196,7 @@ func (a *Auth) authorize(ctx context.Context, access *cmsyv1.Access) (*Call, err
 		return nil, errors.New("there is no call information")
 	}
 	header := info.RequestHeader()
-	call := &Call{
-		IP:        ClientIP(info.PeerAddr, header.Values("X-Forwarded-For"), a.trusted),
-		UserAgent: header.Get("User-Agent"),
-	}
-	if len(a.trusted) == 0 && header.Get("X-Forwarded-For") != "" && (call.IP.IsPrivate() || call.IP.IsLoopback()) {
-		a.proxyWarning.Do(func() {
-			slog.WarnContext(ctx, "requests come through a reverse proxy, but CMSY_TRUSTED_PROXIES is not set: "+
-				"all users have the same address, so they share one login limit", "proxy", call.IP)
-		})
-	}
+	call := a.newCall(ctx, info.PeerAddr, header)
 	switch header.Get(actorHeader) {
 	case "":
 	case actorDeployment:

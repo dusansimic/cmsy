@@ -93,6 +93,24 @@ func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (PlatformTenant, 
 	return i, err
 }
 
+const getTenantByKey = `-- name: GetTenantByKey :one
+SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE key = $1
+`
+
+func (q *Queries) GetTenantByKey(ctx context.Context, key string) (PlatformTenant, error) {
+	row := q.db.QueryRow(ctx, getTenantByKey, key)
+	var i PlatformTenant
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Slug,
+		&i.Name,
+		&i.MigrationVersion,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getTenantBySlug = `-- name: GetTenantBySlug :one
 SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE slug = $1
 `

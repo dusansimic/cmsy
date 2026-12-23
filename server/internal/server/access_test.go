@@ -18,7 +18,8 @@ import (
 func registered(t *testing.T) map[string]connect.Spec {
 	t.Helper()
 	specs := map[string]connect.Spec{}
-	for spec := range newRPCServer(handlerConfig{publicURL: &url.URL{Scheme: "https", Host: "cms.example.com"}}).Specs() {
+	rpc, _ := newRPCServer(handlerConfig{publicURL: &url.URL{Scheme: "https", Host: "cms.example.com"}})
+	for spec := range rpc.Specs() {
 		specs[spec.Procedure] = spec
 	}
 	return specs

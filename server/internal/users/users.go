@@ -4,6 +4,7 @@ package users
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -18,7 +19,9 @@ import (
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
+	"github.com/dusansimic/cmsy/server/internal/idp"
 	"github.com/dusansimic/cmsy/server/internal/rpcerr"
+	"github.com/dusansimic/cmsy/server/internal/secret"
 )
 
 // The values of the column "purpose" of platform.invites.
@@ -42,21 +45,40 @@ type service struct {
 	// logins limits wrong passwords, links wrong one-time links.
 	logins *auth.Limiter
 	links  *auth.Limiter
+	// starts limits the logins at a provider.
+	starts *auth.Limiter
+	// secrets encrypts the client secrets.
+	secrets   *secret.Box
+	providers *idp.Client
 }
 
-// Register adds the services of this package to the server.
-func Register(rpc *connect.Server, database *db.DB, authz *auth.Auth, publicURL *url.URL) {
+// SecretPurpose names the key of the client secrets of the providers.
+const SecretPurpose = "provider client secret"
+
+// CallbackRoute is the route of the handler that Register returns.
+const CallbackRoute = "GET /auth/callback/{tenant_key}"
+
+// Register adds the services of this package to the server. It returns the
+// handler of the return from a login provider.
+func Register(
+	rpc *connect.Server, database *db.DB, authz *auth.Auth, publicURL *url.URL, secrets *secret.Box,
+) http.Handler {
 	s := &service{
 		db:        database,
 		auth:      authz,
 		publicURL: publicURL,
 		logins:    auth.NewLoginLimiter(),
 		links:     auth.NewLimiter(failedLinks),
+		starts:    auth.NewLimiter(startsPerAddress),
+		secrets:   secrets,
+		providers: idp.NewClient(),
 	}
 	cmsyv1connect.RegisterSetupServiceHandler(rpc, setupService{service: s})
 	cmsyv1connect.RegisterAuthServiceHandler(rpc, authService{service: s})
 	cmsyv1connect.RegisterProfileServiceHandler(rpc, profileService{service: s})
 	cmsyv1connect.RegisterUserServiceHandler(rpc, userService{service: s})
+	cmsyv1connect.RegisterProviderServiceHandler(rpc, providerService{service: s})
+	return http.HandlerFunc(s.callback)
 }
 
 func userMessage(u platformdb.PlatformUser) *cmsyv1.User {
@@ -69,6 +91,8 @@ func userMessage(u platformdb.PlatformUser) *cmsyv1.User {
 		HasPassword: u.PasswordHash != nil,
 		CreatedAt:   timestamppb.New(u.CreatedAt),
 		LastLoginAt: optionalTime(u.LastLoginAt),
+
+		EmailUnverified: u.EmailUnverified,
 	}
 }
 

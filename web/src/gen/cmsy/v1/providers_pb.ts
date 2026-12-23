@@ -12,7 +12,7 @@ import type { Message, UnknownEnum } from "@bufbuild/protobuf";
  * Describes the file cmsy/v1/providers.proto.
  */
 export const file_cmsy_v1_providers: GenFile = /*@__PURE__*/
-  fileDesc("ChdjbXN5L3YxL3Byb3ZpZGVycy5wcm90bxIHY21zeS52MSL1AQoQUHJvdmlkZXJTZXR0aW5ncxInCgZwcmVzZXQYASABKA4yFy5jbXN5LnYxLlByb3ZpZGVyUHJlc2V0Eg8KB2FkZHJlc3MYAiABKAkSEwoLYXBwbGljYXRpb24YAyABKAkSDgoGaXNzdWVyGAQgASgJEhEKCWNsaWVudF9pZBgFIAEoCRIZChFjbGllbnRfc2VjcmV0X3NldBgGIAEoCBIUCgxidXR0b25fbGFiZWwYByABKAkSFAoMdHJ1c3RfZW1haWxzGAggASgIEhcKD2FsbG93ZWRfZG9tYWlucxgJIAMoCRIPCgdlbmFibGVkGAogASgIIhQKEkdldFByb3ZpZGVyUmVxdWVzdCJYChNHZXRQcm92aWRlclJlc3BvbnNlEisKCHNldHRpbmdzGAEgASgLMhkuY21zeS52MS5Qcm92aWRlclNldHRpbmdzEhQKDGNhbGxiYWNrX3VybBgCIAEoCSLOAgoTU2F2ZVByb3ZpZGVyUmVxdWVzdBIzCgZwcmVzZXQYASABKA4yFy5jbXN5LnYxLlByb3ZpZGVyUHJlc2V0Qgq6SAeCAQQQASAAEhkKB2FkZHJlc3MYAiABKAlCCLpIBXIDGPQDEh0KC2FwcGxpY2F0aW9uGAMgASgJQgi6SAVyAxjIARIYCgZpc3N1ZXIYBCABKAlCCLpIBXIDGPQDEh0KCWNsaWVudF9pZBgFIAEoCUIKukgHcgUQARj0AxIfCg1jbGllbnRfc2VjcmV0GAYgASgJQgi6SAVyAxjQDxIdCgxidXR0b25fbGFiZWwYByABKAlCB7pIBHICGGQSFAoMdHJ1c3RfZW1haWxzGAggASgIEigKD2FsbG93ZWRfZG9tYWlucxgJIAMoCUIPukgMkgEJEDIiBXIDGP0BEg8KB2VuYWJsZWQYCiABKAgiWQoUU2F2ZVByb3ZpZGVyUmVzcG9uc2USKwoIc2V0dGluZ3MYASABKAsyGS5jbXN5LnYxLlByb3ZpZGVyU2V0dGluZ3MSFAoMY2FsbGJhY2tfdXJsGAIgASgJIhcKFURlbGV0ZVByb3ZpZGVyUmVxdWVzdCIYChZEZWxldGVQcm92aWRlclJlc3BvbnNlIhoKGFN0YXJ0UHJvdmlkZXJUZXN0UmVxdWVzdCI5ChlTdGFydFByb3ZpZGVyVGVzdFJlc3BvbnNlEgsKA3VybBgBIAEoCRIPCgd0ZXN0X2lkGAIgASgJIjQKFkdldFByb3ZpZGVyVGVzdFJlcXVlc3QSGgoHdGVzdF9pZBgBIAEoCUIJukgGcgQQARhkIt0BChdHZXRQcm92aWRlclRlc3RSZXNwb25zZRIpCgVzdGF0ZRgBIAEoDjIaLmNtc3kudjEuUHJvdmlkZXJUZXN0U3RhdGUSKgoIcHJvYmxlbXMYAiADKA4yGC5jbXN5LnYxLlByb3ZpZGVyUHJvYmxlbRI8CgZjbGFpbXMYAyADKAsyLC5jbXN5LnYxLkdldFByb3ZpZGVyVGVzdFJlc3BvbnNlLkNsYWltc0VudHJ5Gi0KC0NsYWltc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEqpAEKDlByb3ZpZGVyUHJlc2V0Eh8KG1BST1ZJREVSX1BSRVNFVF9VTlNQRUNJRklFRBAAEh0KGVBST1ZJREVSX1BSRVNFVF9BVVRIRU5USUsQARIcChhQUk9WSURFUl9QUkVTRVRfS0VZQ0xPQUsQAhIaChZQUk9WSURFUl9QUkVTRVRfR09PR0xFEAMSGAoUUFJPVklERVJfUFJFU0VUX09JREMQBCqZAQoRUHJvdmlkZXJUZXN0U3RhdGUSIwofUFJPVklERVJfVEVTVF9TVEFURV9VTlNQRUNJRklFRBAAEh8KG1BST1ZJREVSX1RFU1RfU1RBVEVfV0FJVElORxABEh4KGlBST1ZJREVSX1RFU1RfU1RBVEVfUEFTU0VEEAISHgoaUFJPVklERVJfVEVTVF9TVEFURV9GQUlMRUQQAyrBAgoPUHJvdmlkZXJQcm9ibGVtEiAKHFBST1ZJREVSX1BST0JMRU1fVU5TUEVDSUZJRUQQABIlCiFQUk9WSURFUl9QUk9CTEVNX0RJU0NPVkVSWV9GQUlMRUQQARIkCiBQUk9WSURFUl9QUk9CTEVNX0lTU1VFUl9NSVNNQVRDSBACEiYKIlBST1ZJREVSX1BST0JMRU1fU0lHTklOR19BTEdPUklUSE0QAxIhCh1QUk9WSURFUl9QUk9CTEVNX0xPR0lOX0ZBSUxFRBAEEiIKHlBST1ZJREVSX1BST0JMRU1fRU1BSUxfTUlTU0lORxAFEicKI1BST1ZJREVSX1BST0JMRU1fRU1BSUxfTk9UX1ZFUklGSUVEEAYSJwojUFJPVklERVJfUFJPQkxFTV9ET01BSU5fTk9UX0FMTE9XRUQQBzLbAwoPUHJvdmlkZXJTZXJ2aWNlElMKC0dldFByb3ZpZGVyEhsuY21zeS52MS5HZXRQcm92aWRlclJlcXVlc3QaHC5jbXN5LnYxLkdldFByb3ZpZGVyUmVzcG9uc2UiCZACAYq1GAIYARJTCgxTYXZlUHJvdmlkZXISHC5jbXN5LnYxLlNhdmVQcm92aWRlclJlcXVlc3QaHS5jbXN5LnYxLlNhdmVQcm92aWRlclJlc3BvbnNlIgaKtRgCGAESWQoORGVsZXRlUHJvdmlkZXISHi5jbXN5LnYxLkRlbGV0ZVByb3ZpZGVyUmVxdWVzdBofLmNtc3kudjEuRGVsZXRlUHJvdmlkZXJSZXNwb25zZSIGirUYAhgBEmIKEVN0YXJ0UHJvdmlkZXJUZXN0EiEuY21zeS52MS5TdGFydFByb3ZpZGVyVGVzdFJlcXVlc3QaIi5jbXN5LnYxLlN0YXJ0UHJvdmlkZXJUZXN0UmVzcG9uc2UiBoq1GAIYARJfCg9HZXRQcm92aWRlclRlc3QSHy5jbXN5LnYxLkdldFByb3ZpZGVyVGVzdFJlcXVlc3QaIC5jbXN5LnYxLkdldFByb3ZpZGVyVGVzdFJlc3BvbnNlIgmQAgGKtRgCGAFCmQEKC2NvbS5jbXN5LnYxQg5Qcm92aWRlcnNQcm90b1ABWj1naXRodWIuY29tL2R1c2Fuc2ltaWMvY21zeS9zZXJ2ZXIvaW50ZXJuYWwvZ2VuL2Ntc3kvdjE7Y21zeXYxogIDQ1hYqgIHQ21zeS5WMcoCB0Ntc3lcVjHiAhNDbXN5XFYxXEdQQk1ldGFkYXRh6gIIQ21zeTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_cmsy_v1_access]);
+  fileDesc("ChdjbXN5L3YxL3Byb3ZpZGVycy5wcm90bxIHY21zeS52MSL1AQoQUHJvdmlkZXJTZXR0aW5ncxInCgZwcmVzZXQYASABKA4yFy5jbXN5LnYxLlByb3ZpZGVyUHJlc2V0Eg8KB2FkZHJlc3MYAiABKAkSEwoLYXBwbGljYXRpb24YAyABKAkSDgoGaXNzdWVyGAQgASgJEhEKCWNsaWVudF9pZBgFIAEoCRIZChFjbGllbnRfc2VjcmV0X3NldBgGIAEoCBIUCgxidXR0b25fbGFiZWwYByABKAkSFAoMdHJ1c3RfZW1haWxzGAggASgIEhcKD2FsbG93ZWRfZG9tYWlucxgJIAMoCRIPCgdlbmFibGVkGAogASgIIhQKEkdldFByb3ZpZGVyUmVxdWVzdCJYChNHZXRQcm92aWRlclJlc3BvbnNlEisKCHNldHRpbmdzGAEgASgLMhkuY21zeS52MS5Qcm92aWRlclNldHRpbmdzEhQKDGNhbGxiYWNrX3VybBgCIAEoCSLOAgoTU2F2ZVByb3ZpZGVyUmVxdWVzdBIzCgZwcmVzZXQYASABKA4yFy5jbXN5LnYxLlByb3ZpZGVyUHJlc2V0Qgq6SAeCAQQQASAAEhkKB2FkZHJlc3MYAiABKAlCCLpIBXIDGPQDEh0KC2FwcGxpY2F0aW9uGAMgASgJQgi6SAVyAxjIARIYCgZpc3N1ZXIYBCABKAlCCLpIBXIDGPQDEh0KCWNsaWVudF9pZBgFIAEoCUIKukgHcgUQARj0AxIfCg1jbGllbnRfc2VjcmV0GAYgASgJQgi6SAVyAxjQDxIdCgxidXR0b25fbGFiZWwYByABKAlCB7pIBHICGGQSFAoMdHJ1c3RfZW1haWxzGAggASgIEigKD2FsbG93ZWRfZG9tYWlucxgJIAMoCUIPukgMkgEJEDIiBXIDGP0BEg8KB2VuYWJsZWQYCiABKAgidgoUU2F2ZVByb3ZpZGVyUmVzcG9uc2USKwoIc2V0dGluZ3MYASABKAsyGS5jbXN5LnYxLlByb3ZpZGVyU2V0dGluZ3MSFAoMY2FsbGJhY2tfdXJsGAIgASgJEhsKE3JlbW92ZWRfY29ubmVjdGlvbnMYAyABKAUiFwoVRGVsZXRlUHJvdmlkZXJSZXF1ZXN0IhgKFkRlbGV0ZVByb3ZpZGVyUmVzcG9uc2UiGgoYU3RhcnRQcm92aWRlclRlc3RSZXF1ZXN0IjkKGVN0YXJ0UHJvdmlkZXJUZXN0UmVzcG9uc2USCwoDdXJsGAEgASgJEg8KB3Rlc3RfaWQYAiABKAkiNAoWR2V0UHJvdmlkZXJUZXN0UmVxdWVzdBIaCgd0ZXN0X2lkGAEgASgJQgm6SAZyBBABGGQi8gEKF0dldFByb3ZpZGVyVGVzdFJlc3BvbnNlEikKBXN0YXRlGAEgASgOMhouY21zeS52MS5Qcm92aWRlclRlc3RTdGF0ZRIqCghwcm9ibGVtcxgCIAMoDjIYLmNtc3kudjEuUHJvdmlkZXJQcm9ibGVtEjwKBmNsYWltcxgDIAMoCzIsLmNtc3kudjEuR2V0UHJvdmlkZXJUZXN0UmVzcG9uc2UuQ2xhaW1zRW50cnkSEwoLdGVuYW50X3NsdWcYBCABKAkaLQoLQ2xhaW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASqkAQoOUHJvdmlkZXJQcmVzZXQSHwobUFJPVklERVJfUFJFU0VUX1VOU1BFQ0lGSUVEEAASHQoZUFJPVklERVJfUFJFU0VUX0FVVEhFTlRJSxABEhwKGFBST1ZJREVSX1BSRVNFVF9LRVlDTE9BSxACEhoKFlBST1ZJREVSX1BSRVNFVF9HT09HTEUQAxIYChRQUk9WSURFUl9QUkVTRVRfT0lEQxAEKpkBChFQcm92aWRlclRlc3RTdGF0ZRIjCh9QUk9WSURFUl9URVNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASHwobUFJPVklERVJfVEVTVF9TVEFURV9XQUlUSU5HEAESHgoaUFJPVklERVJfVEVTVF9TVEFURV9QQVNTRUQQAhIeChpQUk9WSURFUl9URVNUX1NUQVRFX0ZBSUxFRBADKsECCg9Qcm92aWRlclByb2JsZW0SIAocUFJPVklERVJfUFJPQkxFTV9VTlNQRUNJRklFRBAAEiUKIVBST1ZJREVSX1BST0JMRU1fRElTQ09WRVJZX0ZBSUxFRBABEiQKIFBST1ZJREVSX1BST0JMRU1fSVNTVUVSX01JU01BVENIEAISJgoiUFJPVklERVJfUFJPQkxFTV9TSUdOSU5HX0FMR09SSVRITRADEiEKHVBST1ZJREVSX1BST0JMRU1fTE9HSU5fRkFJTEVEEAQSIgoeUFJPVklERVJfUFJPQkxFTV9FTUFJTF9NSVNTSU5HEAUSJwojUFJPVklERVJfUFJPQkxFTV9FTUFJTF9OT1RfVkVSSUZJRUQQBhInCiNQUk9WSURFUl9QUk9CTEVNX0RPTUFJTl9OT1RfQUxMT1dFRBAHMtsDCg9Qcm92aWRlclNlcnZpY2USUwoLR2V0UHJvdmlkZXISGy5jbXN5LnYxLkdldFByb3ZpZGVyUmVxdWVzdBocLmNtc3kudjEuR2V0UHJvdmlkZXJSZXNwb25zZSIJkAIBirUYAhgBElMKDFNhdmVQcm92aWRlchIcLmNtc3kudjEuU2F2ZVByb3ZpZGVyUmVxdWVzdBodLmNtc3kudjEuU2F2ZVByb3ZpZGVyUmVzcG9uc2UiBoq1GAIYARJZCg5EZWxldGVQcm92aWRlchIeLmNtc3kudjEuRGVsZXRlUHJvdmlkZXJSZXF1ZXN0Gh8uY21zeS52MS5EZWxldGVQcm92aWRlclJlc3BvbnNlIgaKtRgCGAESYgoRU3RhcnRQcm92aWRlclRlc3QSIS5jbXN5LnYxLlN0YXJ0UHJvdmlkZXJUZXN0UmVxdWVzdBoiLmNtc3kudjEuU3RhcnRQcm92aWRlclRlc3RSZXNwb25zZSIGirUYAhgBEl8KD0dldFByb3ZpZGVyVGVzdBIfLmNtc3kudjEuR2V0UHJvdmlkZXJUZXN0UmVxdWVzdBogLmNtc3kudjEuR2V0UHJvdmlkZXJUZXN0UmVzcG9uc2UiCZACAYq1GAIYAUKZAQoLY29tLmNtc3kudjFCDlByb3ZpZGVyc1Byb3RvUAFaPWdpdGh1Yi5jb20vZHVzYW5zaW1pYy9jbXN5L3NlcnZlci9pbnRlcm5hbC9nZW4vY21zeS92MTtjbXN5djGiAgNDWFiqAgdDbXN5LlYxygIHQ21zeVxWMeICE0Ntc3lcVjFcR1BCTWV0YWRhdGHqAghDbXN5OjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_cmsy_v1_access]);
 
 /**
  * ProviderSettings never has the client secret.
@@ -57,6 +57,8 @@ export type ProviderSettings = Message<"cmsy.v1.ProviderSettings"> & {
   clientSecretSet: boolean;
 
   /**
+   * The login page shows it. Empty gives the name of the preset.
+   *
    * @generated from field: string button_label = 7;
    */
   buttonLabel: string;
@@ -204,6 +206,13 @@ export type SaveProviderResponse = Message<"cmsy.v1.SaveProviderResponse"> & {
    * @generated from field: string callback_url = 2;
    */
   callbackUrl: string;
+
+  /**
+   * The number of users who lost the connection, because the issuer changed.
+   *
+   * @generated from field: int32 removed_connections = 3;
+   */
+  removedConnections: number;
 };
 
 /**
@@ -313,6 +322,13 @@ export type GetProviderTestResponse = Message<"cmsy.v1.GetProviderTestResponse">
    * @generated from field: map<string, string> claims = 3;
    */
   claims: { [key: string]: string };
+
+  /**
+   * The tenant of the test.
+   *
+   * @generated from field: string tenant_slug = 4;
+   */
+  tenantSlug: string;
 };
 
 /**
@@ -482,6 +498,13 @@ export const ProviderService: GenService<{
     output: typeof GetProviderResponseSchema;
   },
   /**
+   * SaveProvider makes or changes the provider.
+   *
+   * If the issuer changes, the server removes the connections of all users with
+   * the provider, because a "sub" of another issuer can be another person. The
+   * web app must warn before it saves. The client secret must then be entered
+   * again. A new client ID alone keeps the connections.
+   *
    * @generated from rpc cmsy.v1.ProviderService.SaveProvider
    */
   saveProvider: {
@@ -490,6 +513,9 @@ export const ProviderService: GenService<{
     output: typeof SaveProviderResponseSchema;
   },
   /**
+   * DeleteProvider removes the provider and the connections of all users with
+   * it. A user without a password then needs a password reset link of an admin.
+   *
    * @generated from rpc cmsy.v1.ProviderService.DeleteProvider
    */
   deleteProvider: {
@@ -499,7 +525,9 @@ export const ProviderService: GenService<{
   },
   /**
    * StartProviderTest starts a real login with the saved settings. It makes no
-   * user.
+   * user. The provider returns to the web page
+   * /admin/provider-test?id={test_id}. If the discovery fails, url is that page
+   * and the result is ready.
    *
    * @generated from rpc cmsy.v1.ProviderService.StartProviderTest
    */
@@ -509,6 +537,9 @@ export const ProviderService: GenService<{
     output: typeof StartProviderTestResponseSchema;
   },
   /**
+   * GetProviderTest also works without Cmsy-Tenant, because the result page
+   * has only the test ID. A test result exists for 10 minutes.
+   *
    * @generated from rpc cmsy.v1.ProviderService.GetProviderTest
    */
   getProviderTest: {

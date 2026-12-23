@@ -12,6 +12,17 @@ import (
 	"uuid"
 )
 
+const countPendingUsers = `-- name: CountPendingUsers :one
+SELECT count(*) FROM platform.users WHERE tenant_id = $1 AND status = 'pending'
+`
+
+func (q *Queries) CountPendingUsers(ctx context.Context, tenantID *uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingUsers, tenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteExpiredInvites = `-- name: DeleteExpiredInvites :exec
 DELETE FROM platform.invites
 WHERE expires_at <= $1 AND tenant_id IS NOT DISTINCT FROM $2
@@ -151,7 +162,7 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, arg DeleteUserSessions
 }
 
 const getDeploymentAdmin = `-- name: GetDeploymentAdmin :one
-SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at FROM platform.users WHERE tenant_id IS NULL
+SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users WHERE tenant_id IS NULL
 `
 
 func (q *Queries) GetDeploymentAdmin(ctx context.Context) (PlatformUser, error) {
@@ -168,12 +179,13 @@ func (q *Queries) GetDeploymentAdmin(ctx context.Context) (PlatformUser, error) 
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
 
 const getDeploymentAdminByEmail = `-- name: GetDeploymentAdminByEmail :one
-SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at FROM platform.users
+SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users
 WHERE tenant_id IS NULL AND email = $1
 `
 
@@ -191,6 +203,7 @@ func (q *Queries) GetDeploymentAdminByEmail(ctx context.Context, email string) (
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
@@ -282,7 +295,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSess
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at FROM platform.users
+SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users
 WHERE id = $1 AND tenant_id IS NOT DISTINCT FROM $2
 `
 
@@ -305,12 +318,13 @@ func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (PlatformUser,
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at FROM platform.users
+SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users
 WHERE tenant_id = $1 AND email = $2
 `
 
@@ -333,6 +347,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, arg GetUserByEmailParams) 
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
@@ -436,18 +451,19 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (P
 
 const insertUser = `-- name: InsertUser :one
 
-INSERT INTO platform.users (tenant_id, email, name, role, status, password_hash)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at
+INSERT INTO platform.users (tenant_id, email, name, role, status, password_hash, email_unverified)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified
 `
 
 type InsertUserParams struct {
-	TenantID     *uuid.UUID
-	Email        string
-	Name         string
-	Role         string
-	Status       string
-	PasswordHash *string
+	TenantID        *uuid.UUID
+	Email           string
+	Name            string
+	Role            string
+	Status          string
+	PasswordHash    *string
+	EmailUnverified bool
 }
 
 // Queries on users, links and sessions. Each one has an explicit tenant
@@ -461,6 +477,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (Platfor
 		arg.Role,
 		arg.Status,
 		arg.PasswordHash,
+		arg.EmailUnverified,
 	)
 	var i PlatformUser
 	err := row.Scan(
@@ -474,6 +491,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (Platfor
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
@@ -524,7 +542,7 @@ func (q *Queries) ListInvites(ctx context.Context, arg ListInvitesParams) ([]Pla
 
 const listPendingUsers = `-- name: ListPendingUsers :many
 SELECT users.id, users.email, users.name, users.role, users.status, users.password_hash,
-    users.created_at, users.last_login_at, tenants.slug AS tenant_slug, tenants.name AS tenant_name
+    users.created_at, users.last_login_at, users.email_unverified, tenants.slug AS tenant_slug, tenants.name AS tenant_name
 FROM platform.users
 JOIN platform.tenants ON tenants.id = users.tenant_id
 WHERE users.status = 'pending'
@@ -532,16 +550,17 @@ ORDER BY users.created_at, users.id
 `
 
 type ListPendingUsersRow struct {
-	ID           uuid.UUID
-	Email        string
-	Name         string
-	Role         string
-	Status       string
-	PasswordHash *string
-	CreatedAt    time.Time
-	LastLoginAt  *time.Time
-	TenantSlug   string
-	TenantName   string
+	ID              uuid.UUID
+	Email           string
+	Name            string
+	Role            string
+	Status          string
+	PasswordHash    *string
+	CreatedAt       time.Time
+	LastLoginAt     *time.Time
+	EmailUnverified bool
+	TenantSlug      string
+	TenantName      string
 }
 
 // sqlc.embed does not work with a schema name, so the columns are a list.
@@ -563,6 +582,7 @@ func (q *Queries) ListPendingUsers(ctx context.Context) ([]ListPendingUsersRow, 
 			&i.PasswordHash,
 			&i.CreatedAt,
 			&i.LastLoginAt,
+			&i.EmailUnverified,
 			&i.TenantSlug,
 			&i.TenantName,
 		); err != nil {
@@ -662,7 +682,7 @@ func (q *Queries) ListTenantUserCounts(ctx context.Context) ([]ListTenantUserCou
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at FROM platform.users
+SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users
 WHERE tenant_id = $1
     AND ($2::text IS NULL OR status = $2::text)
 ORDER BY email
@@ -693,6 +713,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]Platfor
 			&i.PasswordHash,
 			&i.CreatedAt,
 			&i.LastLoginAt,
+			&i.EmailUnverified,
 		); err != nil {
 			return nil, err
 		}
@@ -733,7 +754,7 @@ func (q *Queries) LockActiveAdmins(ctx context.Context, tenantID *uuid.UUID) ([]
 }
 
 const lockUser = `-- name: LockUser :one
-SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at FROM platform.users
+SELECT id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified FROM platform.users
 WHERE id = $1 AND tenant_id IS NOT DISTINCT FROM $2
 FOR NO KEY UPDATE
 `
@@ -758,6 +779,7 @@ func (q *Queries) LockUser(ctx context.Context, arg LockUserParams) (PlatformUse
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
@@ -796,7 +818,7 @@ func (q *Queries) RevokeInvite(ctx context.Context, arg RevokeInviteParams) (Pla
 const setUserAccess = `-- name: SetUserAccess :one
 UPDATE platform.users SET role = $1, status = $2
 WHERE id = $3 AND tenant_id = $4
-RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at
+RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified
 `
 
 type SetUserAccessParams struct {
@@ -825,14 +847,31 @@ func (q *Queries) SetUserAccess(ctx context.Context, arg SetUserAccessParams) (P
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
+}
+
+const setUserEmail = `-- name: SetUserEmail :exec
+UPDATE platform.users SET email = $1, email_unverified = false
+WHERE id = $2 AND tenant_id = $3
+`
+
+type SetUserEmailParams struct {
+	Email    string
+	ID       uuid.UUID
+	TenantID *uuid.UUID
+}
+
+func (q *Queries) SetUserEmail(ctx context.Context, arg SetUserEmailParams) error {
+	_, err := q.db.Exec(ctx, setUserEmail, arg.Email, arg.ID, arg.TenantID)
+	return err
 }
 
 const setUserLogin = `-- name: SetUserLogin :one
 UPDATE platform.users SET last_login_at = $1, password_hash = $2
 WHERE id = $3 AND tenant_id IS NOT DISTINCT FROM $4
-RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at
+RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified
 `
 
 type SetUserLoginParams struct {
@@ -861,6 +900,7 @@ func (q *Queries) SetUserLogin(ctx context.Context, arg SetUserLoginParams) (Pla
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }
@@ -868,7 +908,7 @@ func (q *Queries) SetUserLogin(ctx context.Context, arg SetUserLoginParams) (Pla
 const setUserName = `-- name: SetUserName :one
 UPDATE platform.users SET name = $1
 WHERE id = $2 AND tenant_id IS NOT DISTINCT FROM $3
-RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at
+RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified
 `
 
 type SetUserNameParams struct {
@@ -891,6 +931,7 @@ func (q *Queries) SetUserName(ctx context.Context, arg SetUserNameParams) (Platf
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailUnverified,
 	)
 	return i, err
 }

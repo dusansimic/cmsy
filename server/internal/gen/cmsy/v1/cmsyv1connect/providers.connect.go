@@ -84,11 +84,23 @@ var (
 // ProviderServiceClient is a client for the cmsy.v1.ProviderService service.
 type ProviderServiceClient interface {
 	GetProvider(context.Context, *v1.GetProviderRequest) (*v1.GetProviderResponse, error)
+	// SaveProvider makes or changes the provider.
+	//
+	// If the issuer changes, the server removes the connections of all users with
+	// the provider, because a "sub" of another issuer can be another person. The
+	// web app must warn before it saves. The client secret must then be entered
+	// again. A new client ID alone keeps the connections.
 	SaveProvider(context.Context, *v1.SaveProviderRequest) (*v1.SaveProviderResponse, error)
+	// DeleteProvider removes the provider and the connections of all users with
+	// it. A user without a password then needs a password reset link of an admin.
 	DeleteProvider(context.Context, *v1.DeleteProviderRequest) (*v1.DeleteProviderResponse, error)
 	// StartProviderTest starts a real login with the saved settings. It makes no
-	// user.
+	// user. The provider returns to the web page
+	// /admin/provider-test?id={test_id}. If the discovery fails, url is that page
+	// and the result is ready.
 	StartProviderTest(context.Context, *v1.StartProviderTestRequest) (*v1.StartProviderTestResponse, error)
+	// GetProviderTest also works without Cmsy-Tenant, because the result page
+	// has only the test ID. A test result exists for 10 minutes.
 	GetProviderTest(context.Context, *v1.GetProviderTestRequest) (*v1.GetProviderTestResponse, error)
 }
 
@@ -101,11 +113,23 @@ func NewProviderServiceClient(client *connect.Client) ProviderServiceClient {
 // ProviderServiceHandler is an implementation of the cmsy.v1.ProviderService service.
 type ProviderServiceHandler interface {
 	GetProvider(context.Context, *v1.GetProviderRequest) (*v1.GetProviderResponse, error)
+	// SaveProvider makes or changes the provider.
+	//
+	// If the issuer changes, the server removes the connections of all users with
+	// the provider, because a "sub" of another issuer can be another person. The
+	// web app must warn before it saves. The client secret must then be entered
+	// again. A new client ID alone keeps the connections.
 	SaveProvider(context.Context, *v1.SaveProviderRequest) (*v1.SaveProviderResponse, error)
+	// DeleteProvider removes the provider and the connections of all users with
+	// it. A user without a password then needs a password reset link of an admin.
 	DeleteProvider(context.Context, *v1.DeleteProviderRequest) (*v1.DeleteProviderResponse, error)
 	// StartProviderTest starts a real login with the saved settings. It makes no
-	// user.
+	// user. The provider returns to the web page
+	// /admin/provider-test?id={test_id}. If the discovery fails, url is that page
+	// and the result is ready.
 	StartProviderTest(context.Context, *v1.StartProviderTestRequest) (*v1.StartProviderTestResponse, error)
+	// GetProviderTest also works without Cmsy-Tenant, because the result page
+	// has only the test ID. A test result exists for 10 minutes.
 	GetProviderTest(context.Context, *v1.GetProviderTestRequest) (*v1.GetProviderTestResponse, error)
 }
 

@@ -209,7 +209,8 @@ type ProviderSettings struct {
 	Issuer          string `protobuf:"bytes,4,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	ClientId        string `protobuf:"bytes,5,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	ClientSecretSet bool   `protobuf:"varint,6,opt,name=client_secret_set,json=clientSecretSet,proto3" json:"client_secret_set,omitempty"`
-	ButtonLabel     string `protobuf:"bytes,7,opt,name=button_label,json=buttonLabel,proto3" json:"button_label,omitempty"`
+	// The login page shows it. Empty gives the name of the preset.
+	ButtonLabel string `protobuf:"bytes,7,opt,name=button_label,json=buttonLabel,proto3" json:"button_label,omitempty"`
 	// Use emails that the provider did not verify.
 	TrustEmails    bool     `protobuf:"varint,8,opt,name=trust_emails,json=trustEmails,proto3" json:"trust_emails,omitempty"`
 	AllowedDomains []string `protobuf:"bytes,9,rep,name=allowed_domains,json=allowedDomains,proto3" json:"allowed_domains,omitempty"`
@@ -527,11 +528,13 @@ func (x *SaveProviderRequest) GetEnabled() bool {
 }
 
 type SaveProviderResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Settings      *ProviderSettings      `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
-	CallbackUrl   string                 `protobuf:"bytes,2,opt,name=callback_url,json=callbackUrl,proto3" json:"callback_url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Settings    *ProviderSettings      `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	CallbackUrl string                 `protobuf:"bytes,2,opt,name=callback_url,json=callbackUrl,proto3" json:"callback_url,omitempty"`
+	// The number of users who lost the connection, because the issuer changed.
+	RemovedConnections int32 `protobuf:"varint,3,opt,name=removed_connections,json=removedConnections,proto3" json:"removed_connections,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *SaveProviderResponse) Reset() {
@@ -576,6 +579,13 @@ func (x *SaveProviderResponse) GetCallbackUrl() string {
 		return x.CallbackUrl
 	}
 	return ""
+}
+
+func (x *SaveProviderResponse) GetRemovedConnections() int32 {
+	if x != nil {
+		return x.RemovedConnections
+	}
+	return 0
 }
 
 type DeleteProviderRequest struct {
@@ -788,7 +798,9 @@ type GetProviderTestResponse struct {
 	State    ProviderTestState      `protobuf:"varint,1,opt,name=state,proto3,enum=cmsy.v1.ProviderTestState" json:"state,omitempty"`
 	Problems []ProviderProblem      `protobuf:"varint,2,rep,packed,name=problems,proto3,enum=cmsy.v1.ProviderProblem" json:"problems,omitempty"`
 	// The claims that the provider sent.
-	Claims        map[string]string `protobuf:"bytes,3,rep,name=claims,proto3" json:"claims,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Claims map[string]string `protobuf:"bytes,3,rep,name=claims,proto3" json:"claims,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The tenant of the test.
+	TenantSlug    string `protobuf:"bytes,4,opt,name=tenant_slug,json=tenantSlug,proto3" json:"tenant_slug,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -844,6 +856,13 @@ func (x *GetProviderTestResponse) GetClaims() map[string]string {
 	return nil
 }
 
+func (x *GetProviderTestResponse) GetTenantSlug() string {
+	if x != nil {
+		return x.TenantSlug
+	}
+	return ""
+}
+
 var File_cmsy_v1_providers_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_providers_proto_rawDesc = "" +
@@ -878,10 +897,11 @@ const file_cmsy_v1_providers_proto_rawDesc = "" +
 	"\ftrust_emails\x18\b \x01(\bR\vtrustEmails\x128\n" +
 	"\x0fallowed_domains\x18\t \x03(\tB\x0f\xbaH\f\x92\x01\t\x102\"\x05r\x03\x18\xfd\x01R\x0eallowedDomains\x12\x18\n" +
 	"\aenabled\x18\n" +
-	" \x01(\bR\aenabled\"p\n" +
+	" \x01(\bR\aenabled\"\xa1\x01\n" +
 	"\x14SaveProviderResponse\x125\n" +
 	"\bsettings\x18\x01 \x01(\v2\x19.cmsy.v1.ProviderSettingsR\bsettings\x12!\n" +
-	"\fcallback_url\x18\x02 \x01(\tR\vcallbackUrl\"\x17\n" +
+	"\fcallback_url\x18\x02 \x01(\tR\vcallbackUrl\x12/\n" +
+	"\x13removed_connections\x18\x03 \x01(\x05R\x12removedConnections\"\x17\n" +
 	"\x15DeleteProviderRequest\"\x18\n" +
 	"\x16DeleteProviderResponse\"\x1a\n" +
 	"\x18StartProviderTestRequest\"F\n" +
@@ -889,11 +909,13 @@ const file_cmsy_v1_providers_proto_rawDesc = "" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x17\n" +
 	"\atest_id\x18\x02 \x01(\tR\x06testId\"<\n" +
 	"\x16GetProviderTestRequest\x12\"\n" +
-	"\atest_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x06testId\"\x82\x02\n" +
+	"\atest_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x06testId\"\xa3\x02\n" +
 	"\x17GetProviderTestResponse\x120\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1a.cmsy.v1.ProviderTestStateR\x05state\x124\n" +
 	"\bproblems\x18\x02 \x03(\x0e2\x18.cmsy.v1.ProviderProblemR\bproblems\x12D\n" +
-	"\x06claims\x18\x03 \x03(\v2,.cmsy.v1.GetProviderTestResponse.ClaimsEntryR\x06claims\x1a9\n" +
+	"\x06claims\x18\x03 \x03(\v2,.cmsy.v1.GetProviderTestResponse.ClaimsEntryR\x06claims\x12\x1f\n" +
+	"\vtenant_slug\x18\x04 \x01(\tR\n" +
+	"tenantSlug\x1a9\n" +
 	"\vClaimsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\xa4\x01\n" +

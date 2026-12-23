@@ -13,6 +13,7 @@ import (
 
 	"github.com/dusansimic/cmsy/server/internal/config"
 	"github.com/dusansimic/cmsy/server/internal/db"
+	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/storage"
 	"github.com/dusansimic/cmsy/server/internal/users"
 	"github.com/dusansimic/cmsy/server/internal/webui"
@@ -31,6 +32,10 @@ type Server struct {
 // Call Close when the server is not needed.
 func New(ctx context.Context, cfg config.Config, version string) (*Server, error) {
 	web, err := webui.Dist()
+	if err != nil {
+		return nil, err
+	}
+	secrets, err := secret.New(cfg.SecretKey, users.SecretPurpose)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +62,7 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		publicURL: cfg.PublicURL,
 		web:       web,
 		db:        database,
+		secrets:   secrets,
 		// The address of the client comes from these proxies.
 		trustedProxies: cfg.TrustedProxies,
 		checks: map[string]check{

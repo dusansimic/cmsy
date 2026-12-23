@@ -21,6 +21,22 @@ type PlatformAuditLog struct {
 	ActorName   string
 }
 
+type PlatformIdp struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	Preset         string
+	Address        string
+	Application    string
+	Issuer         string
+	ClientID       string
+	ClientSecret   []byte
+	ButtonLabel    string
+	TrustEmails    bool
+	AllowedDomains []string
+	Enabled        bool
+	UpdatedAt      time.Time
+}
+
 type PlatformInvite struct {
 	ID        uuid.UUID
 	Purpose   string
@@ -34,6 +50,21 @@ type PlatformInvite struct {
 	CreatedBy *uuid.UUID
 	CreatedAt time.Time
 	ExpiresAt time.Time
+}
+
+type PlatformLoginAttempt struct {
+	StateHash    []byte
+	BrowserHash  []byte
+	TenantID     uuid.UUID
+	IdpID        uuid.UUID
+	Purpose      string
+	Nonce        string
+	PkceVerifier string
+	UserID       *uuid.UUID
+	TestID       *uuid.UUID
+	TestResult   []byte
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
 }
 
 type PlatformSession struct {
@@ -59,14 +90,23 @@ type PlatformTenant struct {
 }
 
 type PlatformUser struct {
-	ID           uuid.UUID
-	TenantID     *uuid.UUID
-	Scope        uuid.UUID
-	Email        string
-	Name         string
-	Role         string
-	Status       string
-	PasswordHash *string
-	CreatedAt    time.Time
-	LastLoginAt  *time.Time
+	ID              uuid.UUID
+	TenantID        *uuid.UUID
+	Scope           uuid.UUID
+	Email           string
+	Name            string
+	Role            string
+	Status          string
+	PasswordHash    *string
+	CreatedAt       time.Time
+	LastLoginAt     *time.Time
+	EmailUnverified bool
+}
+
+type PlatformUserIdentity struct {
+	IdpID     uuid.UUID
+	Subject   string
+	TenantID  uuid.UUID
+	UserID    uuid.UUID
+	CreatedAt time.Time
 }

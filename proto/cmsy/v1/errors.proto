@@ -35,6 +35,8 @@ enum ErrorReason {
   ERROR_REASON_TENANT_BUSY = 15;
   // The tenant is offline, because a database migration failed.
   ERROR_REASON_TENANT_OFFLINE = 16;
+  // The login provider of the tenant does not answer correctly.
+  ERROR_REASON_PROVIDER_UNAVAILABLE = 17;
 }
 
 // ErrorDetail is in the details of an error of this API.

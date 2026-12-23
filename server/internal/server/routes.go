@@ -18,6 +18,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
+	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/tenants"
 	"github.com/dusansimic/cmsy/server/internal/users"
 	"github.com/dusansimic/cmsy/server/internal/webui"
@@ -39,27 +40,30 @@ type handlerConfig struct {
 	// db can be nil in tests that call no method which needs it.
 	db             *db.DB
 	trustedProxies []netip.Prefix
+	// secrets can be nil in tests that use no login provider.
+	secrets *secret.Box
 }
 
-// newRPCServer registers all RPC services.
-func newRPCServer(cfg handlerConfig) *connect.Server {
+// newRPCServer registers all RPC services. It also returns the handler of the
+// return from a login provider, which is not an RPC.
+func newRPCServer(cfg handlerConfig) (*connect.Server, http.Handler) {
 	authz := auth.New(cfg.db, cfg.publicURL, cfg.trustedProxies)
 	rpc := connect.NewServer(authz.Interceptor, validateRequests)
 	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
-	users.Register(rpc, cfg.db, authz, cfg.publicURL)
+	callback := users.Register(rpc, cfg.db, authz, cfg.publicURL, cfg.secrets)
 	tenants.Register(rpc, cfg.db)
-	// The provider login is not there yet.
-	cmsyv1connect.RegisterProviderServiceHandler(rpc, cmsyv1connect.UnimplementedProviderServiceHandler{})
-	return rpc
+	return rpc, callback
 }
 
 func newHandler(cfg handlerConfig) (http.Handler, error) {
 	rpcMux := http.NewServeMux()
-	connecthttp.Mount(rpcMux, newRPCServer(cfg), connecthttp.WithReadMaxBytes(maxMessageBytes))
+	rpc, callback := newRPCServer(cfg)
+	connecthttp.Mount(rpcMux, rpc, connecthttp.WithReadMaxBytes(maxMessageBytes))
 
 	mux := http.NewServeMux()
 	mux.Handle("/rpc/", noStore(http.StripPrefix("/rpc", rpcMux)))
 	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle(users.CallbackRoute, noStore(callback))
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", readiness(cfg.checks))
 	mux.Handle("/", webui.Handler(cfg.web))

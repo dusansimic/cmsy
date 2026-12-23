@@ -147,9 +147,11 @@ type User struct {
 	HasPassword bool                   `protobuf:"varint,6,opt,name=has_password,json=hasPassword,proto3" json:"has_password,omitempty"`
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Not set if the user never logged in.
-	LastLoginAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_login_at,json=lastLoginAt,proto3" json:"last_login_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LastLoginAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_login_at,json=lastLoginAt,proto3" json:"last_login_at,omitempty"`
+	// True for a user from the provider whose email the provider did not verify.
+	EmailUnverified bool `protobuf:"varint,9,opt,name=email_unverified,json=emailUnverified,proto3" json:"email_unverified,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -236,6 +238,13 @@ func (x *User) GetLastLoginAt() *timestamppb.Timestamp {
 		return x.LastLoginAt
 	}
 	return nil
+}
+
+func (x *User) GetEmailUnverified() bool {
+	if x != nil {
+		return x.EmailUnverified
+	}
+	return false
 }
 
 // Session is one login in one browser.
@@ -338,7 +347,7 @@ var File_cmsy_v1_types_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_types_proto_rawDesc = "" +
 	"\n" +
-	"\x13cmsy/v1/types.proto\x12\acmsy.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xae\x02\n" +
+	"\x13cmsy/v1/types.proto\x12\acmsy.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd9\x02\n" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x12\n" +
@@ -348,7 +357,8 @@ const file_cmsy_v1_types_proto_rawDesc = "" +
 	"\fhas_password\x18\x06 \x01(\bR\vhasPassword\x129\n" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12>\n" +
-	"\rlast_login_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vlastLoginAt\"\x96\x02\n" +
+	"\rlast_login_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vlastLoginAt\x12)\n" +
+	"\x10email_unverified\x18\t \x01(\bR\x0femailUnverified\"\x96\x02\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
 	"\n" +

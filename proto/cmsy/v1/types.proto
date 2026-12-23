@@ -35,6 +35,8 @@ message User {
   google.protobuf.Timestamp created_at = 7;
   // Not set if the user never logged in.
   google.protobuf.Timestamp last_login_at = 8;
+  // True for a user from the provider whose email the provider did not verify.
+  bool email_unverified = 9;
 }
 
 // Session is one login in one browser.

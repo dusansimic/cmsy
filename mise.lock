@@ -191,6 +191,53 @@ url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golan
 url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/855358401"
 provenance = "github-attestations"
 
+[[tools.grype]]
+version = "0.124.0"
+backend = "aqua:anchore/grype"
+specifiers = ["0.124.0"]
+
+[tools.grype."platforms.linux-arm64"]
+checksum = "sha256:aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061409"
+provenance = "cosign"
+
+[tools.grype."platforms.linux-arm64-musl"]
+checksum = "sha256:aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061409"
+provenance = "cosign"
+
+[tools.grype."platforms.linux-x64"]
+checksum = "sha256:eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061407"
+provenance = "cosign"
+
+[tools.grype."platforms.linux-x64-musl"]
+checksum = "sha256:eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061407"
+provenance = "cosign"
+
+[tools.grype."platforms.macos-arm64"]
+checksum = "sha256:0b7a3ebc5060c8b5d45c3f888c8d51c7d07b722326618c4bd3b1cfcffc5ed2e8"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061558"
+provenance = "cosign"
+
+[tools.grype."platforms.macos-x64"]
+checksum = "sha256:99d9e657523dd7299c7ec382ce1ee42749bbd8a1dce9f04dc4fcd4d35b83422e"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061589"
+provenance = "cosign"
+
+[tools.grype."platforms.windows-x64"]
+checksum = "sha256:e9d699622f579ee1b0d59b2bac2a1acdde839a47f7fe38226310c694c278bcbb"
+url = "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/anchore/grype/releases/assets/896061599"
+provenance = "cosign"
+
 [[tools.hadolint]]
 version = "2.17.0"
 backend = "aqua:hadolint/hadolint"

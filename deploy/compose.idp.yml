@@ -1,0 +1,78 @@
+# Adds real login providers to compose.e2e.yml, for "mise run test:idp". All
+# passwords are public. Each provider configures itself from a file in
+# e2e/idp/. The test setup gives the three ports.
+x-authentik-environment: &authentik
+  AUTHENTIK_SECRET_KEY: cmsy-idp-only-this-key-is-public-and-has-no-use
+  AUTHENTIK_POSTGRESQL__HOST: authentik-postgres
+  AUTHENTIK_POSTGRESQL__NAME: authentik
+  AUTHENTIK_POSTGRESQL__USER: authentik
+  AUTHENTIK_POSTGRESQL__PASSWORD: authentik
+  # The address that the browser uses.
+  AUTHENTIK_WEB__BASE_URL: http://localhost:${E2E_AUTHENTIK_PORT:?}
+  # Without it, authentik waits for a first setup by hand.
+  AUTHENTIK_BOOTSTRAP_PASSWORD: cmsy-idp-admin-password
+  AUTHENTIK_BOOTSTRAP_EMAIL: admin@example.com
+  # No calls to outside services.
+  AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+  AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+  AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+  AUTHENTIK_AVATARS: initials
+  # The blueprint reads it for the callback address.
+  CMSY_PUBLIC_URL: http://localhost:${E2E_PORT:?}
+
+services:
+  cmsy:
+    ports:
+      - "127.0.0.1:${E2E_KEYCLOAK_PORT:?}:${E2E_KEYCLOAK_PORT:?}"
+      - "127.0.0.1:${E2E_AUTHENTIK_PORT:?}:${E2E_AUTHENTIK_PORT:?}"
+
+  # The providers use the network of cmsy, so that http://localhost:PORT is the
+  # same for cmsy and for the browser.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    network_mode: service:cmsy
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HTTP_PORT: ${E2E_KEYCLOAK_PORT:?}
+      # The realm file reads it for the callback address.
+      CMSY_PUBLIC_URL: http://localhost:${E2E_PORT:?}
+    volumes:
+      - ../e2e/idp/keycloak-realm.json:/opt/keycloak/data/import/cmsy-realm.json:ro,z
+
+  authentik:
+    image: ghcr.io/goauthentik/server:2026.11.1
+    network_mode: service:cmsy
+    command: server
+    shm_size: 512mb
+    environment:
+      <<: *authentik
+      AUTHENTIK_LISTEN__HTTP: "0.0.0.0:${E2E_AUTHENTIK_PORT:?}"
+    # The test setup waits for the discovery documents.
+    healthcheck: { disable: true }
+    depends_on:
+      authentik-postgres:
+        condition: service_healthy
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2026.11.1
+    command: worker
+    shm_size: 512mb
+    environment: *authentik
+    volumes:
+      - ../e2e/idp/authentik-blueprint.yaml:/blueprints/custom/cmsy.yaml:ro,z
+    healthcheck: { disable: true }
+    depends_on:
+      authentik-postgres:
+        condition: service_healthy
+
+  authentik-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: authentik
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "authentik"]
+      interval: 10s
+      start_period: 1m
+      start_interval: 1s

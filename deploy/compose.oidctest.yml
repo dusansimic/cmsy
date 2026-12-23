@@ -1,0 +1,18 @@
+# Adds the test login provider (server/cmd/oidctest) to compose.e2e.yml. It is
+# not in the product image. "mise run build:oidctest" builds the static binary.
+# Everyone can log in as anyone.
+services:
+  cmsy:
+    ports: ["127.0.0.1:${E2E_OIDC_PORT:-9999}:${E2E_OIDC_PORT:-9999}"]
+
+  oidctest:
+    image: debian:trixie-slim
+    # The same network, so that http://localhost:PORT is the same for cmsy and
+    # for the browser.
+    network_mode: service:cmsy
+    entrypoint: ["/oidctest", "-listen", ":${E2E_OIDC_PORT:-9999}"]
+    volumes: ["${E2E_OIDC_BIN:-../server/bin/oidctest}:/oidctest:ro,z"]
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true

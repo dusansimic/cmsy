@@ -16,5 +16,5 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["*.ts", "tests"]
+  "include": ["*.ts", "tests", "idp"]
 }

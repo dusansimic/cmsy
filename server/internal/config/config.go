@@ -1,0 +1,163 @@
+// Package config reads the settings of cmsy from environment variables.
+package config
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// DefaultListen is the listen address when CMSY_LISTEN is empty.
+const DefaultListen = ":8080"
+
+const secretKeySize = 32
+
+// Config holds all settings of the server. It contains secrets: do not log it.
+type Config struct {
+	DatabaseURL string
+	PublicURL   *url.URL
+	SecretKey   []byte
+	Listen      string
+	S3          S3
+}
+
+// S3 holds the object storage settings.
+type S3 struct {
+	Endpoint  string // host and port, without a scheme
+	Secure    bool   // true for https
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	Region    string // optional
+}
+
+// Load reads and checks all settings. The error lists every problem at once.
+// Error messages never contain a value, because a value can be a secret.
+func Load(getenv func(string) string) (Config, error) {
+	r := reader{getenv: getenv}
+	cfg := Config{
+		DatabaseURL: r.databaseURL(),
+		PublicURL:   r.publicURL(),
+		SecretKey:   r.secretKey(),
+		Listen:      r.listen(),
+		S3: S3{
+			Bucket:    r.required("S3_BUCKET"),
+			AccessKey: r.required("S3_ACCESS_KEY"),
+			SecretKey: r.required("S3_SECRET_KEY"),
+			Region:    getenv("S3_REGION"),
+		},
+	}
+	cfg.S3.Endpoint, cfg.S3.Secure = r.s3Endpoint()
+
+	if err := errors.Join(r.errs...); err != nil {
+		return Config{}, fmt.Errorf("invalid configuration:\n%w", err)
+	}
+	return cfg, nil
+}
+
+// LoadDatabaseURL reads only DATABASE_URL, for commands that need no more.
+func LoadDatabaseURL(getenv func(string) string) (string, error) {
+	r := reader{getenv: getenv}
+	databaseURL := r.databaseURL()
+	if err := errors.Join(r.errs...); err != nil {
+		return "", fmt.Errorf("invalid configuration:\n%w", err)
+	}
+	return databaseURL, nil
+}
+
+type reader struct {
+	getenv func(string) string
+	errs   []error
+}
+
+func (r *reader) fail(name, problem string) {
+	r.errs = append(r.errs, fmt.Errorf("%s %s", name, problem))
+}
+
+func (r *reader) required(name string) string {
+	v := r.getenv(name)
+	if v == "" {
+		r.fail(name, "is not set")
+	}
+	return v
+}
+
+func (r *reader) databaseURL() string {
+	v := r.required("DATABASE_URL")
+	if v != "" {
+		if _, err := pgxpool.ParseConfig(v); err != nil {
+			r.fail("DATABASE_URL", "is not a valid Postgres connection string")
+		}
+	}
+	return v
+}
+
+// httpURL parses a required URL that has only a scheme and a host.
+func (r *reader) httpURL(name string) *url.URL {
+	v := r.required(name)
+	if v == "" {
+		return nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.User != nil || strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		r.fail(name, "must be an http or https address without a path, for example https://example.com")
+		return nil
+	}
+	u.Path = ""
+	return u
+}
+
+func (r *reader) publicURL() *url.URL {
+	return r.httpURL("CMSY_PUBLIC_URL")
+}
+
+func (r *reader) s3Endpoint() (string, bool) {
+	u := r.httpURL("S3_ENDPOINT")
+	if u == nil {
+		return "", false
+	}
+	return u.Host, u.Scheme == "https"
+}
+
+func (r *reader) secretKey() []byte {
+	v := r.required("CMSY_SECRET_KEY")
+	if v == "" {
+		return nil
+	}
+	// Try hex first: a hex key of 64 characters is also valid base64.
+	if key, err := hex.DecodeString(v); err == nil && len(key) == secretKeySize {
+		return key
+	}
+	for _, enc := range []*base64.Encoding{
+		base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding,
+	} {
+		if key, err := enc.DecodeString(v); err == nil && len(key) == secretKeySize {
+			return key
+		}
+	}
+	r.fail("CMSY_SECRET_KEY", "must be 32 bytes in base64 or hex, for example the output of: openssl rand -base64 32")
+	return nil
+}
+
+func (r *reader) listen() string {
+	v := r.getenv("CMSY_LISTEN")
+	if v == "" {
+		return DefaultListen
+	}
+	_, port, err := net.SplitHostPort(v)
+	if err == nil {
+		_, err = strconv.ParseUint(port, 10, 16)
+	}
+	if err != nil {
+		r.fail("CMSY_LISTEN", "must be host:port or :port")
+	}
+	return v
+}

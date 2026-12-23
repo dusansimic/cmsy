@@ -87,6 +87,9 @@ type PlatformTenant struct {
 	Name             string
 	MigrationVersion int64
 	CreatedAt        time.Time
+	SchemaVersion    int64
+	MaxContentTypes  int32
+	MaxFields        int32
 }
 
 type PlatformUser struct {

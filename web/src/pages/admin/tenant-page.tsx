@@ -14,7 +14,12 @@ import { LoadError, Loading } from "@/components/query-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
-import { ListTenantsResponseSchema, type Tenant, TenantService } from "@/gen/cmsy/v1/tenants_pb";
+import {
+  type ListTenantsResponse,
+  ListTenantsResponseSchema,
+  type Tenant,
+  TenantService,
+} from "@/gen/cmsy/v1/tenants_pb";
 import { slugPattern } from "@/lib/paths";
 import { useNoticeStore } from "@/stores/notices";
 import { UsersView } from "../shared/users-view";
@@ -104,9 +109,10 @@ function RenameForm({ tenant }: { tenant: Tenant }) {
                   cardinality: "finite",
                 }),
               },
-              (list: { tenants: Tenant[] } | undefined) =>
+              (list: ListTenantsResponse | undefined) =>
                 list &&
                 create(ListTenantsResponseSchema, {
+                  ...list,
                   tenants: list.tenants.map((item) => (item.id === saved.id ? saved : item)),
                 }),
             );
@@ -155,6 +161,76 @@ function RenameForm({ tenant }: { tenant: Tenant }) {
           }
         </form.Subscribe>
         <form.SubmitButton>{t("common.save")}</form.SubmitButton>
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+// The server has the same ranges.
+const maxTypesLimit = 500;
+const maxFieldsLimit = 300;
+
+function LimitsForm({ tenant }: { tenant: Tenant }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const server = useServerError();
+  const show = useNoticeStore((state) => state.show);
+  const save = useMutation(TenantService.method.setTenantLimits);
+
+  const form = useAppForm({
+    defaultValues: {
+      maxContentTypes: String(tenant.limits?.maxContentTypes ?? ""),
+      maxFields: String(tenant.limits?.maxFields ?? ""),
+    },
+    validationLogic,
+    onSubmit: async ({ value }) => {
+      await server.run(async () => {
+        await save.mutateAsync({
+          tenantId: tenant.id,
+          limits: {
+            maxContentTypes: Number(value.maxContentTypes),
+            maxFields: Number(value.maxFields),
+          },
+        });
+        await queryClient.invalidateQueries();
+        show(t("tenants.limitsSaved"));
+      });
+    },
+  });
+
+  const limit =
+    (max: number) =>
+    ({ value }: { value: string }) =>
+      /^[0-9]+$/.test(value) && Number(value) >= 1 && Number(value) <= max
+        ? undefined
+        : t("validation.wholeNumber", { min: 1, max });
+
+  return (
+    <form.AppForm>
+      <form.Form server={server}>
+        <form.FormError />
+        <form.AppField name="maxContentTypes" validators={{ onDynamic: limit(maxTypesLimit) }}>
+          {(field) => (
+            <field.TextField
+              label={t("tenants.maxTypes")}
+              inputMode="numeric"
+              autoComplete="off"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="maxFields" validators={{ onDynamic: limit(maxFieldsLimit) }}>
+          {(field) => (
+            <field.TextField
+              label={t("tenants.maxFields")}
+              help={t("tenants.limitsHelp")}
+              inputMode="numeric"
+              autoComplete="off"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.SubmitButton>{t("tenants.saveLimits")}</form.SubmitButton>
       </form.Form>
     </form.AppForm>
   );
@@ -236,6 +312,7 @@ export function TenantGeneralPage() {
   const tenant = useTenantRecord();
   const [button, setButton] = useState<HTMLElement>();
   const renameId = useId();
+  const limitsId = useId();
   const deleteId = useId();
 
   return (
@@ -245,6 +322,12 @@ export function TenantGeneralPage() {
           {t("tenants.renameSection")}
         </h2>
         <RenameForm key={tenant.id} tenant={tenant} />
+      </section>
+      <section aria-labelledby={limitsId} className="space-y-4 border-t pt-6">
+        <h2 id={limitsId} className="text-lg font-medium">
+          {t("tenants.limitsSection")}
+        </h2>
+        <LimitsForm key={tenant.id} tenant={tenant} />
       </section>
       <section aria-labelledby={deleteId} className="space-y-3 border-t pt-6">
         <h2 id={deleteId} className="text-lg font-medium">

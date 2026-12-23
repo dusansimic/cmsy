@@ -39,6 +39,33 @@ enum ErrorReason {
   ERROR_REASON_PROVIDER_UNAVAILABLE = 17;
   // Too many requests wait already. Try again.
   ERROR_REASON_SERVER_BUSY = 18;
+  // Another content type, field or language has this name. See subject.
+  ERROR_REASON_NAME_TAKEN = 19;
+  // cmsy uses this name itself. See subject.
+  ERROR_REASON_NAME_RESERVED = 20;
+  // The tenant has the maximum number of content types, fields or languages.
+  ERROR_REASON_LIMIT_REACHED = 21;
+  // Somebody changed the content type after the client read or planned it.
+  ERROR_REASON_SCHEMA_CHANGED = 22;
+  // The plan has a problem or a step that is not confirmed.
+  ERROR_REASON_CHANGE_BLOCKED = 23;
+  // Only an admin can do this step.
+  ERROR_REASON_ADMIN_REQUIRED = 24;
+  // Only a hidden thing can be deleted permanently.
+  ERROR_REASON_NOT_HIDDEN = 25;
+  // Fields of other content types link to this type.
+  ERROR_REASON_TYPE_IN_USE = 26;
+  // This change of a field is not possible. Make a new field. See subject.
+  ERROR_REASON_CHANGE_NOT_POSSIBLE = 27;
+  // The name in the request does not confirm the deletion.
+  ERROR_REASON_NAME_MISMATCH = 28;
+  // The default language cannot be hidden or deleted.
+  ERROR_REASON_DEFAULT_LOCALE = 29;
+  // The text pattern of a field is not a regular expression (RE2). See subject.
+  ERROR_REASON_INVALID_PATTERN = 30;
+  // The change needs too much time. Nothing changed. Split it into smaller
+  // changes.
+  ERROR_REASON_CHANGE_TOO_LARGE = 31;
 }
 
 // ErrorDetail is in the details of an error of this API.
@@ -46,4 +73,6 @@ message ErrorDetail {
   ErrorReason reason = 1;
   // Only for ERROR_REASON_RATE_LIMITED.
   int64 retry_after_seconds = 2;
+  // The name of the content type, field or language with the problem.
+  string subject = 3;
 }

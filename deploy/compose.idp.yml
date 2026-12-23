@@ -20,6 +20,13 @@ x-authentik-environment: &authentik
   # The blueprint reads it for the callback address.
   CMSY_PUBLIC_URL: http://localhost:${E2E_PORT:?}
 
+# The test setup waits for the discovery documents, so the container must only
+# run. Docker Compose 2 cannot wait for a container without a health check.
+x-running: &running
+  test: ["CMD", "true"]
+  start_period: 10s
+  start_interval: 1s
+
 services:
   cmsy:
     ports:
@@ -47,8 +54,7 @@ services:
     environment:
       <<: *authentik
       AUTHENTIK_LISTEN__HTTP: "0.0.0.0:${E2E_AUTHENTIK_PORT:?}"
-    # The test setup waits for the discovery documents.
-    healthcheck: { disable: true }
+    healthcheck: *running
     depends_on:
       authentik-postgres:
         condition: service_healthy
@@ -60,7 +66,7 @@ services:
     environment: *authentik
     volumes:
       - ../e2e/idp/authentik-blueprint.yaml:/blueprints/custom/cmsy.yaml:ro,z
-    healthcheck: { disable: true }
+    healthcheck: *running
     depends_on:
       authentik-postgres:
         condition: service_healthy

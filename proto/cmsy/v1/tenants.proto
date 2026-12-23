@@ -20,6 +20,11 @@ service TenantService {
   rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse) {
     option (cmsy.v1.access) = {deployment_admin: true};
   }
+  // SetTenantLimits changes how much the tenant can make. A limit below the
+  // current number only stops new things.
+  rpc SetTenantLimits(SetTenantLimitsRequest) returns (SetTenantLimitsResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
   // DeleteTenant removes the tenant and all its data.
   rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse) {
     option (cmsy.v1.access) = {deployment_admin: true};
@@ -40,12 +45,27 @@ message Tenant {
   int64 user_count = 5;
   int64 pending_count = 6;
   google.protobuf.Timestamp created_at = 7;
+  TenantLimits limits = 8;
+}
+
+message TenantLimits {
+  int32 max_content_types = 1 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 500
+  }];
+  // For each content type. A Postgres row cannot hold many more.
+  int32 max_fields = 2 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 300
+  }];
 }
 
 message ListTenantsRequest {}
 
 message ListTenantsResponse {
   repeated Tenant tenants = 1;
+  // The tables of all tenants together. Many tables make backups slow.
+  int64 table_count = 2;
 }
 
 message CreateTenantRequest {
@@ -62,6 +82,11 @@ message CreateTenantRequest {
   string default_locale = 3 [(buf.validate.field).string = {
     min_len: 2
     max_len: 35
+  }];
+  // The name of that language. Empty means that the code is the name.
+  string default_locale_name = 4 [(buf.validate.field).string = {
+    max_len: 100
+    pattern: "^[^\\x00]*$"
   }];
 }
 
@@ -83,6 +108,15 @@ message UpdateTenantRequest {
 }
 
 message UpdateTenantResponse {
+  Tenant tenant = 1;
+}
+
+message SetTenantLimitsRequest {
+  string tenant_id = 1 [(buf.validate.field).string.uuid = true];
+  TenantLimits limits = 2 [(buf.validate.field).required = true];
+}
+
+message SetTenantLimitsResponse {
   Tenant tenant = 1;
 }
 

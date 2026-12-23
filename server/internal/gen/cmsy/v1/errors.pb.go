@@ -60,6 +60,33 @@ const (
 	ErrorReason_ERROR_REASON_PROVIDER_UNAVAILABLE ErrorReason = 17
 	// Too many requests wait already. Try again.
 	ErrorReason_ERROR_REASON_SERVER_BUSY ErrorReason = 18
+	// Another content type, field or language has this name. See subject.
+	ErrorReason_ERROR_REASON_NAME_TAKEN ErrorReason = 19
+	// cmsy uses this name itself. See subject.
+	ErrorReason_ERROR_REASON_NAME_RESERVED ErrorReason = 20
+	// The tenant has the maximum number of content types, fields or languages.
+	ErrorReason_ERROR_REASON_LIMIT_REACHED ErrorReason = 21
+	// Somebody changed the content type after the client read or planned it.
+	ErrorReason_ERROR_REASON_SCHEMA_CHANGED ErrorReason = 22
+	// The plan has a problem or a step that is not confirmed.
+	ErrorReason_ERROR_REASON_CHANGE_BLOCKED ErrorReason = 23
+	// Only an admin can do this step.
+	ErrorReason_ERROR_REASON_ADMIN_REQUIRED ErrorReason = 24
+	// Only a hidden thing can be deleted permanently.
+	ErrorReason_ERROR_REASON_NOT_HIDDEN ErrorReason = 25
+	// Fields of other content types link to this type.
+	ErrorReason_ERROR_REASON_TYPE_IN_USE ErrorReason = 26
+	// This change of a field is not possible. Make a new field. See subject.
+	ErrorReason_ERROR_REASON_CHANGE_NOT_POSSIBLE ErrorReason = 27
+	// The name in the request does not confirm the deletion.
+	ErrorReason_ERROR_REASON_NAME_MISMATCH ErrorReason = 28
+	// The default language cannot be hidden or deleted.
+	ErrorReason_ERROR_REASON_DEFAULT_LOCALE ErrorReason = 29
+	// The text pattern of a field is not a regular expression (RE2). See subject.
+	ErrorReason_ERROR_REASON_INVALID_PATTERN ErrorReason = 30
+	// The change needs too much time. Nothing changed. Split it into smaller
+	// changes.
+	ErrorReason_ERROR_REASON_CHANGE_TOO_LARGE ErrorReason = 31
 )
 
 // Enum value maps for ErrorReason.
@@ -84,6 +111,19 @@ var (
 		16: "ERROR_REASON_TENANT_OFFLINE",
 		17: "ERROR_REASON_PROVIDER_UNAVAILABLE",
 		18: "ERROR_REASON_SERVER_BUSY",
+		19: "ERROR_REASON_NAME_TAKEN",
+		20: "ERROR_REASON_NAME_RESERVED",
+		21: "ERROR_REASON_LIMIT_REACHED",
+		22: "ERROR_REASON_SCHEMA_CHANGED",
+		23: "ERROR_REASON_CHANGE_BLOCKED",
+		24: "ERROR_REASON_ADMIN_REQUIRED",
+		25: "ERROR_REASON_NOT_HIDDEN",
+		26: "ERROR_REASON_TYPE_IN_USE",
+		27: "ERROR_REASON_CHANGE_NOT_POSSIBLE",
+		28: "ERROR_REASON_NAME_MISMATCH",
+		29: "ERROR_REASON_DEFAULT_LOCALE",
+		30: "ERROR_REASON_INVALID_PATTERN",
+		31: "ERROR_REASON_CHANGE_TOO_LARGE",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":          0,
@@ -105,6 +145,19 @@ var (
 		"ERROR_REASON_TENANT_OFFLINE":       16,
 		"ERROR_REASON_PROVIDER_UNAVAILABLE": 17,
 		"ERROR_REASON_SERVER_BUSY":          18,
+		"ERROR_REASON_NAME_TAKEN":           19,
+		"ERROR_REASON_NAME_RESERVED":        20,
+		"ERROR_REASON_LIMIT_REACHED":        21,
+		"ERROR_REASON_SCHEMA_CHANGED":       22,
+		"ERROR_REASON_CHANGE_BLOCKED":       23,
+		"ERROR_REASON_ADMIN_REQUIRED":       24,
+		"ERROR_REASON_NOT_HIDDEN":           25,
+		"ERROR_REASON_TYPE_IN_USE":          26,
+		"ERROR_REASON_CHANGE_NOT_POSSIBLE":  27,
+		"ERROR_REASON_NAME_MISMATCH":        28,
+		"ERROR_REASON_DEFAULT_LOCALE":       29,
+		"ERROR_REASON_INVALID_PATTERN":      30,
+		"ERROR_REASON_CHANGE_TOO_LARGE":     31,
 	}
 )
 
@@ -141,8 +194,10 @@ type ErrorDetail struct {
 	Reason ErrorReason            `protobuf:"varint,1,opt,name=reason,proto3,enum=cmsy.v1.ErrorReason" json:"reason,omitempty"`
 	// Only for ERROR_REASON_RATE_LIMITED.
 	RetryAfterSeconds int64 `protobuf:"varint,2,opt,name=retry_after_seconds,json=retryAfterSeconds,proto3" json:"retry_after_seconds,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The name of the content type, field or language with the problem.
+	Subject       string `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ErrorDetail) Reset() {
@@ -189,14 +244,22 @@ func (x *ErrorDetail) GetRetryAfterSeconds() int64 {
 	return 0
 }
 
+func (x *ErrorDetail) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
 var File_cmsy_v1_errors_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x14cmsy/v1/errors.proto\x12\acmsy.v1\"k\n" +
+	"\x14cmsy/v1/errors.proto\x12\acmsy.v1\"\x85\x01\n" +
 	"\vErrorDetail\x12,\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.cmsy.v1.ErrorReasonR\x06reason\x12.\n" +
-	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds*\xf2\x04\n" +
+	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds\x12\x18\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject*\x99\b\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ERROR_REASON_EMAIL_TAKEN\x10\x01\x12\x1b\n" +
@@ -217,7 +280,20 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x18ERROR_REASON_TENANT_BUSY\x10\x0f\x12\x1f\n" +
 	"\x1bERROR_REASON_TENANT_OFFLINE\x10\x10\x12%\n" +
 	"!ERROR_REASON_PROVIDER_UNAVAILABLE\x10\x11\x12\x1c\n" +
-	"\x18ERROR_REASON_SERVER_BUSY\x10\x12B\x96\x01\n" +
+	"\x18ERROR_REASON_SERVER_BUSY\x10\x12\x12\x1b\n" +
+	"\x17ERROR_REASON_NAME_TAKEN\x10\x13\x12\x1e\n" +
+	"\x1aERROR_REASON_NAME_RESERVED\x10\x14\x12\x1e\n" +
+	"\x1aERROR_REASON_LIMIT_REACHED\x10\x15\x12\x1f\n" +
+	"\x1bERROR_REASON_SCHEMA_CHANGED\x10\x16\x12\x1f\n" +
+	"\x1bERROR_REASON_CHANGE_BLOCKED\x10\x17\x12\x1f\n" +
+	"\x1bERROR_REASON_ADMIN_REQUIRED\x10\x18\x12\x1b\n" +
+	"\x17ERROR_REASON_NOT_HIDDEN\x10\x19\x12\x1c\n" +
+	"\x18ERROR_REASON_TYPE_IN_USE\x10\x1a\x12$\n" +
+	" ERROR_REASON_CHANGE_NOT_POSSIBLE\x10\x1b\x12\x1e\n" +
+	"\x1aERROR_REASON_NAME_MISMATCH\x10\x1c\x12\x1f\n" +
+	"\x1bERROR_REASON_DEFAULT_LOCALE\x10\x1d\x12 \n" +
+	"\x1cERROR_REASON_INVALID_PATTERN\x10\x1e\x12!\n" +
+	"\x1dERROR_REASON_CHANGE_TOO_LARGE\x10\x1fB\x96\x01\n" +
 	"\vcom.cmsy.v1B\vErrorsProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
 
 var (

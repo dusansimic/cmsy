@@ -11,21 +11,18 @@ import (
 	"uuid"
 )
 
-const deleteTenant = `-- name: DeleteTenant :one
-DELETE FROM platform.tenants WHERE id = $1 RETURNING key, slug, name
+const countTenantTables = `-- name: CountTenantTables :one
+SELECT count(*) FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+JOIN platform.tenants t ON n.nspname = 't_' || t.key
+WHERE c.relkind IN ('r', 'p')
 `
 
-type DeleteTenantRow struct {
-	Key  string
-	Slug string
-	Name string
-}
-
-func (q *Queries) DeleteTenant(ctx context.Context, id uuid.UUID) (DeleteTenantRow, error) {
-	row := q.db.QueryRow(ctx, deleteTenant, id)
-	var i DeleteTenantRow
-	err := row.Scan(&i.Key, &i.Slug, &i.Name)
-	return i, err
+func (q *Queries) CountTenantTables(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countTenantTables)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteUnfinishedTenant = `-- name: DeleteUnfinishedTenant :one
@@ -76,7 +73,7 @@ func (q *Queries) EnterTenant(ctx context.Context, arg EnterTenantParams) (Enter
 }
 
 const getTenant = `-- name: GetTenant :one
-SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE id = $1
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE id = $1
 `
 
 func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (PlatformTenant, error) {
@@ -89,12 +86,15 @@ func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (PlatformTenant, 
 		&i.Name,
 		&i.MigrationVersion,
 		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
 	)
 	return i, err
 }
 
 const getTenantByKey = `-- name: GetTenantByKey :one
-SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE key = $1
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE key = $1
 `
 
 func (q *Queries) GetTenantByKey(ctx context.Context, key string) (PlatformTenant, error) {
@@ -107,12 +107,15 @@ func (q *Queries) GetTenantByKey(ctx context.Context, key string) (PlatformTenan
 		&i.Name,
 		&i.MigrationVersion,
 		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
 	)
 	return i, err
 }
 
 const getTenantBySlug = `-- name: GetTenantBySlug :one
-SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE slug = $1
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE slug = $1
 `
 
 func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (PlatformTenant, error) {
@@ -125,8 +128,38 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (PlatformTen
 		&i.Name,
 		&i.MigrationVersion,
 		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
 	)
 	return i, err
+}
+
+const getTenantLimits = `-- name: GetTenantLimits :one
+SELECT max_content_types, max_fields FROM platform.tenants WHERE id = $1
+`
+
+type GetTenantLimitsRow struct {
+	MaxContentTypes int32
+	MaxFields       int32
+}
+
+func (q *Queries) GetTenantLimits(ctx context.Context, id uuid.UUID) (GetTenantLimitsRow, error) {
+	row := q.db.QueryRow(ctx, getTenantLimits, id)
+	var i GetTenantLimitsRow
+	err := row.Scan(&i.MaxContentTypes, &i.MaxFields)
+	return i, err
+}
+
+const getUnfinishedTenant = `-- name: GetUnfinishedTenant :one
+SELECT key FROM platform.tenants WHERE id = $1 AND migration_version = 0
+`
+
+func (q *Queries) GetUnfinishedTenant(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getUnfinishedTenant, id)
+	var key string
+	err := row.Scan(&key)
+	return key, err
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
@@ -156,7 +189,7 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 }
 
 const insertTenant = `-- name: InsertTenant :one
-INSERT INTO platform.tenants (key, slug, name) VALUES ($1, $2, $3) RETURNING id, key, slug, name, migration_version, created_at
+INSERT INTO platform.tenants (key, slug, name) VALUES ($1, $2, $3) RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields
 `
 
 type InsertTenantParams struct {
@@ -175,6 +208,9 @@ func (q *Queries) InsertTenant(ctx context.Context, arg InsertTenantParams) (Pla
 		&i.Name,
 		&i.MigrationVersion,
 		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
 	)
 	return i, err
 }
@@ -258,7 +294,7 @@ func (q *Queries) ListOutdatedTenants(ctx context.Context, newest int64) ([]List
 }
 
 const listTenants = `-- name: ListTenants :many
-SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants ORDER BY slug
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants ORDER BY slug
 `
 
 func (q *Queries) ListTenants(ctx context.Context) ([]PlatformTenant, error) {
@@ -277,6 +313,9 @@ func (q *Queries) ListTenants(ctx context.Context) ([]PlatformTenant, error) {
 			&i.Name,
 			&i.MigrationVersion,
 			&i.CreatedAt,
+			&i.SchemaVersion,
+			&i.MaxContentTypes,
+			&i.MaxFields,
 		); err != nil {
 			return nil, err
 		}
@@ -317,6 +356,71 @@ func (q *Queries) ListUnfinishedTenants(ctx context.Context) ([]ListUnfinishedTe
 	return items, nil
 }
 
+const lockTenantSchema = `-- name: LockTenantSchema :one
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE id = $1 AND key = $2 FOR NO KEY UPDATE
+`
+
+type LockTenantSchemaParams struct {
+	ID  uuid.UUID
+	Key string
+}
+
+// Stops the deletion of the tenant and other changes of its row until the end of
+// the transaction. It does not stop new rows that point to the tenant.
+func (q *Queries) LockTenantSchema(ctx context.Context, arg LockTenantSchemaParams) (PlatformTenant, error) {
+	row := q.db.QueryRow(ctx, lockTenantSchema, arg.ID, arg.Key)
+	var i PlatformTenant
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Slug,
+		&i.Name,
+		&i.MigrationVersion,
+		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
+	)
+	return i, err
+}
+
+const nextSchemaVersion = `-- name: NextSchemaVersion :exec
+UPDATE platform.tenants SET schema_version = schema_version + 1 WHERE id = $1
+`
+
+func (q *Queries) NextSchemaVersion(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, nextSchemaVersion, id)
+	return err
+}
+
+const setTenantLimits = `-- name: SetTenantLimits :one
+UPDATE platform.tenants SET max_content_types = $1, max_fields = $2
+WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields
+`
+
+type SetTenantLimitsParams struct {
+	MaxContentTypes int32
+	MaxFields       int32
+	ID              uuid.UUID
+}
+
+func (q *Queries) SetTenantLimits(ctx context.Context, arg SetTenantLimitsParams) (PlatformTenant, error) {
+	row := q.db.QueryRow(ctx, setTenantLimits, arg.MaxContentTypes, arg.MaxFields, arg.ID)
+	var i PlatformTenant
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Slug,
+		&i.Name,
+		&i.MigrationVersion,
+		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
+	)
+	return i, err
+}
+
 const setTenantMigrationVersion = `-- name: SetTenantMigrationVersion :exec
 UPDATE platform.tenants SET migration_version = $2 WHERE id = $1
 `
@@ -332,7 +436,7 @@ func (q *Queries) SetTenantMigrationVersion(ctx context.Context, arg SetTenantMi
 }
 
 const updateTenant = `-- name: UpdateTenant :one
-UPDATE platform.tenants SET slug = $1, name = $2 WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at
+UPDATE platform.tenants SET slug = $1, name = $2 WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields
 `
 
 type UpdateTenantParams struct {
@@ -351,6 +455,9 @@ func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (Pla
 		&i.Name,
 		&i.MigrationVersion,
 		&i.CreatedAt,
+		&i.SchemaVersion,
+		&i.MaxContentTypes,
+		&i.MaxFields,
 	)
 	return i, err
 }

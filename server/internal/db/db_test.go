@@ -19,3 +19,20 @@ func TestCheckVersion(t *testing.T) {
 		t.Errorf("message is not clear: %v", err)
 	}
 }
+
+func TestAppPoolSize(t *testing.T) {
+	const url = "postgres://cmsy@localhost/cmsy"
+	for _, test := range []struct {
+		url        string
+		size, want int32
+	}{
+		{url, 4, 10},
+		{url, 32, 32},
+		{url + "?pool_max_conns=3", 3, 3},
+		{"host=localhost user=cmsy pool_max_conns=3", 3, 3},
+	} {
+		if got := appConns(test.url, test.size); got != test.want {
+			t.Errorf("appConns(%q, %d) = %d, want %d", test.url, test.size, got, test.want)
+		}
+	}
+}

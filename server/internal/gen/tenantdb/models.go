@@ -3,3 +3,45 @@
 //   sqlc v1.31.1
 
 package tenantdb
+
+import (
+	"time"
+
+	"uuid"
+)
+
+type ContentType struct {
+	ID         uuid.UUID
+	Kind       string
+	Name       string
+	Label      string
+	TitleField *uuid.UUID
+	PreviewUrl string
+	Public     bool
+	Hidden     bool
+	Revision   int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type Field struct {
+	ID         uuid.UUID
+	TypeID     uuid.UUID
+	Name       string
+	Label      string
+	Help       string
+	Kind       string
+	Required   bool
+	Translated bool
+	Hidden     bool
+	Position   int32
+	Settings   []byte
+}
+
+type Locale struct {
+	Code      string
+	Name      string
+	IsDefault bool
+	Position  int32
+	Hidden    bool
+}

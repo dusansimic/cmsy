@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 
@@ -25,6 +26,9 @@ const (
 	deploymentRole = "cmsy_deploy"
 
 	ownerConns = 4
+	// minAppConns is the smallest app pool if the connection string does not set
+	// its size.
+	minAppConns = 10
 )
 
 // DB is the database of cmsy.
@@ -38,6 +42,9 @@ type DB struct {
 	tenantFiles fs.FS
 	// tenantVersion is the newest version in tenantFiles.
 	tenantVersion int64
+	// changes and work limit the connections that the schema of one tenant
+	// holds. See ChangeSchema and InTenantSchema.
+	changes, work limiter
 }
 
 // Open makes the connection pools. It waits a limited time for Postgres to
@@ -77,12 +84,29 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 
 	appCfg := cfg.Copy()
 	appCfg.ConnConfig.RuntimeParams["role"] = runtimeRole
+	appCfg.MaxConns = appConns(databaseURL, appCfg.MaxConns)
+	// One change at a time, so that waiting changes of one tenant do not take all
+	// owner connections. Other work can use half of the app pool.
+	d.changes.size, d.work.size = 1, max(1, int(appCfg.MaxConns)/2)
 	d.app, err = pgxpool.NewWithConfig(ctx, appCfg)
 	if err != nil {
 		d.owner.Close()
 		return nil, fmt.Errorf("create the Postgres pool: %w", err)
 	}
 	return d, nil
+}
+
+// appConns is the size of the app pool. size is the size that pgxpool gives.
+func appConns(databaseURL string, size int32) int32 {
+	// pgxpool removes its own settings, pgx does not.
+	cfg, err := pgx.ParseConfig(databaseURL)
+	if err != nil {
+		return size
+	}
+	if _, set := cfg.RuntimeParams["pool_max_conns"]; set {
+		return size
+	}
+	return max(size, minAppConns)
 }
 
 // Close releases the connections.

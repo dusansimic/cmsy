@@ -22,12 +22,12 @@ func TestSchemaName(t *testing.T) {
 
 func TestNewTenantChecks(t *testing.T) {
 	good := []NewTenant{
-		{"bakery", "Bakery", "en"},
-		{"a", "A", "sr-Latn"},
-		{"bakery-2-novi-sad", "Пекара", "sr-Latn-RS"},
-		{strings.Repeat("a", 63), strings.Repeat("š", 200), "de-CH-1901"},
-		{"42", "x", "es-419"},
-		{"x", "x", "fil"},
+		{Slug: "bakery", Name: "Bakery", DefaultLocale: "en"},
+		{Slug: "a", Name: "A", DefaultLocale: "sr-Latn"},
+		{Slug: "bakery-2-novi-sad", Name: "Пекара", DefaultLocale: "sr-Latn-RS"},
+		{Slug: strings.Repeat("a", 63), Name: strings.Repeat("š", 200), DefaultLocale: "de-CH-1901"},
+		{Slug: "42", Name: "x", DefaultLocale: "es-419"},
+		{Slug: "x", Name: "x", DefaultLocale: "fil", DefaultLocaleName: strings.Repeat("š", 100)},
 	}
 	for _, in := range good {
 		if err := in.validate(); err != nil {

@@ -7,7 +7,220 @@ package tenantdb
 
 import (
 	"context"
+
+	"uuid"
 )
+
+const addLocale = `-- name: AddLocale :one
+INSERT INTO locales (code, name, position)
+VALUES ($1, $2, (SELECT coalesce(max(position), -1) + 1 FROM locales))
+RETURNING code, name, is_default, position, hidden
+`
+
+type AddLocaleParams struct {
+	Code string
+	Name string
+}
+
+func (q *Queries) AddLocale(ctx context.Context, arg AddLocaleParams) (Locale, error) {
+	row := q.db.QueryRow(ctx, addLocale, arg.Code, arg.Name)
+	var i Locale
+	err := row.Scan(
+		&i.Code,
+		&i.Name,
+		&i.IsDefault,
+		&i.Position,
+		&i.Hidden,
+	)
+	return i, err
+}
+
+const clearDefaultLocale = `-- name: ClearDefaultLocale :exec
+UPDATE locales SET is_default = false WHERE is_default
+`
+
+func (q *Queries) ClearDefaultLocale(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearDefaultLocale)
+	return err
+}
+
+const countDocuments = `-- name: CountDocuments :one
+SELECT count(*) FROM documents WHERE type_id = $1::uuid
+`
+
+func (q *Queries) CountDocuments(ctx context.Context, typeID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDocuments, typeID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteContentType = `-- name: DeleteContentType :exec
+DELETE FROM content_types WHERE id = $1
+`
+
+func (q *Queries) DeleteContentType(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteContentType, id)
+	return err
+}
+
+const deleteFields = `-- name: DeleteFields :exec
+DELETE FROM fields WHERE type_id = $1 AND id = ANY($2::uuid[])
+`
+
+type DeleteFieldsParams struct {
+	TypeID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+func (q *Queries) DeleteFields(ctx context.Context, arg DeleteFieldsParams) error {
+	_, err := q.db.Exec(ctx, deleteFields, arg.TypeID, arg.Ids)
+	return err
+}
+
+const deleteLocale = `-- name: DeleteLocale :exec
+DELETE FROM locales WHERE code = $1
+`
+
+func (q *Queries) DeleteLocale(ctx context.Context, code string) error {
+	_, err := q.db.Exec(ctx, deleteLocale, code)
+	return err
+}
+
+const deleteLocaleLinks = `-- name: DeleteLocaleLinks :exec
+DELETE FROM links WHERE locale = $1
+`
+
+func (q *Queries) DeleteLocaleLinks(ctx context.Context, locale *string) error {
+	_, err := q.db.Exec(ctx, deleteLocaleLinks, locale)
+	return err
+}
+
+const deleteOrphanDocuments = `-- name: DeleteOrphanDocuments :execrows
+DELETE FROM documents WHERE id IN (
+    SELECT id FROM documents WHERE type_id IS NULL LIMIT $1 FOR UPDATE SKIP LOCKED)
+`
+
+// Removes entries of deleted types that no other work has.
+func (q *Queries) DeleteOrphanDocuments(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrphanDocuments, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePublishedLinks = `-- name: DeletePublishedLinks :exec
+DELETE FROM links WHERE source_id = ANY($1::uuid[]) AND state = 'published'
+`
+
+func (q *Queries) DeletePublishedLinks(ctx context.Context, sources []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePublishedLinks, sources)
+	return err
+}
+
+const deleteTypeLinks = `-- name: DeleteTypeLinks :exec
+DELETE FROM links WHERE source_id IN (SELECT id FROM documents WHERE type_id = $1::uuid)
+`
+
+func (q *Queries) DeleteTypeLinks(ctx context.Context, typeID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTypeLinks, typeID)
+	return err
+}
+
+const getDefaultLocale = `-- name: GetDefaultLocale :one
+SELECT code FROM locales WHERE is_default
+`
+
+func (q *Queries) GetDefaultLocale(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getDefaultLocale)
+	var code string
+	err := row.Scan(&code)
+	return code, err
+}
+
+const getLocale = `-- name: GetLocale :one
+SELECT code, name, is_default, position, hidden FROM locales WHERE code = $1
+`
+
+func (q *Queries) GetLocale(ctx context.Context, code string) (Locale, error) {
+	row := q.db.QueryRow(ctx, getLocale, code)
+	var i Locale
+	err := row.Scan(
+		&i.Code,
+		&i.Name,
+		&i.IsDefault,
+		&i.Position,
+		&i.Hidden,
+	)
+	return i, err
+}
+
+const insertContentType = `-- name: InsertContentType :exec
+INSERT INTO content_types (id, kind, name, label, title_field, preview_url, public, hidden)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertContentTypeParams struct {
+	ID         uuid.UUID
+	Kind       string
+	Name       string
+	Label      string
+	TitleField *uuid.UUID
+	PreviewUrl string
+	Public     bool
+	Hidden     bool
+}
+
+func (q *Queries) InsertContentType(ctx context.Context, arg InsertContentTypeParams) error {
+	_, err := q.db.Exec(ctx, insertContentType,
+		arg.ID,
+		arg.Kind,
+		arg.Name,
+		arg.Label,
+		arg.TitleField,
+		arg.PreviewUrl,
+		arg.Public,
+		arg.Hidden,
+	)
+	return err
+}
+
+const insertField = `-- name: InsertField :exec
+INSERT INTO fields (id, type_id, name, label, help, kind, required, translated, hidden, position, settings)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+`
+
+type InsertFieldParams struct {
+	ID         uuid.UUID
+	TypeID     uuid.UUID
+	Name       string
+	Label      string
+	Help       string
+	Kind       string
+	Required   bool
+	Translated bool
+	Hidden     bool
+	Position   int32
+	Settings   []byte
+}
+
+func (q *Queries) InsertField(ctx context.Context, arg InsertFieldParams) error {
+	_, err := q.db.Exec(ctx, insertField,
+		arg.ID,
+		arg.TypeID,
+		arg.Name,
+		arg.Label,
+		arg.Help,
+		arg.Kind,
+		arg.Required,
+		arg.Translated,
+		arg.Hidden,
+		arg.Position,
+		arg.Settings,
+	)
+	return err
+}
 
 const insertLocale = `-- name: InsertLocale :exec
 INSERT INTO locales (code, name, is_default, position) VALUES ($1, $2, $3, $4)
@@ -28,4 +241,206 @@ func (q *Queries) InsertLocale(ctx context.Context, arg InsertLocaleParams) erro
 		arg.Position,
 	)
 	return err
+}
+
+const listContentTypes = `-- name: ListContentTypes :many
+SELECT id, kind, name, label, title_field, preview_url, public, hidden, revision, created_at, updated_at FROM content_types ORDER BY label, name
+`
+
+func (q *Queries) ListContentTypes(ctx context.Context) ([]ContentType, error) {
+	rows, err := q.db.Query(ctx, listContentTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentType
+	for rows.Next() {
+		var i ContentType
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Name,
+			&i.Label,
+			&i.TitleField,
+			&i.PreviewUrl,
+			&i.Public,
+			&i.Hidden,
+			&i.Revision,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFields = `-- name: ListFields :many
+SELECT id, type_id, name, label, help, kind, required, translated, hidden, position, settings FROM fields ORDER BY type_id, position, id
+`
+
+func (q *Queries) ListFields(ctx context.Context) ([]Field, error) {
+	rows, err := q.db.Query(ctx, listFields)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Field
+	for rows.Next() {
+		var i Field
+		if err := rows.Scan(
+			&i.ID,
+			&i.TypeID,
+			&i.Name,
+			&i.Label,
+			&i.Help,
+			&i.Kind,
+			&i.Required,
+			&i.Translated,
+			&i.Hidden,
+			&i.Position,
+			&i.Settings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLocales = `-- name: ListLocales :many
+SELECT code, name, is_default, position, hidden FROM locales ORDER BY is_default DESC, position, code
+`
+
+func (q *Queries) ListLocales(ctx context.Context) ([]Locale, error) {
+	rows, err := q.db.Query(ctx, listLocales)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Locale
+	for rows.Next() {
+		var i Locale
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.IsDefault,
+			&i.Position,
+			&i.Hidden,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setDefaultLocale = `-- name: SetDefaultLocale :exec
+UPDATE locales SET is_default = true WHERE code = $1
+`
+
+func (q *Queries) SetDefaultLocale(ctx context.Context, code string) error {
+	_, err := q.db.Exec(ctx, setDefaultLocale, code)
+	return err
+}
+
+const updateContentType = `-- name: UpdateContentType :exec
+UPDATE content_types SET name = $1, label = $2, title_field = $3, preview_url = $4,
+    public = $5, hidden = $6, revision = $7, updated_at = now()
+WHERE id = $8
+`
+
+type UpdateContentTypeParams struct {
+	Name       string
+	Label      string
+	TitleField *uuid.UUID
+	PreviewUrl string
+	Public     bool
+	Hidden     bool
+	Revision   int64
+	ID         uuid.UUID
+}
+
+func (q *Queries) UpdateContentType(ctx context.Context, arg UpdateContentTypeParams) error {
+	_, err := q.db.Exec(ctx, updateContentType,
+		arg.Name,
+		arg.Label,
+		arg.TitleField,
+		arg.PreviewUrl,
+		arg.Public,
+		arg.Hidden,
+		arg.Revision,
+		arg.ID,
+	)
+	return err
+}
+
+const updateField = `-- name: UpdateField :exec
+UPDATE fields SET name = $1, label = $2, help = $3, kind = $4, required = $5,
+    translated = $6, hidden = $7, position = $8, settings = $9
+WHERE id = $10 AND type_id = $11
+`
+
+type UpdateFieldParams struct {
+	Name       string
+	Label      string
+	Help       string
+	Kind       string
+	Required   bool
+	Translated bool
+	Hidden     bool
+	Position   int32
+	Settings   []byte
+	ID         uuid.UUID
+	TypeID     uuid.UUID
+}
+
+func (q *Queries) UpdateField(ctx context.Context, arg UpdateFieldParams) error {
+	_, err := q.db.Exec(ctx, updateField,
+		arg.Name,
+		arg.Label,
+		arg.Help,
+		arg.Kind,
+		arg.Required,
+		arg.Translated,
+		arg.Hidden,
+		arg.Position,
+		arg.Settings,
+		arg.ID,
+		arg.TypeID,
+	)
+	return err
+}
+
+const updateLocale = `-- name: UpdateLocale :one
+UPDATE locales SET name = $1, hidden = $2 WHERE code = $3 RETURNING code, name, is_default, position, hidden
+`
+
+type UpdateLocaleParams struct {
+	Name   string
+	Hidden bool
+	Code   string
+}
+
+func (q *Queries) UpdateLocale(ctx context.Context, arg UpdateLocaleParams) (Locale, error) {
+	row := q.db.QueryRow(ctx, updateLocale, arg.Name, arg.Hidden, arg.Code)
+	var i Locale
+	err := row.Scan(
+		&i.Code,
+		&i.Name,
+		&i.IsDefault,
+		&i.Position,
+		&i.Hidden,
+	)
+	return i, err
 }

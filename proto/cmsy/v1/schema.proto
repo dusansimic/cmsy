@@ -1,0 +1,369 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+
+// SchemaService manages the content types of a tenant. A change has two steps:
+// PlanChange shows what will happen, and ApplyChange does it.
+service SchemaService {
+  // ListContentTypes gives all types with all fields, also the hidden ones.
+  rpc ListContentTypes(ListContentTypesRequest) returns (ListContentTypesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // PlanChange compares the requested type with the current type. It changes
+  // nothing.
+  rpc PlanChange(PlanChangeRequest) returns (PlanChangeResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // ApplyChange does a planned change in one transaction. A plan with a step
+  // that needs an admin is refused for an editor.
+  rpc ApplyChange(ApplyChangeRequest) returns (ApplyChangeResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // PlanTypeDeletion tells what DeleteContentType would delete.
+  rpc PlanTypeDeletion(PlanTypeDeletionRequest) returns (PlanTypeDeletionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // DeleteContentType removes a hidden type and all its entries permanently.
+  rpc DeleteContentType(DeleteContentTypeRequest) returns (DeleteContentTypeResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+}
+
+enum ContentTypeKind {
+  CONTENT_TYPE_KIND_UNSPECIFIED = 0;
+  // Many entries, for example products.
+  CONTENT_TYPE_KIND_COLLECTION = 1;
+  // Exactly one entry, for example site settings.
+  CONTENT_TYPE_KIND_SINGLE = 2;
+}
+
+// ContentType is a type as it is, and also the type that a client requests.
+message ContentType {
+  // Empty for a new type.
+  string id = 1 [(buf.validate.field) = {
+    ignore: IGNORE_IF_ZERO_VALUE
+    string: {uuid: true}
+  }];
+  // The name in the content API.
+  string name = 2 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_]{0,39}$"];
+  string label = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00]*$"
+  }];
+  // The kind cannot change later.
+  ContentTypeKind kind = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // The name of the field that names an entry in lists. It must be a visible
+  // field of the kind text. Empty if the type has no such field.
+  string title_field = 5 [(buf.validate.field).string.max_len = 40];
+  // The address of an entry on the website, for example
+  // "https://example.com/{locale}/products/{slug}". Can be empty.
+  string preview_url = 6 [(buf.validate.field).string = {
+    max_len: 500
+    pattern: "^(https?://[^\\x00\\s]+)?$"
+  }];
+  // The content API gives the published entries without a token. Only an admin
+  // can turn it on.
+  bool public = 7;
+  // Forms and the content API leave out a hidden type. The data stays.
+  bool hidden = 8;
+  // In the order of the form.
+  repeated Field fields = 9 [(buf.validate.field).repeated.max_items = 1000];
+  // Goes up with each change of the type. A request has the revision that the
+  // client read. 0 for a new type.
+  int64 revision = 10 [(buf.validate.field).int64.gte = 0];
+}
+
+message Field {
+  // Empty for a new field. It never changes.
+  string id = 1 [(buf.validate.field) = {
+    ignore: IGNORE_IF_ZERO_VALUE
+    string: {uuid: true}
+  }];
+  // The name in the content API.
+  string name = 2 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_]{0,39}$"];
+  string label = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00]*$"
+  }];
+  // A text for the writer, below the input.
+  string help = 4 [(buf.validate.field).string = {
+    max_len: 500
+    pattern: "^[^\\x00]*$"
+  }];
+  // An entry without a value cannot be published. A hidden field is not
+  // required.
+  bool required = 5;
+  // Each language has its own value.
+  bool translated = 6;
+  // Forms and the content API leave out a hidden field. The data stays.
+  bool hidden = 7;
+  oneof settings {
+    option (buf.validate.oneof).required = true;
+    TextSettings text = 10;
+    LongTextSettings long_text = 11;
+    SlugSettings slug = 12;
+    RichTextSettings rich_text = 13;
+    IntegerSettings integer = 14;
+    DecimalSettings decimal = 15;
+    BooleanSettings boolean = 16;
+    DateSettings date = 17;
+    DateTimeSettings date_time = 18;
+    SelectSettings select = 19;
+    RelationSettings relation = 20;
+  }
+}
+
+enum TextFormat {
+  TEXT_FORMAT_UNSPECIFIED = 0;
+  TEXT_FORMAT_EMAIL = 1;
+  TEXT_FORMAT_URL = 2;
+}
+
+// TextSettings is for one line of text.
+message TextSettings {
+  // 0 means 500, which is also the maximum.
+  int32 max_length = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  // A regular expression (RE2) for the full value. Can be empty.
+  string pattern = 2 [(buf.validate.field).string.max_len = 200];
+  TextFormat format = 3 [(buf.validate.field).enum.defined_only = true];
+  // No two entries can have the same value. For a translated field this is so
+  // in each language.
+  bool unique = 4;
+}
+
+message LongTextSettings {
+  // 0 means 100000, which is also the maximum.
+  int32 max_length = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100000
+  }];
+}
+
+// SlugSettings is for a part of an address. It is always unique.
+message SlugSettings {
+  // The name of the text field from which the form makes the slug. Can be empty.
+  string source_field = 1 [(buf.validate.field).string.max_len = 40];
+}
+
+message RichTextSettings {}
+
+message IntegerSettings {
+  optional int64 min = 1;
+  optional int64 max = 2;
+}
+
+message DecimalSettings {
+  // Decimal numbers as text, for example "0.05". Empty means no limit.
+  string min = 1 [(buf.validate.field).string.pattern = "^(-?[0-9]{1,30}(\\.[0-9]{1,30})?)?$"];
+  string max = 2 [(buf.validate.field).string.pattern = "^(-?[0-9]{1,30}(\\.[0-9]{1,30})?)?$"];
+}
+
+message BooleanSettings {}
+
+message DateSettings {}
+
+message DateTimeSettings {}
+
+message SelectOption {
+  // The value in the content API.
+  string value = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00-\\x1f]*$"
+  }];
+  string label = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00]*$"
+  }];
+}
+
+message SelectSettings {
+  repeated SelectOption options = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 200
+  }];
+  // An entry can have more than one value. It cannot be turned off later.
+  bool multiple = 2;
+}
+
+message RelationSettings {
+  // It cannot change later.
+  string target_type_id = 1 [(buf.validate.field).string.uuid = true];
+  // An entry can link to more than one entry. It cannot change later.
+  bool multiple = 2;
+}
+
+enum ChangeStepKind {
+  CHANGE_STEP_KIND_UNSPECIFIED = 0;
+  CHANGE_STEP_KIND_CREATE_TYPE = 1;
+  CHANGE_STEP_KIND_RENAME_TYPE = 2;
+  CHANGE_STEP_KIND_HIDE_TYPE = 3;
+  CHANGE_STEP_KIND_SHOW_TYPE = 4;
+  CHANGE_STEP_KIND_MAKE_PUBLIC = 5;
+  CHANGE_STEP_KIND_MAKE_PRIVATE = 6;
+  // Labels, title field and preview address.
+  CHANGE_STEP_KIND_CHANGE_TYPE_SETTINGS = 7;
+  CHANGE_STEP_KIND_ADD_FIELD = 8;
+  CHANGE_STEP_KIND_RENAME_FIELD = 9;
+  CHANGE_STEP_KIND_HIDE_FIELD = 10;
+  CHANGE_STEP_KIND_SHOW_FIELD = 11;
+  CHANGE_STEP_KIND_DELETE_FIELD = 12;
+  CHANGE_STEP_KIND_MAKE_REQUIRED = 13;
+  CHANGE_STEP_KIND_MAKE_OPTIONAL = 14;
+  CHANGE_STEP_KIND_TURN_TRANSLATION_ON = 15;
+  CHANGE_STEP_KIND_TURN_TRANSLATION_OFF = 16;
+  // For example integer to decimal.
+  CHANGE_STEP_KIND_CHANGE_FIELD_KIND = 17;
+  CHANGE_STEP_KIND_ADD_UNIQUE = 18;
+  CHANGE_STEP_KIND_REMOVE_UNIQUE = 19;
+  // Entries keep a removed option until somebody publishes them again.
+  CHANGE_STEP_KIND_REMOVE_OPTIONS = 20;
+  // Labels, help text and limits.
+  CHANGE_STEP_KIND_CHANGE_FIELD_SETTINGS = 21;
+  CHANGE_STEP_KIND_REORDER_FIELDS = 22;
+}
+
+message ChangeStep {
+  ChangeStepKind kind = 1;
+  // The current name of the field, or the name of a new field. Empty for a step
+  // of the type.
+  string field_name = 2;
+  // Only for the two rename steps.
+  string new_name = 3;
+  // The entries whose data this step changes, hides or deletes.
+  int64 affected_entries = 4;
+  bool needs_admin = 5;
+  // ApplyChange needs the name of the field in confirm_names.
+  bool deletes_data = 6;
+}
+
+enum ChangeProblemKind {
+  CHANGE_PROBLEM_KIND_UNSPECIFIED = 0;
+  // Published entries have no value for a required field.
+  CHANGE_PROBLEM_KIND_MISSING_VALUES = 1;
+  // Entries have the same value in a unique field.
+  CHANGE_PROBLEM_KIND_DUPLICATE_VALUES = 2;
+}
+
+message ProblemEntry {
+  string id = 1;
+  // Empty if the entry has no title.
+  string title = 2;
+  // Empty for a field that is not translated.
+  string locale = 3;
+}
+
+// ChangeProblem stops a change until somebody corrects the entries.
+message ChangeProblem {
+  ChangeProblemKind kind = 1;
+  // The name in the requested type.
+  string field_name = 2;
+  int64 entry_count = 3;
+  // The first 20 entries.
+  repeated ProblemEntry entries = 4;
+}
+
+// ChangePlan is what a change does. A plan with problems cannot be applied.
+message ChangePlan {
+  // Empty if the requested type is equal to the current type.
+  repeated ChangeStep steps = 1;
+  repeated ChangeProblem problems = 2;
+  // Names this plan in ApplyChange.
+  string hash = 3;
+}
+
+message TypeChange {
+  // The full requested type. Each current field must be here or in
+  // delete_field_ids.
+  ContentType type = 1 [(buf.validate.field).required = true];
+  // Hidden fields to delete permanently. Only an admin can do this.
+  repeated string delete_field_ids = 2 [(buf.validate.field).repeated = {
+    max_items: 1000
+    unique: true
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+message ListContentTypesRequest {}
+
+message ListContentTypesResponse {
+  // Sorted by label.
+  repeated ContentType types = 1;
+  // The limits of the tenant. Hidden types and fields also count.
+  int32 max_types = 2;
+  int32 max_fields = 3;
+}
+
+message PlanChangeRequest {
+  TypeChange change = 1 [(buf.validate.field).required = true];
+}
+
+message PlanChangeResponse {
+  ChangePlan plan = 1;
+}
+
+message ApplyChangeRequest {
+  // The same change as in PlanChange.
+  TypeChange change = 1 [(buf.validate.field).required = true];
+  string plan_hash = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // The current name of each field whose data the plan deletes. The user types
+  // it to confirm.
+  repeated string confirm_names = 3 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {max_len: 40}
+    }
+  }];
+}
+
+message ApplyChangeResponse {
+  ContentType type = 1;
+}
+
+message FieldUse {
+  string type_name = 1;
+  string type_label = 2;
+  string field_name = 3;
+  string field_label = 4;
+}
+
+message PlanTypeDeletionRequest {
+  string type_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message PlanTypeDeletionResponse {
+  int64 entry_count = 1;
+  // Relation fields of other types that link to this type. The type cannot be
+  // deleted while there are any, also hidden ones.
+  repeated FieldUse used_by = 2;
+}
+
+message DeleteContentTypeRequest {
+  string type_id = 1 [(buf.validate.field).string.uuid = true];
+  // Must be the name of the type. The user types it to confirm.
+  string confirm_name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+}
+
+message DeleteContentTypeResponse {}

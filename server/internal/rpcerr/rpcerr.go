@@ -18,6 +18,12 @@ func New(code connect.Code, reason cmsyv1.ErrorReason, message string) *connect.
 	return withDetail(connect.NewError(code, message), &cmsyv1.ErrorDetail{Reason: reason})
 }
 
+// About is like New, and names the content type, field or language with the
+// problem.
+func About(code connect.Code, reason cmsyv1.ErrorReason, subject, message string) *connect.Error {
+	return withDetail(connect.NewError(code, message), &cmsyv1.ErrorDetail{Reason: reason, Subject: subject})
+}
+
 // RateLimited tells the client how long it must wait.
 func RateLimited(wait time.Duration) *connect.Error {
 	// Round up, so that the client does not try too early.

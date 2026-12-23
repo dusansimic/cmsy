@@ -14,7 +14,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/testenv"
 )
 
-var withNotes = map[string]string{"00002_notes.sql": "CREATE TABLE notes (body text NOT NULL);"}
+var withNotes = map[string]string{"00099_notes.sql": "CREATE TABLE notes (body text NOT NULL);"}
 
 // newer is a server that has one more tenant migration.
 func newer(t *testing.T, url string) *db.DB {
@@ -138,9 +138,9 @@ func TestTwoStartsMigrateAtTheSameTime(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		applied := one[int](t, old, "SELECT count(*) FROM "+schemaOf(tenant)+".goose_db_version WHERE version_id = 2")
+		applied := one[int](t, old, "SELECT count(*) FROM "+schemaOf(tenant)+".goose_db_version WHERE version_id = 99")
 		if applied != 1 {
-			t.Errorf("%s: migration 2 applied %d times", slug, applied)
+			t.Errorf("%s: migration 99 applied %d times", slug, applied)
 		}
 	}
 }

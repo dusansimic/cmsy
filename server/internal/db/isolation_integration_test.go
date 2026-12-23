@@ -37,10 +37,7 @@ func TestTenantCannotUseAnotherSchema(t *testing.T) {
 	}
 
 	// Without a schema name, the statements use only the own schema.
-	if err := run(t, d, a, "UPDATE locales SET name = 'English'"); err != nil {
-		t.Fatal(err)
-	}
-	if got := values(t, d, a, localeRows); !slices.Equal(got, []string{"en English"}) {
+	if got := values(t, d, a, localeRows); !slices.Equal(got, []string{"en en"}) {
 		t.Errorf("locales of a = %v", got)
 	}
 	if got := values(t, d, b, localeRows); !slices.Equal(got, []string{"sr sr"}) {
@@ -451,8 +448,9 @@ func TestTenantRoleCannotChangeItsSchema(t *testing.T) {
 	} {
 		wantCode(t, what, refused, run(t, d, a, statement))
 	}
-	wantCode(t, "bad language code", checkViolation,
-		run(t, d, a, "INSERT INTO locales (code, name) VALUES ('en_US', 'x')"))
+	// Only the login role writes the languages, and the database checks the code.
+	_, err := d.OwnerPool().Exec(t.Context(), "INSERT INTO "+schemaOf(a)+".locales (code, name) VALUES ('en_US', 'x')")
+	wantCode(t, "bad language code", checkViolation, err)
 }
 
 // These checks of the catalog are for the tables and rights of later phases too.

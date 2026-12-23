@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+
+// LocaleService manages the content languages of a tenant.
+service LocaleService {
+  rpc ListLocales(ListLocalesRequest) returns (ListLocalesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  rpc AddLocale(AddLocaleRequest) returns (AddLocaleResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // UpdateLocale changes the name, or hides or shows the language. The default
+  // language cannot be hidden. What is not set does not change.
+  rpc UpdateLocale(UpdateLocaleRequest) returns (UpdateLocaleResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // SetDefaultLocale selects another visible language as the default.
+  rpc SetDefaultLocale(SetDefaultLocaleRequest) returns (SetDefaultLocaleResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_EDITOR};
+  }
+  // PlanLocaleDeletion tells what DeleteLocale would delete.
+  rpc PlanLocaleDeletion(PlanLocaleDeletionRequest) returns (PlanLocaleDeletionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // DeleteLocale removes a hidden language and all its translations
+  // permanently.
+  rpc DeleteLocale(DeleteLocaleRequest) returns (DeleteLocaleResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+}
+
+message Locale {
+  // A BCP 47 code, for example "en", "sr-Latn" or "de-CH". It never changes.
+  string code = 1;
+  string name = 2;
+  bool is_default = 3;
+  // Forms and the content API leave out a hidden language. The data stays.
+  bool hidden = 4;
+}
+
+message ListLocalesRequest {}
+
+message ListLocalesResponse {
+  // The default language first, then in the order in which they were added.
+  repeated Locale locales = 1;
+}
+
+message AddLocaleRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00]*$"
+  }];
+}
+
+message AddLocaleResponse {
+  Locale locale = 1;
+}
+
+message UpdateLocaleRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+  // At least one of name and hidden must be set.
+  optional string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00]*$"
+  }];
+  optional bool hidden = 3;
+}
+
+message UpdateLocaleResponse {
+  Locale locale = 1;
+}
+
+message SetDefaultLocaleRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+}
+
+message SetDefaultLocaleResponse {}
+
+message PlanLocaleDeletionRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+}
+
+message PlanLocaleDeletionResponse {
+  // Entries with a translation in this language.
+  int64 entry_count = 1;
+}
+
+message DeleteLocaleRequest {
+  string code = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+  // Must be the code. The user types it to confirm.
+  string confirm_code = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 35
+  }];
+}
+
+message DeleteLocaleResponse {}

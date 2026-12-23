@@ -10,7 +10,7 @@ import type { Message, UnknownEnum } from "@bufbuild/protobuf";
  * Describes the file cmsy/v1/errors.proto.
  */
 export const file_cmsy_v1_errors: GenFile = /*@__PURE__*/
-  fileDesc("ChRjbXN5L3YxL2Vycm9ycy5wcm90bxIHY21zeS52MSJQCgtFcnJvckRldGFpbBIkCgZyZWFzb24YASABKA4yFC5jbXN5LnYxLkVycm9yUmVhc29uEhsKE3JldHJ5X2FmdGVyX3NlY29uZHMYAiABKAMq8gQKC0Vycm9yUmVhc29uEhwKGEVSUk9SX1JFQVNPTl9VTlNQRUNJRklFRBAAEhwKGEVSUk9SX1JFQVNPTl9FTUFJTF9UQUtFThABEhsKF0VSUk9SX1JFQVNPTl9MQVNUX0FETUlOEAISHwobRVJST1JfUkVBU09OX0lOVklURV9JTlZBTElEEAMSHQoZRVJST1JfUkVBU09OX1JBVEVfTElNSVRFRBAEEhsKF0VSUk9SX1JFQVNPTl9TTFVHX1RBS0VOEAUSJAogRVJST1JfUkVBU09OX0lOVkFMSURfQ1JFREVOVElBTFMQBhIgChxFUlJPUl9SRUFTT05fQUNDT1VOVF9QRU5ESU5HEAcSIQodRVJST1JfUkVBU09OX0FDQ09VTlRfRElTQUJMRUQQCBIhCh1FUlJPUl9SRUFTT05fQUNDT1VOVF9SRUpFQ1RFRBAJEhsKF0VSUk9SX1JFQVNPTl9TRVRVUF9ET05FEAoSHwobRVJST1JfUkVBU09OX1dST05HX1BBU1NXT1JEEAsSHAoYRVJST1JfUkVBU09OX05PX1BBU1NXT1JEEAwSHwobRVJST1JfUkVBU09OX0lOVkFMSURfU1RBVFVTEA0SHgoaRVJST1JfUkVBU09OX1NMVUdfTUlTTUFUQ0gQDhIcChhFUlJPUl9SRUFTT05fVEVOQU5UX0JVU1kQDxIfChtFUlJPUl9SRUFTT05fVEVOQU5UX09GRkxJTkUQEBIlCiFFUlJPUl9SRUFTT05fUFJPVklERVJfVU5BVkFJTEFCTEUQERIcChhFUlJPUl9SRUFTT05fU0VSVkVSX0JVU1kQEkKWAQoLY29tLmNtc3kudjFCC0Vycm9yc1Byb3RvUAFaPWdpdGh1Yi5jb20vZHVzYW5zaW1pYy9jbXN5L3NlcnZlci9pbnRlcm5hbC9nZW4vY21zeS92MTtjbXN5djGiAgNDWFiqAgdDbXN5LlYxygIHQ21zeVxWMeICE0Ntc3lcVjFcR1BCTWV0YWRhdGHqAghDbXN5OjpWMWIGcHJvdG8z");
+  fileDesc("ChRjbXN5L3YxL2Vycm9ycy5wcm90bxIHY21zeS52MSJhCgtFcnJvckRldGFpbBIkCgZyZWFzb24YASABKA4yFC5jbXN5LnYxLkVycm9yUmVhc29uEhsKE3JldHJ5X2FmdGVyX3NlY29uZHMYAiABKAMSDwoHc3ViamVjdBgDIAEoCSqZCAoLRXJyb3JSZWFzb24SHAoYRVJST1JfUkVBU09OX1VOU1BFQ0lGSUVEEAASHAoYRVJST1JfUkVBU09OX0VNQUlMX1RBS0VOEAESGwoXRVJST1JfUkVBU09OX0xBU1RfQURNSU4QAhIfChtFUlJPUl9SRUFTT05fSU5WSVRFX0lOVkFMSUQQAxIdChlFUlJPUl9SRUFTT05fUkFURV9MSU1JVEVEEAQSGwoXRVJST1JfUkVBU09OX1NMVUdfVEFLRU4QBRIkCiBFUlJPUl9SRUFTT05fSU5WQUxJRF9DUkVERU5USUFMUxAGEiAKHEVSUk9SX1JFQVNPTl9BQ0NPVU5UX1BFTkRJTkcQBxIhCh1FUlJPUl9SRUFTT05fQUNDT1VOVF9ESVNBQkxFRBAIEiEKHUVSUk9SX1JFQVNPTl9BQ0NPVU5UX1JFSkVDVEVEEAkSGwoXRVJST1JfUkVBU09OX1NFVFVQX0RPTkUQChIfChtFUlJPUl9SRUFTT05fV1JPTkdfUEFTU1dPUkQQCxIcChhFUlJPUl9SRUFTT05fTk9fUEFTU1dPUkQQDBIfChtFUlJPUl9SRUFTT05fSU5WQUxJRF9TVEFUVVMQDRIeChpFUlJPUl9SRUFTT05fU0xVR19NSVNNQVRDSBAOEhwKGEVSUk9SX1JFQVNPTl9URU5BTlRfQlVTWRAPEh8KG0VSUk9SX1JFQVNPTl9URU5BTlRfT0ZGTElORRAQEiUKIUVSUk9SX1JFQVNPTl9QUk9WSURFUl9VTkFWQUlMQUJMRRAREhwKGEVSUk9SX1JFQVNPTl9TRVJWRVJfQlVTWRASEhsKF0VSUk9SX1JFQVNPTl9OQU1FX1RBS0VOEBMSHgoaRVJST1JfUkVBU09OX05BTUVfUkVTRVJWRUQQFBIeChpFUlJPUl9SRUFTT05fTElNSVRfUkVBQ0hFRBAVEh8KG0VSUk9SX1JFQVNPTl9TQ0hFTUFfQ0hBTkdFRBAWEh8KG0VSUk9SX1JFQVNPTl9DSEFOR0VfQkxPQ0tFRBAXEh8KG0VSUk9SX1JFQVNPTl9BRE1JTl9SRVFVSVJFRBAYEhsKF0VSUk9SX1JFQVNPTl9OT1RfSElEREVOEBkSHAoYRVJST1JfUkVBU09OX1RZUEVfSU5fVVNFEBoSJAogRVJST1JfUkVBU09OX0NIQU5HRV9OT1RfUE9TU0lCTEUQGxIeChpFUlJPUl9SRUFTT05fTkFNRV9NSVNNQVRDSBAcEh8KG0VSUk9SX1JFQVNPTl9ERUZBVUxUX0xPQ0FMRRAdEiAKHEVSUk9SX1JFQVNPTl9JTlZBTElEX1BBVFRFUk4QHhIhCh1FUlJPUl9SRUFTT05fQ0hBTkdFX1RPT19MQVJHRRAfQpYBCgtjb20uY21zeS52MUILRXJyb3JzUHJvdG9QAVo9Z2l0aHViLmNvbS9kdXNhbnNpbWljL2Ntc3kvc2VydmVyL2ludGVybmFsL2dlbi9jbXN5L3YxO2Ntc3l2MaICA0NYWKoCB0Ntc3kuVjHKAgdDbXN5XFYx4gITQ21zeVxWMVxHUEJNZXRhZGF0YeoCCENtc3k6OlYxYgZwcm90bzM");
 
 /**
  * ErrorDetail is in the details of an error of this API.
@@ -29,6 +29,13 @@ export type ErrorDetail = Message<"cmsy.v1.ErrorDetail"> & {
    * @generated from field: int64 retry_after_seconds = 2;
    */
   retryAfterSeconds: bigint;
+
+  /**
+   * The name of the content type, field or language with the problem.
+   *
+   * @generated from field: string subject = 3;
+   */
+  subject: string;
 };
 
 /**
@@ -170,6 +177,98 @@ export const ErrorReason = {
    * @generated from enum value: ERROR_REASON_SERVER_BUSY = 18;
    */
   SERVER_BUSY: 18,
+
+  /**
+   * Another content type, field or language has this name. See subject.
+   *
+   * @generated from enum value: ERROR_REASON_NAME_TAKEN = 19;
+   */
+  NAME_TAKEN: 19,
+
+  /**
+   * cmsy uses this name itself. See subject.
+   *
+   * @generated from enum value: ERROR_REASON_NAME_RESERVED = 20;
+   */
+  NAME_RESERVED: 20,
+
+  /**
+   * The tenant has the maximum number of content types, fields or languages.
+   *
+   * @generated from enum value: ERROR_REASON_LIMIT_REACHED = 21;
+   */
+  LIMIT_REACHED: 21,
+
+  /**
+   * Somebody changed the content type after the client read or planned it.
+   *
+   * @generated from enum value: ERROR_REASON_SCHEMA_CHANGED = 22;
+   */
+  SCHEMA_CHANGED: 22,
+
+  /**
+   * The plan has a problem or a step that is not confirmed.
+   *
+   * @generated from enum value: ERROR_REASON_CHANGE_BLOCKED = 23;
+   */
+  CHANGE_BLOCKED: 23,
+
+  /**
+   * Only an admin can do this step.
+   *
+   * @generated from enum value: ERROR_REASON_ADMIN_REQUIRED = 24;
+   */
+  ADMIN_REQUIRED: 24,
+
+  /**
+   * Only a hidden thing can be deleted permanently.
+   *
+   * @generated from enum value: ERROR_REASON_NOT_HIDDEN = 25;
+   */
+  NOT_HIDDEN: 25,
+
+  /**
+   * Fields of other content types link to this type.
+   *
+   * @generated from enum value: ERROR_REASON_TYPE_IN_USE = 26;
+   */
+  TYPE_IN_USE: 26,
+
+  /**
+   * This change of a field is not possible. Make a new field. See subject.
+   *
+   * @generated from enum value: ERROR_REASON_CHANGE_NOT_POSSIBLE = 27;
+   */
+  CHANGE_NOT_POSSIBLE: 27,
+
+  /**
+   * The name in the request does not confirm the deletion.
+   *
+   * @generated from enum value: ERROR_REASON_NAME_MISMATCH = 28;
+   */
+  NAME_MISMATCH: 28,
+
+  /**
+   * The default language cannot be hidden or deleted.
+   *
+   * @generated from enum value: ERROR_REASON_DEFAULT_LOCALE = 29;
+   */
+  DEFAULT_LOCALE: 29,
+
+  /**
+   * The text pattern of a field is not a regular expression (RE2). See subject.
+   *
+   * @generated from enum value: ERROR_REASON_INVALID_PATTERN = 30;
+   */
+  INVALID_PATTERN: 30,
+
+  /**
+   * The change needs too much time. Nothing changed. Split it into smaller
+   * changes.
+   *
+   * @generated from enum value: ERROR_REASON_CHANGE_TOO_LARGE = 31;
+   */
+  CHANGE_TOO_LARGE: 31,
 } as const;
 
 /**

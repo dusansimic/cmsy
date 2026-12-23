@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file cmsy/v1/tenants.proto.
  */
 export const file_cmsy_v1_tenants: GenFile = /*@__PURE__*/
-  fileDesc("ChVjbXN5L3YxL3RlbmFudHMucHJvdG8SB2Ntc3kudjEimwEKBlRlbmFudBIKCgJpZBgBIAEoCRIMCgRzbHVnGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGb25saW5lGAQgASgIEhIKCnVzZXJfY291bnQYBSABKAMSFQoNcGVuZGluZ19jb3VudBgGIAEoAxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIUChJMaXN0VGVuYW50c1JlcXVlc3QiNwoTTGlzdFRlbmFudHNSZXNwb25zZRIgCgd0ZW5hbnRzGAEgAygLMg8uY21zeS52MS5UZW5hbnQijwEKE0NyZWF0ZVRlbmFudFJlcXVlc3QSLwoEc2x1ZxgBIAEoCUIhukgechwYPzIYXlthLXowLTldKygtW2EtejAtOV0rKSokEiQKBG5hbWUYAiABKAlCFrpIE3IREAEYyAEyCl5bXlx4MDBdKiQSIQoOZGVmYXVsdF9sb2NhbGUYAyABKAlCCbpIBnIEEAIYIyI3ChRDcmVhdGVUZW5hbnRSZXNwb25zZRIfCgZ0ZW5hbnQYASABKAsyDy5jbXN5LnYxLlRlbmFudCKJAQoTVXBkYXRlVGVuYW50UmVxdWVzdBIbCgl0ZW5hbnRfaWQYASABKAlCCLpIBXIDsAEBEi8KBHNsdWcYAiABKAlCIbpIHnIcGD8yGF5bYS16MC05XSsoLVthLXowLTldKykqJBIkCgRuYW1lGAMgASgJQha6SBNyERABGMgBMgpeW15ceDAwXSokIjcKFFVwZGF0ZVRlbmFudFJlc3BvbnNlEh8KBnRlbmFudBgBIAEoCzIPLmNtc3kudjEuVGVuYW50IlMKE0RlbGV0ZVRlbmFudFJlcXVlc3QSGwoJdGVuYW50X2lkGAEgASgJQgi6SAVyA7ABARIfCgxjb25maXJtX3NsdWcYAiABKAlCCbpIBnIEEAEYPyIWChREZWxldGVUZW5hbnRSZXNwb25zZSJUCgtXYWl0aW5nVXNlchITCgt0ZW5hbnRfc2x1ZxgBIAEoCRITCgt0ZW5hbnRfbmFtZRgCIAEoCRIbCgR1c2VyGAMgASgLMg0uY21zeS52MS5Vc2VyIhkKF0xpc3RXYWl0aW5nVXNlcnNSZXF1ZXN0Ij8KGExpc3RXYWl0aW5nVXNlcnNSZXNwb25zZRIjCgV1c2VycxgBIAMoCzIULmNtc3kudjEuV2FpdGluZ1VzZXIyxwMKDVRlbmFudFNlcnZpY2USUwoLTGlzdFRlbmFudHMSGy5jbXN5LnYxLkxpc3RUZW5hbnRzUmVxdWVzdBocLmNtc3kudjEuTGlzdFRlbmFudHNSZXNwb25zZSIJkAIBirUYAhgBElMKDENyZWF0ZVRlbmFudBIcLmNtc3kudjEuQ3JlYXRlVGVuYW50UmVxdWVzdBodLmNtc3kudjEuQ3JlYXRlVGVuYW50UmVzcG9uc2UiBoq1GAIYARJTCgxVcGRhdGVUZW5hbnQSHC5jbXN5LnYxLlVwZGF0ZVRlbmFudFJlcXVlc3QaHS5jbXN5LnYxLlVwZGF0ZVRlbmFudFJlc3BvbnNlIgaKtRgCGAESUwoMRGVsZXRlVGVuYW50EhwuY21zeS52MS5EZWxldGVUZW5hbnRSZXF1ZXN0Gh0uY21zeS52MS5EZWxldGVUZW5hbnRSZXNwb25zZSIGirUYAhgBEmIKEExpc3RXYWl0aW5nVXNlcnMSIC5jbXN5LnYxLkxpc3RXYWl0aW5nVXNlcnNSZXF1ZXN0GiEuY21zeS52MS5MaXN0V2FpdGluZ1VzZXJzUmVzcG9uc2UiCZACAYq1GAIYAUKXAQoLY29tLmNtc3kudjFCDFRlbmFudHNQcm90b1ABWj1naXRodWIuY29tL2R1c2Fuc2ltaWMvY21zeS9zZXJ2ZXIvaW50ZXJuYWwvZ2VuL2Ntc3kvdjE7Y21zeXYxogIDQ1hYqgIHQ21zeS5WMcoCB0Ntc3lcVjHiAhNDbXN5XFYxXEdQQk1ldGFkYXRh6gIIQ21zeTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_cmsy_v1_access, file_cmsy_v1_types, file_google_protobuf_timestamp]);
+  fileDesc("ChVjbXN5L3YxL3RlbmFudHMucHJvdG8SB2Ntc3kudjEiwgEKBlRlbmFudBIKCgJpZBgBIAEoCRIMCgRzbHVnGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGb25saW5lGAQgASgIEhIKCnVzZXJfY291bnQYBSABKAMSFQoNcGVuZGluZ19jb3VudBgGIAEoAxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIlCgZsaW1pdHMYCCABKAsyFS5jbXN5LnYxLlRlbmFudExpbWl0cyJVCgxUZW5hbnRMaW1pdHMSJQoRbWF4X2NvbnRlbnRfdHlwZXMYASABKAVCCrpIBxoFGPQDKAESHgoKbWF4X2ZpZWxkcxgCIAEoBUIKukgHGgUYrAIoASIUChJMaXN0VGVuYW50c1JlcXVlc3QiTAoTTGlzdFRlbmFudHNSZXNwb25zZRIgCgd0ZW5hbnRzGAEgAygLMg8uY21zeS52MS5UZW5hbnQSEwoLdGFibGVfY291bnQYAiABKAMiwQEKE0NyZWF0ZVRlbmFudFJlcXVlc3QSLwoEc2x1ZxgBIAEoCUIhukgechwYPzIYXlthLXowLTldKygtW2EtejAtOV0rKSokEiQKBG5hbWUYAiABKAlCFrpIE3IREAEYyAEyCl5bXlx4MDBdKiQSIQoOZGVmYXVsdF9sb2NhbGUYAyABKAlCCbpIBnIEEAIYIxIwChNkZWZhdWx0X2xvY2FsZV9uYW1lGAQgASgJQhO6SBByDhhkMgpeW15ceDAwXSokIjcKFENyZWF0ZVRlbmFudFJlc3BvbnNlEh8KBnRlbmFudBgBIAEoCzIPLmNtc3kudjEuVGVuYW50IokBChNVcGRhdGVUZW5hbnRSZXF1ZXN0EhsKCXRlbmFudF9pZBgBIAEoCUIIukgFcgOwAQESLwoEc2x1ZxgCIAEoCUIhukgechwYPzIYXlthLXowLTldKygtW2EtejAtOV0rKSokEiQKBG5hbWUYAyABKAlCFrpIE3IREAEYyAEyCl5bXlx4MDBdKiQiNwoUVXBkYXRlVGVuYW50UmVzcG9uc2USHwoGdGVuYW50GAEgASgLMg8uY21zeS52MS5UZW5hbnQiZAoWU2V0VGVuYW50TGltaXRzUmVxdWVzdBIbCgl0ZW5hbnRfaWQYASABKAlCCLpIBXIDsAEBEi0KBmxpbWl0cxgCIAEoCzIVLmNtc3kudjEuVGVuYW50TGltaXRzQga6SAPIAQEiOgoXU2V0VGVuYW50TGltaXRzUmVzcG9uc2USHwoGdGVuYW50GAEgASgLMg8uY21zeS52MS5UZW5hbnQiUwoTRGVsZXRlVGVuYW50UmVxdWVzdBIbCgl0ZW5hbnRfaWQYASABKAlCCLpIBXIDsAEBEh8KDGNvbmZpcm1fc2x1ZxgCIAEoCUIJukgGcgQQARg/IhYKFERlbGV0ZVRlbmFudFJlc3BvbnNlIlQKC1dhaXRpbmdVc2VyEhMKC3RlbmFudF9zbHVnGAEgASgJEhMKC3RlbmFudF9uYW1lGAIgASgJEhsKBHVzZXIYAyABKAsyDS5jbXN5LnYxLlVzZXIiGQoXTGlzdFdhaXRpbmdVc2Vyc1JlcXVlc3QiPwoYTGlzdFdhaXRpbmdVc2Vyc1Jlc3BvbnNlEiMKBXVzZXJzGAEgAygLMhQuY21zeS52MS5XYWl0aW5nVXNlcjKlBAoNVGVuYW50U2VydmljZRJTCgtMaXN0VGVuYW50cxIbLmNtc3kudjEuTGlzdFRlbmFudHNSZXF1ZXN0GhwuY21zeS52MS5MaXN0VGVuYW50c1Jlc3BvbnNlIgmQAgGKtRgCGAESUwoMQ3JlYXRlVGVuYW50EhwuY21zeS52MS5DcmVhdGVUZW5hbnRSZXF1ZXN0Gh0uY21zeS52MS5DcmVhdGVUZW5hbnRSZXNwb25zZSIGirUYAhgBElMKDFVwZGF0ZVRlbmFudBIcLmNtc3kudjEuVXBkYXRlVGVuYW50UmVxdWVzdBodLmNtc3kudjEuVXBkYXRlVGVuYW50UmVzcG9uc2UiBoq1GAIYARJcCg9TZXRUZW5hbnRMaW1pdHMSHy5jbXN5LnYxLlNldFRlbmFudExpbWl0c1JlcXVlc3QaIC5jbXN5LnYxLlNldFRlbmFudExpbWl0c1Jlc3BvbnNlIgaKtRgCGAESUwoMRGVsZXRlVGVuYW50EhwuY21zeS52MS5EZWxldGVUZW5hbnRSZXF1ZXN0Gh0uY21zeS52MS5EZWxldGVUZW5hbnRSZXNwb25zZSIGirUYAhgBEmIKEExpc3RXYWl0aW5nVXNlcnMSIC5jbXN5LnYxLkxpc3RXYWl0aW5nVXNlcnNSZXF1ZXN0GiEuY21zeS52MS5MaXN0V2FpdGluZ1VzZXJzUmVzcG9uc2UiCZACAYq1GAIYAUKXAQoLY29tLmNtc3kudjFCDFRlbmFudHNQcm90b1ABWj1naXRodWIuY29tL2R1c2Fuc2ltaWMvY21zeS9zZXJ2ZXIvaW50ZXJuYWwvZ2VuL2Ntc3kvdjE7Y21zeXYxogIDQ1hYqgIHQ21zeS5WMcoCB0Ntc3lcVjHiAhNDbXN5XFYxXEdQQk1ldGFkYXRh6gIIQ21zeTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_cmsy_v1_access, file_cmsy_v1_types, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message cmsy.v1.Tenant
@@ -58,6 +58,11 @@ export type Tenant = Message<"cmsy.v1.Tenant"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 7;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: cmsy.v1.TenantLimits limits = 8;
+   */
+  limits?: TenantLimits | undefined;
 };
 
 /**
@@ -66,6 +71,30 @@ export type Tenant = Message<"cmsy.v1.Tenant"> & {
  */
 export const TenantSchema: GenMessage<Tenant> = /*@__PURE__*/
   messageDesc(file_cmsy_v1_tenants, 0);
+
+/**
+ * @generated from message cmsy.v1.TenantLimits
+ */
+export type TenantLimits = Message<"cmsy.v1.TenantLimits"> & {
+  /**
+   * @generated from field: int32 max_content_types = 1;
+   */
+  maxContentTypes: number;
+
+  /**
+   * For each content type. A Postgres row cannot hold many more.
+   *
+   * @generated from field: int32 max_fields = 2;
+   */
+  maxFields: number;
+};
+
+/**
+ * Describes the message cmsy.v1.TenantLimits.
+ * Use `create(TenantLimitsSchema)` to create a new message.
+ */
+export const TenantLimitsSchema: GenMessage<TenantLimits> = /*@__PURE__*/
+  messageDesc(file_cmsy_v1_tenants, 1);
 
 /**
  * @generated from message cmsy.v1.ListTenantsRequest
@@ -78,7 +107,7 @@ export type ListTenantsRequest = Message<"cmsy.v1.ListTenantsRequest"> & {
  * Use `create(ListTenantsRequestSchema)` to create a new message.
  */
 export const ListTenantsRequestSchema: GenMessage<ListTenantsRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 1);
+  messageDesc(file_cmsy_v1_tenants, 2);
 
 /**
  * @generated from message cmsy.v1.ListTenantsResponse
@@ -88,6 +117,13 @@ export type ListTenantsResponse = Message<"cmsy.v1.ListTenantsResponse"> & {
    * @generated from field: repeated cmsy.v1.Tenant tenants = 1;
    */
   tenants: Tenant[];
+
+  /**
+   * The tables of all tenants together. Many tables make backups slow.
+   *
+   * @generated from field: int64 table_count = 2;
+   */
+  tableCount: bigint;
 };
 
 /**
@@ -95,7 +131,7 @@ export type ListTenantsResponse = Message<"cmsy.v1.ListTenantsResponse"> & {
  * Use `create(ListTenantsResponseSchema)` to create a new message.
  */
 export const ListTenantsResponseSchema: GenMessage<ListTenantsResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 2);
+  messageDesc(file_cmsy_v1_tenants, 3);
 
 /**
  * @generated from message cmsy.v1.CreateTenantRequest
@@ -117,6 +153,13 @@ export type CreateTenantRequest = Message<"cmsy.v1.CreateTenantRequest"> & {
    * @generated from field: string default_locale = 3;
    */
   defaultLocale: string;
+
+  /**
+   * The name of that language. Empty means that the code is the name.
+   *
+   * @generated from field: string default_locale_name = 4;
+   */
+  defaultLocaleName: string;
 };
 
 /**
@@ -124,7 +167,7 @@ export type CreateTenantRequest = Message<"cmsy.v1.CreateTenantRequest"> & {
  * Use `create(CreateTenantRequestSchema)` to create a new message.
  */
 export const CreateTenantRequestSchema: GenMessage<CreateTenantRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 3);
+  messageDesc(file_cmsy_v1_tenants, 4);
 
 /**
  * @generated from message cmsy.v1.CreateTenantResponse
@@ -141,7 +184,7 @@ export type CreateTenantResponse = Message<"cmsy.v1.CreateTenantResponse"> & {
  * Use `create(CreateTenantResponseSchema)` to create a new message.
  */
 export const CreateTenantResponseSchema: GenMessage<CreateTenantResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 4);
+  messageDesc(file_cmsy_v1_tenants, 5);
 
 /**
  * @generated from message cmsy.v1.UpdateTenantRequest
@@ -168,7 +211,7 @@ export type UpdateTenantRequest = Message<"cmsy.v1.UpdateTenantRequest"> & {
  * Use `create(UpdateTenantRequestSchema)` to create a new message.
  */
 export const UpdateTenantRequestSchema: GenMessage<UpdateTenantRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 5);
+  messageDesc(file_cmsy_v1_tenants, 6);
 
 /**
  * @generated from message cmsy.v1.UpdateTenantResponse
@@ -185,7 +228,46 @@ export type UpdateTenantResponse = Message<"cmsy.v1.UpdateTenantResponse"> & {
  * Use `create(UpdateTenantResponseSchema)` to create a new message.
  */
 export const UpdateTenantResponseSchema: GenMessage<UpdateTenantResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 6);
+  messageDesc(file_cmsy_v1_tenants, 7);
+
+/**
+ * @generated from message cmsy.v1.SetTenantLimitsRequest
+ */
+export type SetTenantLimitsRequest = Message<"cmsy.v1.SetTenantLimitsRequest"> & {
+  /**
+   * @generated from field: string tenant_id = 1;
+   */
+  tenantId: string;
+
+  /**
+   * @generated from field: cmsy.v1.TenantLimits limits = 2;
+   */
+  limits?: TenantLimits | undefined;
+};
+
+/**
+ * Describes the message cmsy.v1.SetTenantLimitsRequest.
+ * Use `create(SetTenantLimitsRequestSchema)` to create a new message.
+ */
+export const SetTenantLimitsRequestSchema: GenMessage<SetTenantLimitsRequest> = /*@__PURE__*/
+  messageDesc(file_cmsy_v1_tenants, 8);
+
+/**
+ * @generated from message cmsy.v1.SetTenantLimitsResponse
+ */
+export type SetTenantLimitsResponse = Message<"cmsy.v1.SetTenantLimitsResponse"> & {
+  /**
+   * @generated from field: cmsy.v1.Tenant tenant = 1;
+   */
+  tenant?: Tenant | undefined;
+};
+
+/**
+ * Describes the message cmsy.v1.SetTenantLimitsResponse.
+ * Use `create(SetTenantLimitsResponseSchema)` to create a new message.
+ */
+export const SetTenantLimitsResponseSchema: GenMessage<SetTenantLimitsResponse> = /*@__PURE__*/
+  messageDesc(file_cmsy_v1_tenants, 9);
 
 /**
  * @generated from message cmsy.v1.DeleteTenantRequest
@@ -209,7 +291,7 @@ export type DeleteTenantRequest = Message<"cmsy.v1.DeleteTenantRequest"> & {
  * Use `create(DeleteTenantRequestSchema)` to create a new message.
  */
 export const DeleteTenantRequestSchema: GenMessage<DeleteTenantRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 7);
+  messageDesc(file_cmsy_v1_tenants, 10);
 
 /**
  * @generated from message cmsy.v1.DeleteTenantResponse
@@ -222,7 +304,7 @@ export type DeleteTenantResponse = Message<"cmsy.v1.DeleteTenantResponse"> & {
  * Use `create(DeleteTenantResponseSchema)` to create a new message.
  */
 export const DeleteTenantResponseSchema: GenMessage<DeleteTenantResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 8);
+  messageDesc(file_cmsy_v1_tenants, 11);
 
 /**
  * @generated from message cmsy.v1.WaitingUser
@@ -249,7 +331,7 @@ export type WaitingUser = Message<"cmsy.v1.WaitingUser"> & {
  * Use `create(WaitingUserSchema)` to create a new message.
  */
 export const WaitingUserSchema: GenMessage<WaitingUser> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 9);
+  messageDesc(file_cmsy_v1_tenants, 12);
 
 /**
  * @generated from message cmsy.v1.ListWaitingUsersRequest
@@ -262,7 +344,7 @@ export type ListWaitingUsersRequest = Message<"cmsy.v1.ListWaitingUsersRequest">
  * Use `create(ListWaitingUsersRequestSchema)` to create a new message.
  */
 export const ListWaitingUsersRequestSchema: GenMessage<ListWaitingUsersRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 10);
+  messageDesc(file_cmsy_v1_tenants, 13);
 
 /**
  * @generated from message cmsy.v1.ListWaitingUsersResponse
@@ -279,7 +361,7 @@ export type ListWaitingUsersResponse = Message<"cmsy.v1.ListWaitingUsersResponse
  * Use `create(ListWaitingUsersResponseSchema)` to create a new message.
  */
 export const ListWaitingUsersResponseSchema: GenMessage<ListWaitingUsersResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_tenants, 11);
+  messageDesc(file_cmsy_v1_tenants, 14);
 
 /**
  * TenantService manages the tenants. Only the deployment admin can use it.
@@ -312,6 +394,17 @@ export const TenantService: GenService<{
     methodKind: "unary";
     input: typeof UpdateTenantRequestSchema;
     output: typeof UpdateTenantResponseSchema;
+  },
+  /**
+   * SetTenantLimits changes how much the tenant can make. A limit below the
+   * current number only stops new things.
+   *
+   * @generated from rpc cmsy.v1.TenantService.SetTenantLimits
+   */
+  setTenantLimits: {
+    methodKind: "unary";
+    input: typeof SetTenantLimitsRequestSchema;
+    output: typeof SetTenantLimitsResponseSchema;
   },
   /**
    * DeleteTenant removes the tenant and all its data.

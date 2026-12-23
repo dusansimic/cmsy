@@ -25,6 +25,8 @@ const (
 )
 
 var (
+	editors        = []string{editor, admin}
+	tenantAdmins   = []string{admin}
 	everybody      = []string{nobody, writer, editor, admin, otherAdmin, disabled, deployment}
 	signedInUsers  = []string{writer, editor, admin, deployment}
 	tenantMembers  = []string{writer, editor, admin}
@@ -69,11 +71,24 @@ var rights = map[string][]string{
 	"/cmsy.v1.UserService/EndUserSessions":     admins,
 	"/cmsy.v1.AuditService/ListAuditEvents":    admins,
 
-	"/cmsy.v1.TenantService/ListTenants":         deploymentOnly,
-	"/cmsy.v1.TenantService/CreateTenant":        deploymentOnly,
-	"/cmsy.v1.TenantService/UpdateTenant":        deploymentOnly,
-	"/cmsy.v1.TenantService/DeleteTenant":        deploymentOnly,
-	"/cmsy.v1.TenantService/ListWaitingUsers":    deploymentOnly,
+	"/cmsy.v1.TenantService/ListTenants":      deploymentOnly,
+	"/cmsy.v1.TenantService/CreateTenant":     deploymentOnly,
+	"/cmsy.v1.TenantService/UpdateTenant":     deploymentOnly,
+	"/cmsy.v1.TenantService/DeleteTenant":     deploymentOnly,
+	"/cmsy.v1.TenantService/ListWaitingUsers": deploymentOnly,
+	"/cmsy.v1.TenantService/SetTenantLimits":  deploymentOnly,
+
+	"/cmsy.v1.SchemaService/ListContentTypes":    tenantMembers,
+	"/cmsy.v1.SchemaService/PlanChange":          editors,
+	"/cmsy.v1.SchemaService/ApplyChange":         editors,
+	"/cmsy.v1.SchemaService/PlanTypeDeletion":    tenantAdmins,
+	"/cmsy.v1.SchemaService/DeleteContentType":   tenantAdmins,
+	"/cmsy.v1.LocaleService/ListLocales":         tenantMembers,
+	"/cmsy.v1.LocaleService/AddLocale":           editors,
+	"/cmsy.v1.LocaleService/UpdateLocale":        editors,
+	"/cmsy.v1.LocaleService/SetDefaultLocale":    editors,
+	"/cmsy.v1.LocaleService/PlanLocaleDeletion":  tenantAdmins,
+	"/cmsy.v1.LocaleService/DeleteLocale":        tenantAdmins,
 	"/cmsy.v1.ProviderService/GetProvider":       deploymentOnly,
 	"/cmsy.v1.ProviderService/SaveProvider":      deploymentOnly,
 	"/cmsy.v1.ProviderService/DeleteProvider":    deploymentOnly,

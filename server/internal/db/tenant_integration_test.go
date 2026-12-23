@@ -5,7 +5,9 @@ package db_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -117,7 +119,7 @@ func TestFailedCreateLeavesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := open(t, testenv.Database(t))
-			if err := d.SetTenantMigrations(tenantFiles(t, map[string]string{"00002_broken.sql": sql})); err != nil {
+			if err := d.SetTenantMigrations(tenantFiles(t, map[string]string{"00099_broken.sql": sql})); err != nil {
 				t.Fatal(err)
 			}
 			schemas, roles, rows := tenantObjects(t, d)
@@ -213,30 +215,15 @@ func TestDeleteBusyTenant(t *testing.T) {
 	d := open(t, testenv.Database(t))
 	a := create(t, d, "a", "en")
 
-	holding, release := make(chan struct{}), make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- d.InTenant(ctx, a, func(tx pgx.Tx) error {
-			// The lock of the table stays until the transaction ends.
-			_, err := tx.Exec(ctx, "SELECT * FROM locales")
-			close(holding)
-			<-release
-			return err
-		})
-	}()
-	select {
-	case <-holding:
-	case err := <-done:
-		t.Fatal(err)
-	}
-
+	// Work with content types and entries holds the schema of the tenant.
+	release := holdSchema(t, d, a)
 	err := d.DeleteTenant(ctx, a.ID)
-	close(release)
+	release()
 	if !errors.Is(err, db.ErrTenantBusy) {
 		t.Errorf("DeleteTenant = %v", err)
 	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	if after, err := d.TenantByID(ctx, a.ID); err != nil || !after.Online {
+		t.Errorf("after a refused delete: %+v, %v", after, err)
 	}
 	if schema, role, row := exists(t, d, a.Key); !schema || !role || !row {
 		t.Errorf("after a refused delete: schema %v, role %v, row %v", schema, role, row)
@@ -246,5 +233,212 @@ func TestDeleteBusyTenant(t *testing.T) {
 	}
 	if err := d.DeleteTenant(ctx, a.ID); err != nil {
 		t.Errorf("delete again: %v", err)
+	}
+}
+
+// holdSchema runs work of the tenant that lasts until release is called.
+func holdSchema(t *testing.T, d *db.DB, tenant db.Tenant) (release func()) {
+	t.Helper()
+	ctx := context.Background()
+	started, stop, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- d.InTenantSchema(ctx, tenant, func(pgx.Tx, int64) error {
+			close(started)
+			<-stop
+			return nil
+		})
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	return sync.OnceFunc(func() {
+		close(stop)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// One tenant cannot take all connections with work that waits for its schema.
+func TestOneTenantLeavesConnectionsForOthers(t *testing.T) {
+	ctx := t.Context()
+	d := open(t, testenv.Database(t)+"&pool_max_conns=4")
+	a, b := create(t, d, "a", "en"), create(t, d, "b", "en")
+	noop := func(pgx.Tx, int64) error { return nil }
+
+	started, stop := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(stop) })
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer release()
+	wg.Go(func() {
+		err := d.ChangeSchema(context.Background(), a, func(pgx.Tx, db.Tenant) (db.SchemaEvent, error) {
+			close(started)
+			<-stop
+			return db.SchemaEvent{Action: "test"}, nil
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	<-started
+	for range 12 {
+		wg.Go(func() {
+			if err := d.InTenantSchema(ctx, a, noop); err != nil && !errors.Is(err, db.ErrTenantBusy) {
+				t.Error(err)
+			}
+		})
+	}
+	// The callers of a wait now.
+	time.Sleep(300 * time.Millisecond)
+
+	start := time.Now()
+	err := d.InTenantSchema(ctx, b, noop)
+	if waited := time.Since(start); err != nil || waited > time.Second {
+		t.Errorf("the other tenant waited %v: %v", waited, err)
+	}
+}
+
+// typeTables makes tables like those of content types, without the schema
+// engine. Each table has relation fields, which are the most expensive to drop.
+func typeTables(t *testing.T, d *db.DB, tenant db.Tenant, names []string, relations int) {
+	t.Helper()
+	schema := schemaOf(tenant)
+	for _, name := range names {
+		var columns, indexes strings.Builder
+		for i := range relations {
+			fmt.Fprintf(&columns, ", f%d uuid REFERENCES %s.documents", i, schema)
+			fmt.Fprintf(&indexes, "CREATE INDEX ON %s.%s (f%d);", schema, name, i)
+		}
+		_, err := d.OwnerPool().Exec(t.Context(), fmt.Sprintf(
+			"CREATE TABLE %s.%s (doc_id uuid PRIMARY KEY REFERENCES %s.documents ON DELETE CASCADE%s); %s",
+			schema, name, schema, columns.String(), indexes.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// One transaction that drops all these tables needs more locks than Postgres
+// has.
+func TestDeleteTenantWithManyTables(t *testing.T) {
+	ctx := t.Context()
+	d := open(t, testenv.Database(t))
+	a := create(t, d, "a", "en")
+	names := make([]string, 29)
+	for i := range names {
+		names[i] = fmt.Sprintf("c_t%d", i)
+	}
+	typeTables(t, d, a, names, 100)
+	// The most fields that a type can have.
+	typeTables(t, d, a, []string{"c_wide"}, 400)
+
+	if err := d.DeleteTenant(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if schema, role, row := exists(t, d, a.Key); schema || role || row {
+		t.Errorf("deleted tenant: schema %v, role %v, row %v", schema, role, row)
+	}
+}
+
+func TestDeletionThatStopsHalfway(t *testing.T) {
+	ways := map[string]func(*db.DB, db.Tenant) error{
+		"a second deletion": func(d *db.DB, a db.Tenant) error { return d.DeleteTenant(context.Background(), a.ID) },
+		"the next start":    func(d *db.DB, _ db.Tenant) error { return d.Migrate(context.Background()) },
+	}
+	for name, finish := range ways {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			d := open(t, testenv.Database(t))
+			a := create(t, d, "a", "en")
+			typeTables(t, d, a, []string{"c_first", "l_first", "c_second"}, 1)
+
+			// A lock of one table stops the deletion between the tables.
+			tx, err := d.OwnerPool().Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(ctx, "LOCK TABLE "+schemaOf(a)+".c_first IN ACCESS SHARE MODE"); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.DeleteTenant(ctx, a.ID); !errors.Is(err, db.ErrTenantBusy) {
+				t.Fatalf("DeleteTenant = %v", err)
+			}
+
+			tables := func() int {
+				return one[int](t, d, `SELECT count(*) FROM pg_tables
+					WHERE schemaname = 't_' || $1 AND tablename IN ('c_first', 'l_first', 'c_second')`, a.Key)
+			}
+			if n := tables(); n != 1 {
+				t.Errorf("tables of types = %d, want only the locked one", n)
+			}
+			after, err := d.TenantByID(ctx, a.ID)
+			if err != nil || after.Online {
+				t.Errorf("tenant = %+v, %v, want offline", after, err)
+			}
+			// No request of the tenant works, so no session does.
+			if err := d.InTenant(ctx, a, func(pgx.Tx) error { return nil }); !errors.Is(err, db.ErrTenantOffline) {
+				t.Errorf("InTenant = %v", err)
+			}
+			err = d.InTenantSchema(ctx, a, func(pgx.Tx, int64) error { return nil })
+			if !errors.Is(err, db.ErrTenantOffline) {
+				t.Errorf("InTenantSchema = %v", err)
+			}
+			_, err = d.CreateTenant(ctx, db.NewTenant{Slug: "a", Name: "A", DefaultLocale: "en"})
+			if !errors.Is(err, db.ErrSlugTaken) {
+				t.Errorf("the slug is free too early: %v", err)
+			}
+
+			if err := tx.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := finish(d, a); err != nil {
+				t.Fatal(err)
+			}
+			if schema, role, row := exists(t, d, a.Key); schema || role || row {
+				t.Errorf("after %s: schema %v, role %v, row %v", name, schema, role, row)
+			}
+		})
+	}
+}
+
+// A Postgres row cannot hold more fields.
+func TestFieldLimitHasAMaximum(t *testing.T) {
+	ctx := t.Context()
+	d := open(t, testenv.Database(t))
+	a := create(t, d, "a", "en")
+	got, err := d.SetTenantLimits(ctx, a.ID, db.Limits{ContentTypes: 500, Fields: 300})
+	if err != nil || got.Limits.Fields != 300 {
+		t.Errorf("300 fields = %+v, %v", got.Limits, err)
+	}
+	_, err = d.SetTenantLimits(ctx, a.ID, db.Limits{ContentTypes: 500, Fields: 301})
+	wantCode(t, "401 fields", checkViolation, err)
+}
+
+func TestNameOfTheFirstLanguage(t *testing.T) {
+	ctx := t.Context()
+	d := open(t, testenv.Database(t))
+	for slug, test := range map[string]struct{ name, want string }{
+		"named":   {"Serbian (Latin)", "Serbian (Latin)"},
+		"unnamed": {"", "sr-Latn"},
+	} {
+		tenant, err := d.CreateTenant(ctx, db.NewTenant{
+			Slug: slug, Name: slug, DefaultLocale: "sr-Latn", DefaultLocaleName: test.name,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := values(t, d, tenant, "SELECT name FROM locales"); !slices.Equal(got, []string{test.want}) {
+			t.Errorf("%s: names = %v", slug, got)
+		}
+	}
+	for _, bad := range []string{"  ", "a\x00", "\xff", strings.Repeat("x", 101)} {
+		_, err := d.CreateTenant(ctx, db.NewTenant{Slug: "bad", Name: "Bad", DefaultLocale: "en", DefaultLocaleName: bad})
+		if !errors.Is(err, db.ErrInvalidTenant) {
+			t.Errorf("the name %q = %v", bad, err)
+		}
 	}
 }

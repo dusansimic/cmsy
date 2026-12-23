@@ -20,6 +20,8 @@ const reset = () => import("@/pages/public/reset-page");
 const profile = () => import("@/pages/shared/profile-page");
 const audit = () => import("@/pages/shared/audit-page");
 const tenant = () => import("@/pages/admin/tenant-page");
+const guard = () => import("@/pages/tenant/role-only");
+const type = () => import("@/pages/tenant/types/type-page");
 
 export const routes: RouteObject[] = [
   {
@@ -93,7 +95,28 @@ export const routes: RouteObject[] = [
                     lazy: lazyPage(() => import("@/pages/tenant/welcome-page"), "WelcomePage"),
                   },
                   {
-                    lazy: lazyPage(() => import("@/pages/tenant/admin-only"), "AdminOnly"),
+                    lazy: lazyPage(guard, "EditorOnly"),
+                    children: [
+                      {
+                        path: "types",
+                        lazy: lazyPage(
+                          () => import("@/pages/tenant/types/types-page"),
+                          "TypesPage",
+                        ),
+                      },
+                      { path: "types/new", lazy: lazyPage(type, "TypePage") },
+                      { path: "types/:type", lazy: lazyPage(type, "TypePage") },
+                      {
+                        path: "languages",
+                        lazy: lazyPage(
+                          () => import("@/pages/tenant/languages-page"),
+                          "LanguagesPage",
+                        ),
+                      },
+                    ],
+                  },
+                  {
+                    lazy: lazyPage(guard, "AdminOnly"),
                     children: [
                       {
                         path: "users",

@@ -121,7 +121,12 @@ interface Option {
   label: string;
 }
 
-export function SelectField({ label, help, options }: FieldProps & { options: Option[] }) {
+export function SelectField({
+  label,
+  help,
+  options,
+  disabled,
+}: FieldProps & { options: Option[]; disabled?: boolean }) {
   const field = useFieldContext<string>();
   const { id, message, changed, control } = useControl(help);
 
@@ -129,6 +134,7 @@ export function SelectField({ label, help, options }: FieldProps & { options: Op
     <Shell id={id} label={label} help={help} message={message}>
       <NativeSelect
         {...control}
+        disabled={disabled}
         className="w-full"
         value={field.state.value}
         onChange={(event) => {
@@ -166,7 +172,7 @@ export function TextareaField({ label, help }: FieldProps) {
   );
 }
 
-export function CheckboxField({ label, help }: FieldProps) {
+export function CheckboxField({ label, help, disabled }: FieldProps & { disabled?: boolean }) {
   const field = useFieldContext<boolean>();
   const { id, message, changed, control } = useControl(help);
 
@@ -176,6 +182,7 @@ export function CheckboxField({ label, help }: FieldProps) {
         <input
           {...control}
           type="checkbox"
+          disabled={disabled}
           className="mt-0.5 size-4 shrink-0 accent-primary"
           checked={field.state.value}
           onChange={(event) => {

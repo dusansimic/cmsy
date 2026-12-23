@@ -19,7 +19,7 @@ test("creates a tenant with a slug from the name", async () => {
         if (request.slug === "taken") {
           throw reasonError(ErrorReason.SLUG_TAKEN, Code.AlreadyExists);
         }
-        createTenant(request.slug, request.name, request.defaultLocale);
+        createTenant(request.slug, request.name, request.defaultLocale, request.defaultLocaleName);
         return { tenant: bakery };
       },
     },
@@ -53,7 +53,12 @@ test("creates a tenant with a slug from the name", async () => {
   await dialog.getByRole("button", { name: "Create tenant" }).click();
 
   await expect.element(screen.getByText("The tenant The Bakery is created.")).toBeVisible();
-  expect(createTenant).toHaveBeenCalledExactlyOnceWith("bakery", "The Bakery", "sr-Latn");
+  expect(createTenant).toHaveBeenCalledExactlyOnceWith(
+    "bakery",
+    "The Bakery",
+    "sr-Latn",
+    "Serbian (Latin)",
+  );
 });
 
 test("lists the tenants with their state", async () => {
@@ -161,4 +166,60 @@ test("approves a waiting user in the scope of the tenant of the user", async () 
   expect(approve).toHaveBeenCalledExactlyOnceWith({ actor: "deployment", tenant: "bakery" });
   expect(list).toHaveBeenCalledWith({ actor: "deployment", tenant: null });
   await expect.poll(() => list.mock.calls.length).toBe(2);
+});
+
+test("saves the limits of a tenant", async () => {
+  const setLimits = vi.fn<(...args: unknown[]) => void>();
+  const screen = await renderApp({
+    path: "/admin/tenants/bakery",
+    profile,
+    tenants: {
+      listTenants: () => ({
+        tenants: [{ ...bakery, limits: { maxContentTypes: 30, maxFields: 100 } }],
+      }),
+      setTenantLimits: (request) => {
+        setLimits(request.tenantId, request.limits?.maxContentTypes, request.limits?.maxFields);
+        return {};
+      },
+    },
+  });
+  const types = screen.getByLabelText("Maximum number of content types");
+  await expect.element(types).toHaveValue("30");
+
+  await types.fill("501");
+  await screen.getByRole("button", { name: "Save limits" }).click();
+  await expect.element(types).toHaveAccessibleDescription("Enter a whole number from 1 to 500.");
+  expect(setLimits).not.toHaveBeenCalled();
+
+  // A content type can have fewer fields than a tenant can have types.
+  const fields = screen.getByLabelText("Maximum number of fields in each content type");
+  await types.fill("500");
+  await fields.fill("401");
+  await screen.getByRole("button", { name: "Save limits" }).click();
+  await expect.element(fields).toHaveAccessibleDescription(/Enter a whole number from 1 to 300\./);
+  expect(setLimits).not.toHaveBeenCalled();
+
+  await fields.fill("100");
+  await types.fill("40");
+  await screen.getByRole("button", { name: "Save limits" }).click();
+  await expect.element(screen.getByText("The limits are saved.")).toBeVisible();
+  expect(setLimits).toHaveBeenCalledExactlyOnceWith("t1", 40, 100);
+});
+
+test("warns about many database tables", async () => {
+  const few = await renderApp({
+    path: "/admin",
+    profile,
+    tenants: { listTenants: () => ({ tenants: [bakery], tableCount: 9999n }) },
+  });
+  await expect.element(few.getByText("Database tables of all tenants: 9,999")).toBeVisible();
+  await expect.element(few.getByText("Backups become slow")).not.toBeInTheDocument();
+  await few.unmount();
+
+  const many = await renderApp({
+    path: "/admin",
+    profile,
+    tenants: { listTenants: () => ({ tenants: [bakery], tableCount: 10_000n }) },
+  });
+  await expect.element(many.getByText("Backups become slow")).toBeVisible();
 });

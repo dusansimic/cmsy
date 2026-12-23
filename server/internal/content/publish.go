@@ -1,0 +1,338 @@
+// Publishing, unpublishing and deletion. All of them end in announce.
+
+package content
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"uuid"
+
+	"connectrpc.com/connect/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/dusansimic/cmsy/server/internal/db"
+	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
+	"github.com/dusansimic/cmsy/server/internal/gen/tenantdb"
+	"github.com/dusansimic/cmsy/server/internal/rpcerr"
+	"github.com/dusansimic/cmsy/server/internal/schema"
+)
+
+// The changes that the website or other systems can see.
+const (
+	eventPublished   = "entry.published"
+	eventUnpublished = "entry.unpublished"
+	eventDeleted     = "entry.deleted"
+)
+
+// announce records a change in the transaction that makes it. It has no values.
+func (w *work) announce(
+	ctx context.Context, event string, t schema.ContentType, id uuid.UUID, locales []string,
+) error {
+	details := map[string]string{"type": t.Name, "entry": id.String()}
+	if len(locales) > 0 {
+		details["languages"] = strings.Join(slices.Sorted(slices.Values(locales)), ", ")
+	}
+	return db.AddAuditEvent(ctx, w.tx, &w.tenant.ID, event, details)
+}
+
+// copyRows copies the columns of the fields from the draft rows of a table to
+// the published rows. It never deletes a row, so the values of hidden fields
+// stay.
+func copyRows(
+	ctx context.Context, tx pgx.Tx, table string, fields []schema.Field, translated bool, args pgx.NamedArgs,
+) error {
+	keys := []string{"doc_id", "state"}
+	where := " WHERE doc_id = @doc AND state = 'draft'"
+	if translated {
+		keys = append(keys, "locale")
+		where += " AND locale = ANY(@locales)"
+	}
+	var columns []string
+	for _, f := range fields {
+		if !f.ManyRelation() {
+			columns = append(columns, quote(f.Name))
+		}
+	}
+	values := append([]string{"doc_id", "'published'"}, append(slices.Clone(keys[2:]), columns...)...)
+	sql := "INSERT INTO " + quote(table) + " (" + strings.Join(append(slices.Clone(keys), columns...), ", ") +
+		") SELECT " + strings.Join(values, ", ") + " FROM " + quote(table) + where +
+		" ON CONFLICT (" + strings.Join(keys, ", ") + ") " + update(columns)
+	_, err := execute(ctx, tx, sql, args)
+	return err
+}
+
+// publishRows makes the draft of the visible fields the published version, in
+// the shared fields and in the locales.
+func publishRows(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.UUID, locales []string) error {
+	args := pgx.NamedArgs{"doc": id, "locales": locales}
+	if err := copyRows(ctx, tx, t.Table(), visibleFields(t, false), false, args); err != nil {
+		return fmt.Errorf("publish the entry: %w", err)
+	}
+	if t.Translated() {
+		if err := copyRows(ctx, tx, t.LanguageTable(), visibleFields(t, true), true, args); err != nil {
+			return fmt.Errorf("publish the languages: %w", err)
+		}
+	}
+	var fields []uuid.UUID
+	for _, f := range t.Fields {
+		if f.ManyRelation() && !f.Hidden {
+			fields = append(fields, f.ID)
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	args["fields"] = fields
+	const which = ` AND field_id = ANY(@fields) AND (locale IS NULL OR locale = ANY(@locales))`
+	for _, sql := range []string{
+		"DELETE FROM links WHERE source_id = @doc AND state = 'published'" + which,
+		`INSERT INTO links (source_id, state, field_id, locale, position, target_id)
+	SELECT source_id, 'published', field_id, locale, position, target_id
+	FROM links WHERE source_id = @doc AND state = 'draft'` + which,
+	} {
+		if _, err := execute(ctx, tx, sql, args); err != nil {
+			return fmt.Errorf("publish the links: %w", err)
+		}
+	}
+	return nil
+}
+
+// publish publishes the draft: the shared fields and the locales.
+func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locales []string) error {
+	_, t, err := w.changedEntry(ctx, id, revision)
+	if err != nil {
+		return err
+	}
+	switch {
+	case hasLanguages(t):
+		if len(locales) == 0 {
+			return rpcerr.Invalid("select the languages to publish")
+		}
+		for _, code := range locales {
+			if err := w.checkLanguage(code); err != nil {
+				return err
+			}
+		}
+	case len(locales) > 0:
+		return schemaChanged(t.Name)
+	default:
+		// Nobody can select them, so all languages of the draft are published.
+		if locales, err = w.languagesOf(ctx, t, id, draft); err != nil {
+			return fmt.Errorf("find the languages: %w", err)
+		}
+	}
+	versions, err := w.load(ctx, t, id, draft)
+	if err != nil {
+		return err
+	}
+	v := versions[draft]
+	if v == nil {
+		return errors.New("the entry has no draft")
+	}
+	for _, code := range locales {
+		if hasLanguages(t) && v.locales[code] == nil {
+			return rpcerr.Invalid("the draft does not have one of the languages")
+		}
+	}
+	// The errors of all fields and languages, not only the first.
+	locales = w.sorted(locales)
+	problems := validate(t, v, locales)
+	taken, err := w.duplicates(ctx, t, id, locales)
+	if err != nil {
+		return err
+	}
+	if problems = append(problems, taken...); len(problems) > 0 {
+		return invalidEntry(connect.CodeFailedPrecondition, problems)
+	}
+
+	err = w.savepoint(ctx, func(tx pgx.Tx) error { return publishRows(ctx, tx, t, id, locales) })
+	if f, duplicate := duplicateField(t, err); duplicate {
+		// Another entry was published with the same value just now.
+		taken, err := w.duplicates(ctx, t, id, locales)
+		if err != nil {
+			return err
+		}
+		if len(taken) == 0 {
+			taken = append(taken, fieldError(f, "", cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_NOT_UNIQUE, ""))
+		}
+		return invalidEntry(connect.CodeFailedPrecondition, taken)
+	}
+	if err != nil {
+		return err
+	}
+	status, err := w.status(ctx, t, id)
+	if err != nil {
+		return err
+	}
+	if err := w.q.MarkPublished(ctx, tenantdb.MarkPublishedParams{ID: id, Status: status}); err != nil {
+		return fmt.Errorf("save the entry: %w", err)
+	}
+	return w.announce(ctx, eventPublished, t, id, locales)
+}
+
+// languagesOf gives all languages of one version, also hidden ones.
+func (w *work) languagesOf(
+	ctx context.Context, t schema.ContentType, id uuid.UUID, s state,
+) ([]string, error) {
+	if !t.Translated() {
+		return nil, nil
+	}
+	rows, err := w.tx.Query(ctx, "SELECT locale FROM "+quote(t.LanguageTable())+
+		" WHERE doc_id = @doc AND state = @state", noCache, pgx.NamedArgs{"doc": id, "state": string(s)})
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// deletePublished removes the full published version. It tells if there was one.
+func (w *work) deletePublished(ctx context.Context, t schema.ContentType, id uuid.UUID) (bool, error) {
+	args := pgx.NamedArgs{"doc": id}
+	// The rows of the languages go with the row.
+	tag, err := execute(ctx, w.tx, "DELETE FROM "+quote(t.Table())+" WHERE doc_id = @doc AND state = 'published'", args)
+	if err != nil {
+		return false, err
+	}
+	_, err = execute(ctx, w.tx, "DELETE FROM links WHERE source_id = @doc AND state = 'published'", args)
+	return tag.RowsAffected() > 0, err
+}
+
+// removeLanguages removes languages from the published version, and the full
+// version if no language stays. It returns the removed languages.
+func (w *work) removeLanguages(
+	ctx context.Context, t schema.ContentType, id uuid.UUID, locales []string,
+) ([]string, error) {
+	args := pgx.NamedArgs{"doc": id, "locales": locales}
+	rows, err := w.tx.Query(ctx, "DELETE FROM "+quote(t.LanguageTable())+
+		" WHERE doc_id = @doc AND state = 'published' AND locale = ANY(@locales) RETURNING locale", noCache, args)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(removed) == 0 {
+		return nil, err
+	}
+	_, err = execute(ctx, w.tx,
+		"DELETE FROM links WHERE source_id = @doc AND state = 'published' AND locale = ANY(@locales)", args)
+	if err != nil {
+		return nil, err
+	}
+	left, err := w.languagesOf(ctx, t, id, published)
+	if err != nil || len(left) > 0 {
+		return removed, err
+	}
+	_, err = w.deletePublished(ctx, t, id)
+	return removed, err
+}
+
+// unpublish takes the locales from the website. No locales means the full
+// entry, for a type without languages. An entry that is not published does not
+// change.
+func (w *work) unpublish(ctx context.Context, id uuid.UUID, revision int64, locales []string) error {
+	_, t, err := w.changedEntry(ctx, id, revision)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !hasLanguages(t) && len(locales) > 0:
+		return schemaChanged(t.Name)
+	case hasLanguages(t) && len(locales) == 0:
+		// Publishing does not change the revision, so the caller can have an old
+		// view. It must not take languages that the caller did not see.
+		shown, err := w.hasRow(ctx, t, id, published, w.languages)
+		if err != nil {
+			return fmt.Errorf("find the published languages: %w", err)
+		}
+		if shown != "" {
+			return entryChanged()
+		}
+	}
+	for _, code := range locales {
+		if err := w.checkLanguage(code); err != nil {
+			return err
+		}
+	}
+	var (
+		removed []string
+		changed bool
+	)
+	if len(locales) == 0 {
+		if removed, err = w.languagesOf(ctx, t, id, published); err == nil {
+			changed, err = w.deletePublished(ctx, t, id)
+		}
+	} else {
+		removed, err = w.removeLanguages(ctx, t, id, locales)
+		changed = len(removed) > 0
+	}
+	if err != nil {
+		return fmt.Errorf("unpublish the entry: %w", err)
+	}
+	if !changed {
+		return nil
+	}
+	status, err := w.status(ctx, t, id)
+	if err != nil {
+		return err
+	}
+	if err := w.q.MarkUnpublished(ctx, tenantdb.MarkUnpublishedParams{ID: id, Status: status}); err != nil {
+		return fmt.Errorf("save the entry: %w", err)
+	}
+	return w.announce(ctx, eventUnpublished, t, id, removed)
+}
+
+func inUse() error {
+	return rpcerr.New(connect.CodeFailedPrecondition, cmsyv1.ErrorReason_ERROR_REASON_ENTRY_IN_USE,
+		"other entries link to this entry")
+}
+
+// remove deletes an entry with both versions. knownPublished tells that the
+// caller saw a published entry.
+func (w *work) remove(ctx context.Context, editor bool, id uuid.UUID, revision int64, knownPublished bool) error {
+	// The lock stops new links, so the check below stays true.
+	doc, t, err := w.entry(ctx, id, forDeletion)
+	if err != nil {
+		return err
+	}
+	if !editor && doc.FirstPublishedAt != nil {
+		return rpcerr.New(connect.CodePermissionDenied, cmsyv1.ErrorReason_ERROR_REASON_ENTRY_WAS_PUBLISHED,
+			"only an editor can delete an entry that was published")
+	}
+	// Publishing does not change the revision. The caller must know that the
+	// website shows the entry.
+	if doc.Revision != revision || doc.Status != statusDraft && !knownPublished {
+		return entryChanged()
+	}
+	_, total, err := w.uses(ctx, t, id, 1)
+	if err != nil {
+		return err
+	}
+	if total > 0 {
+		return inUse()
+	}
+	locales, err := w.languagesOf(ctx, t, id, draft)
+	if err != nil {
+		return fmt.Errorf("find the languages: %w", err)
+	}
+	// Links of the entry to itself go first. Postgres checks them before it
+	// deletes the rows that go with the document.
+	if err := w.q.DeleteEntryLinks(ctx, id); err != nil {
+		return fmt.Errorf("delete the links: %w", err)
+	}
+	_, err = execute(ctx, w.tx, "DELETE FROM "+quote(t.Table())+" WHERE doc_id = @doc", pgx.NamedArgs{"doc": id})
+	if err != nil {
+		return fmt.Errorf("delete the values: %w", err)
+	}
+	err = w.q.DeleteDocument(ctx, id)
+	// foreign_key_violation
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
+		return inUse()
+	}
+	if err != nil {
+		return fmt.Errorf("delete the entry: %w", err)
+	}
+	return w.announce(ctx, eventDeleted, t, id, locales)
+}

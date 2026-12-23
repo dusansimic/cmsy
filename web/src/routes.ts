@@ -22,6 +22,8 @@ const audit = () => import("@/pages/shared/audit-page");
 const tenant = () => import("@/pages/admin/tenant-page");
 const guard = () => import("@/pages/tenant/role-only");
 const type = () => import("@/pages/tenant/types/type-page");
+const content = () => import("@/pages/tenant/entries/content-pages");
+const review = () => import("@/pages/tenant/entries/review-pages");
 
 export const routes: RouteObject[] = [
   {
@@ -92,11 +94,15 @@ export const routes: RouteObject[] = [
                 children: [
                   {
                     index: true,
-                    lazy: lazyPage(() => import("@/pages/tenant/welcome-page"), "WelcomePage"),
+                    lazy: lazyPage(() => import("@/pages/tenant/home-page"), "HomePage"),
                   },
+                  { path: "content/:type", lazy: lazyPage(content, "ContentPage") },
+                  { path: "content/:type/:entry", lazy: lazyPage(content, "EntryPage") },
+                  { path: "sent-back", lazy: lazyPage(review, "SentBackPage") },
                   {
                     lazy: lazyPage(guard, "EditorOnly"),
                     children: [
+                      { path: "review", lazy: lazyPage(review, "ReviewPage") },
                       {
                         path: "types",
                         lazy: lazyPage(

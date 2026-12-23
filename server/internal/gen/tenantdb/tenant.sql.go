@@ -7,6 +7,7 @@ package tenantdb
 
 import (
 	"context"
+	"time"
 
 	"uuid"
 )
@@ -55,12 +56,58 @@ func (q *Queries) CountDocuments(ctx context.Context, typeID uuid.UUID) (int64, 
 	return count, err
 }
 
+const countReady = `-- name: CountReady :one
+SELECT count(*) FROM documents WHERE ready_revision = revision AND type_id = ANY($1::uuid[])
+`
+
+func (q *Queries) CountReady(ctx context.Context, types []uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countReady, types)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countSentBack = `-- name: CountSentBack :one
+SELECT count(*) FROM documents
+WHERE review_note IS NOT NULL AND ready_by = $1::uuid AND type_id = ANY($2::uuid[])
+`
+
+type CountSentBackParams struct {
+	UserID uuid.UUID
+	Types  []uuid.UUID
+}
+
+func (q *Queries) CountSentBack(ctx context.Context, arg CountSentBackParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSentBack, arg.UserID, arg.Types)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteContentType = `-- name: DeleteContentType :exec
 DELETE FROM content_types WHERE id = $1
 `
 
 func (q *Queries) DeleteContentType(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteContentType, id)
+	return err
+}
+
+const deleteDocument = `-- name: DeleteDocument :exec
+DELETE FROM documents WHERE id = $1
+`
+
+func (q *Queries) DeleteDocument(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDocument, id)
+	return err
+}
+
+const deleteEntryLinks = `-- name: DeleteEntryLinks :exec
+DELETE FROM links WHERE source_id = $1
+`
+
+func (q *Queries) DeleteEntryLinks(ctx context.Context, sourceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEntryLinks, sourceID)
 	return err
 }
 
@@ -128,6 +175,17 @@ func (q *Queries) DeleteTypeLinks(ctx context.Context, typeID uuid.UUID) error {
 	return err
 }
 
+const firstEntry = `-- name: FirstEntry :one
+SELECT id FROM documents WHERE type_id = $1::uuid ORDER BY id LIMIT 1
+`
+
+func (q *Queries) FirstEntry(ctx context.Context, typeID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, firstEntry, typeID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getDefaultLocale = `-- name: GetDefaultLocale :one
 SELECT code FROM locales WHERE is_default
 `
@@ -184,6 +242,27 @@ func (q *Queries) InsertContentType(ctx context.Context, arg InsertContentTypePa
 		arg.Hidden,
 	)
 	return err
+}
+
+const insertDocument = `-- name: InsertDocument :execrows
+INSERT INTO documents (id, type_id, created_by, updated_by)
+VALUES ($1, $2::uuid, $3::uuid, $3::uuid)
+ON CONFLICT (id) DO NOTHING
+`
+
+type InsertDocumentParams struct {
+	ID     uuid.UUID
+	TypeID uuid.UUID
+	UserID uuid.UUID
+}
+
+// No row means that the ID is used. A transaction that inserts it now is waited for.
+func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertDocument, arg.ID, arg.TypeID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertField = `-- name: InsertField :exec
@@ -343,6 +422,362 @@ func (q *Queries) ListLocales(ctx context.Context) ([]Locale, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const listReady = `-- name: ListReady :many
+SELECT id, type_id, created_at, updated_at, revision, status, created_by, updated_by, first_published_at, published_at, ready_revision, ready_by, ready_at, review_note, review_note_by, review_note_at FROM documents
+WHERE ready_revision = revision AND type_id = ANY($1::uuid[])
+    AND (ready_at, id) > ($2::timestamptz, $3::uuid)
+ORDER BY ready_at, id
+LIMIT $4
+`
+
+type ListReadyParams struct {
+	Types   []uuid.UUID
+	AfterAt time.Time
+	AfterID uuid.UUID
+	Page    int32
+}
+
+// The oldest mark first.
+func (q *Queries) ListReady(ctx context.Context, arg ListReadyParams) ([]Document, error) {
+	rows, err := q.db.Query(ctx, listReady,
+		arg.Types,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Page,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Document
+	for rows.Next() {
+		var i Document
+		if err := rows.Scan(
+			&i.ID,
+			&i.TypeID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Revision,
+			&i.Status,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.FirstPublishedAt,
+			&i.PublishedAt,
+			&i.ReadyRevision,
+			&i.ReadyBy,
+			&i.ReadyAt,
+			&i.ReviewNote,
+			&i.ReviewNoteBy,
+			&i.ReviewNoteAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSentBack = `-- name: ListSentBack :many
+SELECT id, type_id, created_at, updated_at, revision, status, created_by, updated_by, first_published_at, published_at, ready_revision, ready_by, ready_at, review_note, review_note_by, review_note_at FROM documents
+WHERE review_note IS NOT NULL AND ready_by = $1::uuid AND type_id = ANY($2::uuid[])
+    AND (review_note_at, id) < ($3::timestamptz, $4::uuid)
+ORDER BY review_note_at DESC, id DESC
+LIMIT $5
+`
+
+type ListSentBackParams struct {
+	UserID   uuid.UUID
+	Types    []uuid.UUID
+	BeforeAt time.Time
+	BeforeID uuid.UUID
+	Page     int32
+}
+
+// The newest note first.
+func (q *Queries) ListSentBack(ctx context.Context, arg ListSentBackParams) ([]Document, error) {
+	rows, err := q.db.Query(ctx, listSentBack,
+		arg.UserID,
+		arg.Types,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Page,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Document
+	for rows.Next() {
+		var i Document
+		if err := rows.Scan(
+			&i.ID,
+			&i.TypeID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Revision,
+			&i.Status,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.FirstPublishedAt,
+			&i.PublishedAt,
+			&i.ReadyRevision,
+			&i.ReadyBy,
+			&i.ReadyAt,
+			&i.ReviewNote,
+			&i.ReviewNoteBy,
+			&i.ReviewNoteAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDocument = `-- name: LockDocument :one
+SELECT id, type_id, created_at, updated_at, revision, status, created_by, updated_by, first_published_at, published_at, ready_revision, ready_by, ready_at, review_note, review_note_by, review_note_at FROM documents WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Other changes of the entry wait. Links to the entry do not.
+func (q *Queries) LockDocument(ctx context.Context, id uuid.UUID) (Document, error) {
+	row := q.db.QueryRow(ctx, lockDocument, id)
+	var i Document
+	err := row.Scan(
+		&i.ID,
+		&i.TypeID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Revision,
+		&i.Status,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.FirstPublishedAt,
+		&i.PublishedAt,
+		&i.ReadyRevision,
+		&i.ReadyBy,
+		&i.ReadyAt,
+		&i.ReviewNote,
+		&i.ReviewNoteBy,
+		&i.ReviewNoteAt,
+	)
+	return i, err
+}
+
+const lockDocumentForDeletion = `-- name: LockDocumentForDeletion :one
+SELECT id, type_id, created_at, updated_at, revision, status, created_by, updated_by, first_published_at, published_at, ready_revision, ready_by, ready_at, review_note, review_note_by, review_note_at FROM documents WHERE id = $1 FOR UPDATE
+`
+
+// New links to the entry wait too.
+func (q *Queries) LockDocumentForDeletion(ctx context.Context, id uuid.UUID) (Document, error) {
+	row := q.db.QueryRow(ctx, lockDocumentForDeletion, id)
+	var i Document
+	err := row.Scan(
+		&i.ID,
+		&i.TypeID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Revision,
+		&i.Status,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.FirstPublishedAt,
+		&i.PublishedAt,
+		&i.ReadyRevision,
+		&i.ReadyBy,
+		&i.ReadyAt,
+		&i.ReviewNote,
+		&i.ReviewNoteBy,
+		&i.ReviewNoteAt,
+	)
+	return i, err
+}
+
+const lockSingleType = `-- name: LockSingleType :exec
+SELECT pg_advisory_xact_lock(hashtextextended('cmsy.single:' || $1::text, 0))
+`
+
+// One transaction at a time can make the entry of a single type.
+func (q *Queries) LockSingleType(ctx context.Context, typeID string) error {
+	_, err := q.db.Exec(ctx, lockSingleType, typeID)
+	return err
+}
+
+const lockTargets = `-- name: LockTargets :many
+SELECT id, type_id FROM documents WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+type LockTargetsRow struct {
+	ID     uuid.UUID
+	TypeID *uuid.UUID
+}
+
+// The targets of new links. They cannot be deleted until the transaction ends.
+func (q *Queries) LockTargets(ctx context.Context, ids []uuid.UUID) ([]LockTargetsRow, error) {
+	rows, err := q.db.Query(ctx, lockTargets, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockTargetsRow
+	for rows.Next() {
+		var i LockTargetsRow
+		if err := rows.Scan(&i.ID, &i.TypeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markDrafts = `-- name: MarkDrafts :exec
+UPDATE documents SET status = 'draft', published_at = NULL WHERE id = ANY($1::uuid[])
+`
+
+// For entries that lost their published rows.
+func (q *Queries) MarkDrafts(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markDrafts, ids)
+	return err
+}
+
+const markPublished = `-- name: MarkPublished :exec
+UPDATE documents SET status = $1, published_at = now(),
+    first_published_at = coalesce(first_published_at, now()),
+    ready_revision = NULL, ready_by = NULL, ready_at = NULL,
+    review_note = NULL, review_note_by = NULL, review_note_at = NULL
+WHERE id = $2
+`
+
+type MarkPublishedParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) MarkPublished(ctx context.Context, arg MarkPublishedParams) error {
+	_, err := q.db.Exec(ctx, markPublished, arg.Status, arg.ID)
+	return err
+}
+
+const markReady = `-- name: MarkReady :exec
+UPDATE documents SET ready_revision = revision, ready_by = $1::uuid, ready_at = now(),
+    review_note = NULL, review_note_by = NULL, review_note_at = NULL
+WHERE id = $2
+`
+
+type MarkReadyParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) MarkReady(ctx context.Context, arg MarkReadyParams) error {
+	_, err := q.db.Exec(ctx, markReady, arg.UserID, arg.ID)
+	return err
+}
+
+const markUnpublished = `-- name: MarkUnpublished :exec
+UPDATE documents SET status = $1::text,
+    published_at = CASE WHEN $1::text = 'draft' THEN NULL ELSE published_at END
+WHERE id = $2
+`
+
+type MarkUnpublishedParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) MarkUnpublished(ctx context.Context, arg MarkUnpublishedParams) error {
+	_, err := q.db.Exec(ctx, markUnpublished, arg.Status, arg.ID)
+	return err
+}
+
+const readDocument = `-- name: ReadDocument :one
+SELECT id, type_id, created_at, updated_at, revision, status, created_by, updated_by, first_published_at, published_at, ready_revision, ready_by, ready_at, review_note, review_note_by, review_note_at FROM documents WHERE id = $1 FOR SHARE
+`
+
+// A change of the entry waits, so that all reads of one transaction agree.
+func (q *Queries) ReadDocument(ctx context.Context, id uuid.UUID) (Document, error) {
+	row := q.db.QueryRow(ctx, readDocument, id)
+	var i Document
+	err := row.Scan(
+		&i.ID,
+		&i.TypeID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Revision,
+		&i.Status,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.FirstPublishedAt,
+		&i.PublishedAt,
+		&i.ReadyRevision,
+		&i.ReadyBy,
+		&i.ReadyAt,
+		&i.ReviewNote,
+		&i.ReviewNoteBy,
+		&i.ReviewNoteAt,
+	)
+	return i, err
+}
+
+const removeReady = `-- name: RemoveReady :exec
+UPDATE documents SET ready_revision = NULL, ready_by = NULL, ready_at = NULL WHERE id = $1
+`
+
+func (q *Queries) RemoveReady(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, removeReady, id)
+	return err
+}
+
+const saveDocument = `-- name: SaveDocument :exec
+UPDATE documents SET revision = $1, status = $2, ready_revision = $3,
+    updated_by = $4::uuid, updated_at = now()
+WHERE id = $5
+`
+
+type SaveDocumentParams struct {
+	Revision      int64
+	Status        string
+	ReadyRevision *int64
+	UserID        uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) SaveDocument(ctx context.Context, arg SaveDocumentParams) error {
+	_, err := q.db.Exec(ctx, saveDocument,
+		arg.Revision,
+		arg.Status,
+		arg.ReadyRevision,
+		arg.UserID,
+		arg.ID,
+	)
+	return err
+}
+
+const sendBack = `-- name: SendBack :exec
+UPDATE documents SET ready_revision = NULL,
+    review_note = $1::text, review_note_by = $2::uuid, review_note_at = now()
+WHERE id = $3
+`
+
+type SendBackParams struct {
+	Note   string
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) SendBack(ctx context.Context, arg SendBackParams) error {
+	_, err := q.db.Exec(ctx, sendBack, arg.Note, arg.UserID, arg.ID)
+	return err
 }
 
 const setDefaultLocale = `-- name: SetDefaultLocale :exec

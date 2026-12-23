@@ -73,3 +73,95 @@ DELETE FROM documents WHERE id IN (
 
 -- name: DeleteTypeLinks :exec
 DELETE FROM links WHERE source_id IN (SELECT id FROM documents WHERE type_id = @type_id::uuid);
+
+-- name: InsertDocument :execrows
+-- No row means that the ID is used. A transaction that inserts it now is waited for.
+INSERT INTO documents (id, type_id, created_by, updated_by)
+VALUES (@id, @type_id::uuid, @user_id::uuid, @user_id::uuid)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: ReadDocument :one
+-- A change of the entry waits, so that all reads of one transaction agree.
+SELECT * FROM documents WHERE id = $1 FOR SHARE;
+
+-- name: LockDocument :one
+-- Other changes of the entry wait. Links to the entry do not.
+SELECT * FROM documents WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: LockDocumentForDeletion :one
+-- New links to the entry wait too.
+SELECT * FROM documents WHERE id = $1 FOR UPDATE;
+
+-- name: LockTargets :many
+-- The targets of new links. They cannot be deleted until the transaction ends.
+SELECT id, type_id FROM documents WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
+-- name: LockSingleType :exec
+-- One transaction at a time can make the entry of a single type.
+SELECT pg_advisory_xact_lock(hashtextextended('cmsy.single:' || @type_id::text, 0));
+
+-- name: FirstEntry :one
+SELECT id FROM documents WHERE type_id = @type_id::uuid ORDER BY id LIMIT 1;
+
+-- name: SaveDocument :exec
+UPDATE documents SET revision = @revision, status = @status, ready_revision = sqlc.narg(ready_revision),
+    updated_by = @user_id::uuid, updated_at = now()
+WHERE id = @id;
+
+-- name: MarkPublished :exec
+UPDATE documents SET status = @status, published_at = now(),
+    first_published_at = coalesce(first_published_at, now()),
+    ready_revision = NULL, ready_by = NULL, ready_at = NULL,
+    review_note = NULL, review_note_by = NULL, review_note_at = NULL
+WHERE id = @id;
+
+-- name: MarkUnpublished :exec
+UPDATE documents SET status = @status::text,
+    published_at = CASE WHEN @status::text = 'draft' THEN NULL ELSE published_at END
+WHERE id = @id;
+
+-- name: MarkDrafts :exec
+-- For entries that lost their published rows.
+UPDATE documents SET status = 'draft', published_at = NULL WHERE id = ANY(@ids::uuid[]);
+
+-- name: MarkReady :exec
+UPDATE documents SET ready_revision = revision, ready_by = @user_id::uuid, ready_at = now(),
+    review_note = NULL, review_note_by = NULL, review_note_at = NULL
+WHERE id = @id;
+
+-- name: RemoveReady :exec
+UPDATE documents SET ready_revision = NULL, ready_by = NULL, ready_at = NULL WHERE id = @id;
+
+-- name: SendBack :exec
+UPDATE documents SET ready_revision = NULL,
+    review_note = @note::text, review_note_by = @user_id::uuid, review_note_at = now()
+WHERE id = @id;
+
+-- name: DeleteEntryLinks :exec
+DELETE FROM links WHERE source_id = $1;
+
+-- name: DeleteDocument :exec
+DELETE FROM documents WHERE id = $1;
+
+-- name: ListReady :many
+-- The oldest mark first.
+SELECT * FROM documents
+WHERE ready_revision = revision AND type_id = ANY(@types::uuid[])
+    AND (ready_at, id) > (@after_at::timestamptz, @after_id::uuid)
+ORDER BY ready_at, id
+LIMIT @page;
+
+-- name: ListSentBack :many
+-- The newest note first.
+SELECT * FROM documents
+WHERE review_note IS NOT NULL AND ready_by = @user_id::uuid AND type_id = ANY(@types::uuid[])
+    AND (review_note_at, id) < (@before_at::timestamptz, @before_id::uuid)
+ORDER BY review_note_at DESC, id DESC
+LIMIT @page;
+
+-- name: CountReady :one
+SELECT count(*) FROM documents WHERE ready_revision = revision AND type_id = ANY(@types::uuid[]);
+
+-- name: CountSentBack :one
+SELECT count(*) FROM documents
+WHERE review_note IS NOT NULL AND ready_by = @user_id::uuid AND type_id = ANY(@types::uuid[]);

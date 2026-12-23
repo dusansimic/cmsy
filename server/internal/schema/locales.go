@@ -259,6 +259,9 @@ func (e Engine) DeleteLocale(ctx context.Context, tenant db.Tenant, code, confir
 		if err := q.DeletePublishedLinks(ctx, unpublished); err != nil {
 			return event, fmt.Errorf("delete the links: %w", err)
 		}
+		if err := q.MarkDrafts(ctx, unpublished); err != nil {
+			return event, fmt.Errorf("change the status of the entries: %w", err)
+		}
 		if err := q.DeleteLocale(ctx, code); err != nil {
 			return event, fmt.Errorf("delete the language: %w", err)
 		}

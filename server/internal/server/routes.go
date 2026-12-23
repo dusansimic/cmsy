@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 
 	"github.com/dusansimic/cmsy/server/internal/auth"
+	"github.com/dusansimic/cmsy/server/internal/content"
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
@@ -29,6 +31,10 @@ const (
 	checkTimeout = 2 * time.Second
 	// maxMessageBytes is the largest RPC message that a client can send.
 	maxMessageBytes = 1 << 20
+	// maxEntryMessageBytes is for the entries, which can have long texts in many
+	// languages. All these methods need a session, which the server checks
+	// before it reads the message.
+	maxEntryMessageBytes = 4 << 20
 )
 
 type check func(context.Context) error
@@ -54,13 +60,20 @@ func newRPCServer(cfg handlerConfig) (*connect.Server, http.Handler) {
 	callback := users.Register(rpc, cfg.db, authz, cfg.publicURL, cfg.secrets)
 	tenants.Register(rpc, cfg.db)
 	schema.Register(rpc, cfg.db)
+	content.Register(rpc, cfg.db)
 	return rpc, callback
 }
 
 func newHandler(cfg handlerConfig) (http.Handler, error) {
 	rpcMux := http.NewServeMux()
 	rpc, callback := newRPCServer(cfg)
-	connecthttp.Mount(rpcMux, rpc, connecthttp.WithReadMaxBytes(maxMessageBytes))
+	connecthttp.Mount(rpcMux, rpc, connecthttp.WithReadMaxBytes(maxMessageBytes),
+		connecthttp.WithConditionalOptions(func(spec connect.Spec) []connecthttp.Option {
+			if strings.HasPrefix(spec.Procedure, "/"+cmsyv1connect.EntryServiceName+"/") {
+				return []connecthttp.Option{connecthttp.WithReadMaxBytes(maxEntryMessageBytes)}
+			}
+			return nil
+		}))
 
 	mux := http.NewServeMux()
 	mux.Handle("/rpc/", noStore(http.StripPrefix("/rpc", rpcMux)))

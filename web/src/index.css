@@ -111,3 +111,55 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Rich text in the editor and in the comparison of versions. */
+.rich-text {
+  overflow-wrap: anywhere;
+}
+.rich-text > * + *,
+.rich-text li > * + *,
+.rich-text blockquote > * + * {
+  margin-top: 0.5rem;
+}
+.rich-text h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+.rich-text h3 {
+  font-size: 1.175rem;
+  font-weight: 600;
+}
+.rich-text h4 {
+  font-weight: 600;
+}
+.rich-text ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.rich-text ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.rich-text blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+.rich-text a {
+  text-decoration: underline;
+}
+.rich-text code {
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  padding: 0 0.25rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875em;
+}
+.rich-text pre {
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  padding: 0.5rem 0.75rem;
+}
+.rich-text pre code {
+  padding: 0;
+}

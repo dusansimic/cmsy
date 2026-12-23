@@ -7,6 +7,7 @@ require (
 	buf.build/go/protovalidate v1.4.1
 	connectrpc.com/connect/v2 v2.2.0
 	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/doug-martin/goqu/v9 v9.27.1
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/minio/minio-go/v7 v7.4.1

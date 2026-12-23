@@ -204,3 +204,7 @@ WHERE id = @id AND tenant_id = @tenant_id;
 
 -- name: CountPendingUsers :one
 SELECT count(*) FROM platform.users WHERE tenant_id = @tenant_id AND status = 'pending';
+
+-- name: ListUserNames :many
+SELECT id, name FROM platform.users
+WHERE tenant_id = @tenant_id::uuid AND id = ANY(@ids::uuid[]);

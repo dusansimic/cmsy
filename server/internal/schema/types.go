@@ -142,6 +142,16 @@ func (t ContentType) Translated() bool {
 	return slices.ContainsFunc(t.Fields, func(f Field) bool { return f.Translated })
 }
 
+// Table is the name of the table with the fields that are not translated.
+func (t ContentType) Table() string { return baseName(t.Name) }
+
+// LanguageTable is the name of the table with the translated fields. It exists
+// only for a translated type.
+func (t ContentType) LanguageTable() string { return langName(t.Name) }
+
+// UniqueIndex is the name of the index of a unique field.
+func (f Field) UniqueIndex() string { return objectName(f.ID, "unique") }
+
 // IsRequired tells if an entry needs a value to be published. A hidden field is
 // not required.
 func (f Field) IsRequired() bool { return f.Required && !f.Hidden }

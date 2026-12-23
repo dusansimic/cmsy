@@ -87,6 +87,22 @@ const (
 	// The change needs too much time. Nothing changed. Split it into smaller
 	// changes.
 	ErrorReason_ERROR_REASON_CHANGE_TOO_LARGE ErrorReason = 31
+	// Another user saved the entry after the client read it.
+	ErrorReason_ERROR_REASON_ENTRY_CHANGED ErrorReason = 32
+	// Values are wrong. See field_errors.
+	ErrorReason_ERROR_REASON_ENTRY_INVALID ErrorReason = 33
+	// Other entries link to this entry.
+	ErrorReason_ERROR_REASON_ENTRY_IN_USE ErrorReason = 34
+	// The type can have only one entry, and it exists already.
+	ErrorReason_ERROR_REASON_ENTRY_EXISTS ErrorReason = 35
+	// Only an editor can delete an entry that was published at some time.
+	ErrorReason_ERROR_REASON_ENTRY_WAS_PUBLISHED ErrorReason = 36
+	// The language is published. Unpublish it first. See subject.
+	ErrorReason_ERROR_REASON_LOCALE_PUBLISHED ErrorReason = 37
+	// The draft is not marked as ready for review.
+	ErrorReason_ERROR_REASON_NOT_READY ErrorReason = 38
+	// The draft with all languages has too much content.
+	ErrorReason_ERROR_REASON_ENTRY_TOO_LARGE ErrorReason = 39
 )
 
 // Enum value maps for ErrorReason.
@@ -124,6 +140,14 @@ var (
 		29: "ERROR_REASON_DEFAULT_LOCALE",
 		30: "ERROR_REASON_INVALID_PATTERN",
 		31: "ERROR_REASON_CHANGE_TOO_LARGE",
+		32: "ERROR_REASON_ENTRY_CHANGED",
+		33: "ERROR_REASON_ENTRY_INVALID",
+		34: "ERROR_REASON_ENTRY_IN_USE",
+		35: "ERROR_REASON_ENTRY_EXISTS",
+		36: "ERROR_REASON_ENTRY_WAS_PUBLISHED",
+		37: "ERROR_REASON_LOCALE_PUBLISHED",
+		38: "ERROR_REASON_NOT_READY",
+		39: "ERROR_REASON_ENTRY_TOO_LARGE",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":          0,
@@ -158,6 +182,14 @@ var (
 		"ERROR_REASON_DEFAULT_LOCALE":       29,
 		"ERROR_REASON_INVALID_PATTERN":      30,
 		"ERROR_REASON_CHANGE_TOO_LARGE":     31,
+		"ERROR_REASON_ENTRY_CHANGED":        32,
+		"ERROR_REASON_ENTRY_INVALID":        33,
+		"ERROR_REASON_ENTRY_IN_USE":         34,
+		"ERROR_REASON_ENTRY_EXISTS":         35,
+		"ERROR_REASON_ENTRY_WAS_PUBLISHED":  36,
+		"ERROR_REASON_LOCALE_PUBLISHED":     37,
+		"ERROR_REASON_NOT_READY":            38,
+		"ERROR_REASON_ENTRY_TOO_LARGE":      39,
 	}
 )
 
@@ -195,7 +227,9 @@ type ErrorDetail struct {
 	// Only for ERROR_REASON_RATE_LIMITED.
 	RetryAfterSeconds int64 `protobuf:"varint,2,opt,name=retry_after_seconds,json=retryAfterSeconds,proto3" json:"retry_after_seconds,omitempty"`
 	// The name of the content type, field or language with the problem.
-	Subject       string `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	Subject string `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
+	// Only for ERROR_REASON_ENTRY_INVALID.
+	FieldErrors   []*FieldError `protobuf:"bytes,4,rep,name=field_errors,json=fieldErrors,proto3" json:"field_errors,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -251,15 +285,24 @@ func (x *ErrorDetail) GetSubject() string {
 	return ""
 }
 
+func (x *ErrorDetail) GetFieldErrors() []*FieldError {
+	if x != nil {
+		return x.FieldErrors
+	}
+	return nil
+}
+
 var File_cmsy_v1_errors_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x14cmsy/v1/errors.proto\x12\acmsy.v1\"\x85\x01\n" +
+	"\x14cmsy/v1/errors.proto\x12\acmsy.v1\x1a\x15cmsy/v1/entries.proto\"\xbd\x01\n" +
 	"\vErrorDetail\x12,\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.cmsy.v1.ErrorReasonR\x06reason\x12.\n" +
 	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds\x12\x18\n" +
-	"\asubject\x18\x03 \x01(\tR\asubject*\x99\b\n" +
+	"\asubject\x18\x03 \x01(\tR\asubject\x126\n" +
+	"\ffield_errors\x18\x04 \x03(\v2\x13.cmsy.v1.FieldErrorR\vfieldErrors*\x9e\n" +
+	"\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ERROR_REASON_EMAIL_TAKEN\x10\x01\x12\x1b\n" +
@@ -293,7 +336,15 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x1aERROR_REASON_NAME_MISMATCH\x10\x1c\x12\x1f\n" +
 	"\x1bERROR_REASON_DEFAULT_LOCALE\x10\x1d\x12 \n" +
 	"\x1cERROR_REASON_INVALID_PATTERN\x10\x1e\x12!\n" +
-	"\x1dERROR_REASON_CHANGE_TOO_LARGE\x10\x1fB\x96\x01\n" +
+	"\x1dERROR_REASON_CHANGE_TOO_LARGE\x10\x1f\x12\x1e\n" +
+	"\x1aERROR_REASON_ENTRY_CHANGED\x10 \x12\x1e\n" +
+	"\x1aERROR_REASON_ENTRY_INVALID\x10!\x12\x1d\n" +
+	"\x19ERROR_REASON_ENTRY_IN_USE\x10\"\x12\x1d\n" +
+	"\x19ERROR_REASON_ENTRY_EXISTS\x10#\x12$\n" +
+	" ERROR_REASON_ENTRY_WAS_PUBLISHED\x10$\x12!\n" +
+	"\x1dERROR_REASON_LOCALE_PUBLISHED\x10%\x12\x1a\n" +
+	"\x16ERROR_REASON_NOT_READY\x10&\x12 \n" +
+	"\x1cERROR_REASON_ENTRY_TOO_LARGE\x10'B\x96\x01\n" +
 	"\vcom.cmsy.v1B\vErrorsProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
 
 var (
@@ -313,14 +364,16 @@ var file_cmsy_v1_errors_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_cmsy_v1_errors_proto_goTypes = []any{
 	(ErrorReason)(0),    // 0: cmsy.v1.ErrorReason
 	(*ErrorDetail)(nil), // 1: cmsy.v1.ErrorDetail
+	(*FieldError)(nil),  // 2: cmsy.v1.FieldError
 }
 var file_cmsy_v1_errors_proto_depIdxs = []int32{
 	0, // 0: cmsy.v1.ErrorDetail.reason:type_name -> cmsy.v1.ErrorReason
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 1: cmsy.v1.ErrorDetail.field_errors:type_name -> cmsy.v1.FieldError
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_cmsy_v1_errors_proto_init() }
@@ -328,6 +381,7 @@ func file_cmsy_v1_errors_proto_init() {
 	if File_cmsy_v1_errors_proto != nil {
 		return
 	}
+	file_cmsy_v1_entries_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

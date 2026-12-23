@@ -103,6 +103,7 @@ type browser struct {
 	providers cmsyv1connect.ProviderServiceClient
 	schema    cmsyv1connect.SchemaServiceClient
 	locales   cmsyv1connect.LocaleServiceClient
+	entries   cmsyv1connect.EntryServiceClient
 }
 
 func (b *browser) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -121,7 +122,9 @@ func (b *browser) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func (a *app) newBrowser(jar http.CookieJar, tenant string, deployment bool) *browser {
 	b := &browser{app: a, jar: jar, tenant: tenant, deployment: deployment, header: http.Header{}}
-	b.rpc = connect.NewClient(connecthttp.NewTransport(&http.Client{Jar: jar, Transport: b}, a.url+"/rpc"))
+	// The web app reads answers of any size, for example a large entry.
+	b.rpc = connect.NewClient(connecthttp.NewTransport(&http.Client{Jar: jar, Transport: b}, a.url+"/rpc",
+		connecthttp.WithReadMaxBytes(32<<20)))
 	b.setup = cmsyv1connect.NewSetupServiceClient(b.rpc)
 	b.auth = cmsyv1connect.NewAuthServiceClient(b.rpc)
 	b.profile = cmsyv1connect.NewProfileServiceClient(b.rpc)
@@ -131,6 +134,7 @@ func (a *app) newBrowser(jar http.CookieJar, tenant string, deployment bool) *br
 	b.providers = cmsyv1connect.NewProviderServiceClient(b.rpc)
 	b.schema = cmsyv1connect.NewSchemaServiceClient(b.rpc)
 	b.locales = cmsyv1connect.NewLocaleServiceClient(b.rpc)
+	b.entries = cmsyv1connect.NewEntryServiceClient(b.rpc)
 	return b
 }
 

@@ -6,15 +6,13 @@ import {
   asTenant,
   createType,
   createUser,
-  expect,
-  expectNoViolations,
+  expectDialog,
   expectPage,
   heading,
   person,
   providerSignIn,
   rpc,
   saveProvider,
-  settle,
   signIn,
   type Tenant,
   test,
@@ -130,7 +128,9 @@ const ofAdmin: Record<string, Case> = {
   "tenant users": (t, data) => [`/admin/tenants/${t.slug}/users`, text(data.waiting.email)],
   provider: (t) => [`/admin/tenants/${t.slug}/provider`, button("Save provider")],
   "waiting users": (_, data) => ["/admin/waiting", text(data.waiting.email)],
-  audit: () => ["/admin/audit", text("set up cmsy")],
+  // The newest events come first. Those of this tenant are on the first page,
+  // but the setup is not: other tests add many events.
+  audit: (t) => ["/admin/audit", text(t.slug)],
   profile: () => ["/admin/profile", text("This device")],
 };
 
@@ -144,31 +144,6 @@ for (const [name, make] of Object.entries(ofAdmin)) {
     const [path, ready] = make(tenant, await fill(api, request, tenant));
     await expectPage(adminPage, path, ready(adminPage));
   });
-}
-
-/** Opens a dialog in both themes and checks it with axe, then its width. */
-async function expectDialog(
-  page: Page,
-  path: string,
-  dialog: Locator,
-  open: () => Promise<unknown>,
-) {
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    // A new load closes the dialog of the theme before.
-    await page.goto("about:blank");
-    await page.goto(path);
-    await open();
-    await expect(dialog).toBeVisible();
-    await expectNoViolations(page);
-  }
-
-  await page.setViewportSize({ width: 320, height: 720 });
-  await settle(page);
-  const box = await dialog.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
 }
 
 const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();

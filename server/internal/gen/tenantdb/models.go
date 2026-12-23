@@ -24,6 +24,25 @@ type ContentType struct {
 	UpdatedAt  time.Time
 }
 
+type Document struct {
+	ID               uuid.UUID
+	TypeID           *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Revision         int64
+	Status           string
+	CreatedBy        *uuid.UUID
+	UpdatedBy        *uuid.UUID
+	FirstPublishedAt *time.Time
+	PublishedAt      *time.Time
+	ReadyRevision    *int64
+	ReadyBy          *uuid.UUID
+	ReadyAt          *time.Time
+	ReviewNote       *string
+	ReviewNoteBy     *uuid.UUID
+	ReviewNoteAt     *time.Time
+}
+
 type Field struct {
 	ID         uuid.UUID
 	TypeID     uuid.UUID

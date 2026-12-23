@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog, returnFocusTo } from "@/components/dialogs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQueryClient } from "@tanstack/react-query";
-import type { FieldError } from "@/gen/cmsy/v1/entries_pb";
+import { EntryStatus, type FieldError } from "@/gen/cmsy/v1/entries_pb";
 import { type ContentType, ContentTypeKind, type Field } from "@/gen/cmsy/v1/schema_pb";
 import { Role } from "@/gen/cmsy/v1/types_pb";
 import { formatDateTime, toDate } from "@/lib/format";
@@ -60,6 +60,19 @@ function focusWhenReady(id: string, tries = 40) {
       focusWhenReady(id, tries - 1);
     }
   }, 50);
+}
+
+/**
+ * Shows one of two texts, and always has the room of the longer one. A save can
+ * change the text, and then nothing below it moves.
+ */
+function OneOf({ first, texts }: { first: boolean; texts: [string, string] }) {
+  return (
+    <span className="grid *:col-start-1 *:row-start-1">
+      <span className={first ? undefined : "invisible"}>{texts[0]}</span>
+      <span className={first ? "invisible" : undefined}>{texts[1]}</span>
+    </span>
+  );
 }
 
 /** The state of the save, on the screen and for screen readers. */
@@ -278,6 +291,13 @@ export function EntryForm(props: Props) {
   const translated = fields.filter((field) => field.translated);
   const shared = fields.filter((field) => !field.translated);
   const writer = user?.role === Role.WRITER;
+  // The first save of a writer removes the ready mark. The warning then keeps
+  // its place, because a click can be in progress.
+  const [wasReady, setWasReady] = useState(false);
+  if (writer && entry?.ready && !wasReady) {
+    setWasReady(true);
+  }
+  const [startedNew] = useState(entryParam === "new");
 
   const localeName = useCallback(
     (code: string) => {
@@ -338,11 +358,14 @@ export function EntryForm(props: Props) {
   const titleField = fields.find((field) => field.name === type.titleField);
   const titleValue =
     titleField && getValue(values, titleField.translated ? defaultLocale : "", titleField.id);
+  const typed = typeof titleValue === "string" ? titleValue : "";
+  // The heading of a new entry does not depend on the first save, which would
+  // move the form.
   const title = single
     ? type.label
-    : entry
-      ? entryTitle({ id: entry.id, title: typeof titleValue === "string" ? titleValue : "" })
-      : t("entries.newTitle", { type: type.label });
+    : !entry || startedNew
+      ? typed || t("entries.newTitle", { type: type.label })
+      : entryTitle({ id: entry.id, title: typed });
 
   const goTo = (locale: string, fieldId: string) => {
     if (locale) {
@@ -382,10 +405,14 @@ export function EntryForm(props: Props) {
 
   const control = (field: Field, locale: string) => {
     const key = fieldKey(locale, field.id);
+    // These controls show the value as it is. A new start would close their
+    // dialog, and the user would lose the search text.
+    const picks = field.settings.case === "relation" || field.settings.case === "media";
+    const version = picks ? "" : `${versions[key] ?? 0}:${versions[fieldKey(locale, "")] ?? 0}`;
     return (
       <FieldControl
         // A replaced value or another kind starts the control again.
-        key={`${key}:${field.settings.case}:${versions[key] ?? 0}:${versions[fieldKey(locale, "")] ?? 0}`}
+        key={`${key}:${field.settings.case}:${version}`}
         field={field}
         locale={locale}
         value={getValue(values, locale, field.id)}
@@ -488,7 +515,10 @@ export function EntryForm(props: Props) {
           {single ? t("entries.backHome") : t("entries.back", { type: type.label })}
         </Link>
         <PageHeading title={title} />
-        {entry && <StatusBadge status={entry.status} ready={entry.ready} />}
+        {/* A new entry has the room of the badge, so that the first save moves nothing. */}
+        <div className={entry ? undefined : "invisible"}>
+          <StatusBadge status={entry?.status ?? EntryStatus.DRAFT} ready={entry?.ready} />
+        </div>
       </div>
       {entry?.reviewNote && (
         <Alert>
@@ -503,10 +533,20 @@ export function EntryForm(props: Props) {
           </AlertDescription>
         </Alert>
       )}
-      {writer && entry?.ready && (
+      {wasReady && (
         <Alert>
-          <AlertTitle>{t("entry.readyWarningTitle")}</AlertTitle>
-          <AlertDescription>{t("entry.readyWarning")}</AlertDescription>
+          <AlertTitle>
+            <OneOf
+              first={entry?.ready === true}
+              texts={[t("entry.readyWarningTitle"), t("entry.unmarkedTitle")]}
+            />
+          </AlertTitle>
+          <AlertDescription>
+            <OneOf
+              first={entry?.ready === true}
+              texts={[t("entry.readyWarning"), t("entry.unmarkedText")]}
+            />
+          </AlertDescription>
         </Alert>
       )}
       {state.notTaken.length > 0 && (

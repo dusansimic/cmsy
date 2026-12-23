@@ -406,6 +406,47 @@ describe("errors", () => {
       .toBeVisible();
   });
 
+  test("keeps the picker open when the file of another user comes into the field", async () => {
+    const { server, screen } = open({ cover: assetIds.bread });
+    const save = server.services.saveEntry;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    Object.assign(server.services, {
+      saveEntry: async (request: Parameters<typeof save>[0]) => {
+        await gate;
+        return save(request);
+      },
+    });
+    const page = await screen;
+    await expect.element(page.getByRole("button", { name: "Change file: Cover" })).toBeVisible();
+
+    // Another user saves another cover, while a save of this user runs.
+    server.set({
+      revision: 2n,
+      draft: { shared: { cover: assetIds.oven }, locales: [{ locale: "en", values: {} }] },
+    });
+    await page.getByRole("button", { name: "Add files: Files" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /menu/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+    await pause();
+    await page.getByRole("button", { name: "Change file: Cover" }).click();
+    const dialog = page.getByRole("dialog", { name: "Choose file: Cover" });
+    await dialog.getByLabelText("Search names and alternative texts").fill("o");
+    release();
+
+    await expect.element(page.getByText(/Their changes are now in the form/)).toBeInTheDocument();
+    await expect.element(dialog).toBeVisible();
+    await expect
+      .element(dialog.getByLabelText("Search names and alternative texts"))
+      .toHaveValue("o");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect
+      .element(page.getByRole("group", { name: "Cover" }))
+      .toMatchTextContent(/oven\.png/);
+  });
+
   test("shows the names of the files in a conflict", async () => {
     const { server, screen } = open({ cover: assetIds.bread });
     const page = await screen;

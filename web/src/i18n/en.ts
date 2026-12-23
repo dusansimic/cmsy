@@ -954,6 +954,8 @@ export const en = {
     noteTitle: "Sent back by {{name}}, {{time}}",
     readyWarningTitle: "This draft is ready for review",
     readyWarning: "When you change it, the mark goes away. Then mark it as ready again.",
+    unmarkedTitle: "This draft is no longer marked as ready",
+    unmarkedText: "When your changes are complete, mark it as ready again.",
     markRemoved: "The ready mark is removed, because you changed the draft.",
     merged: "Somebody else saved this entry. Their changes are now in the form.",
     schemaChanged:

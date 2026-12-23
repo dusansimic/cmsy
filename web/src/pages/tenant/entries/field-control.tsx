@@ -1,6 +1,6 @@
 /** One control for each kind of field. */
 import type { JsonValue } from "@bufbuild/protobuf";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useScope } from "@/api/scope-context";
 import { Loading } from "@/components/query-state";
@@ -18,8 +18,46 @@ import { useFieldErrorText } from "./field-error-text";
 import { fromLocalInput, hintFor, toLocalInput } from "./model";
 import { RelationControl } from "./relation-control";
 
-const RichTextEditor = lazy(() => import("./rich-text-editor"));
-const MediaControl = lazy(() => import("../media/media-control"));
+/**
+ * A lazy component that shows at once if its code is there. With only a promise,
+ * React shows the fallback for a moment, and the form moves.
+ */
+function lazyControl<Props>(load: () => Promise<{ default: ComponentType<Props> }>) {
+  let loaded: { default: ComponentType<Props> } | undefined;
+  const preload = async () => {
+    loaded = await load();
+  };
+  const Control = lazy<ComponentType<Props>>(() => {
+    const module = loaded;
+    if (!module) {
+      return load();
+    }
+    // React accepts each object with "then", and calls it at once.
+    // oxlint-disable-next-line unicorn/no-thenable
+    const ready = { then: (done: (value: typeof module) => void) => done(module) };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    return ready as Promise<typeof module>;
+  });
+  return { Control, preload };
+}
+
+const { Control: RichTextEditor, preload: preloadRichText } = lazyControl(
+  () => import("./rich-text-editor"),
+);
+const { Control: MediaControl, preload: preloadMedia } = lazyControl(
+  () => import("../media/media-control"),
+);
+
+/**
+ * Loads the code of the controls of the type. The form waits for it, because a
+ * control that comes later moves the form, and a click can miss its button.
+ */
+export async function loadControls(type: ContentType) {
+  const has = (kind: SchemaField["settings"]["case"]) =>
+    type.fields.some((field) => !field.hidden && field.settings.case === kind);
+  await Promise.all([has("richText") && preloadRichText(), has("media") && preloadMedia()]);
+  return true;
+}
 
 /** The ID of the control of a field, for links that go to it. */
 export const controlId = (locale: string, fieldId: string) =>

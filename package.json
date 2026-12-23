@@ -1,0 +1,19 @@
+{
+  "name": "cmsy-workspace",
+  "private": true,
+  "license": "BSD-2-Clause",
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm --workspace-concurrency=1 --filter \"./web\" --filter \"./packages/*\" run test",
+    "build": "pnpm --filter \"./web\" --filter \"./packages/*\" run build"
+  },
+  "devDependencies": {
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "prettier": "^3.10.3"
+  }
+}

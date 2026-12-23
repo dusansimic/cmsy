@@ -1,0 +1,53 @@
+version: "2"
+
+run:
+  build-tags: [integration]
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - gocritic
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - usetesting
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: strict
+    paths:
+      - internal/gen/
+    rules:
+      # Fixed passwords of test containers are not secrets.
+      - path: (_test\.go|internal/testenv/)
+        linters: [gosec]
+        text: G101
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/dusansimic/cmsy
+  exclusions:
+    generated: strict
+    paths:
+      - internal/gen/
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

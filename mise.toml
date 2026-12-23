@@ -1,0 +1,214 @@
+min_version = "2026.12.12"
+
+[settings]
+experimental = true
+lockfile = true
+
+[tools]
+go = "1.27.5"
+node = "26"
+pnpm = "12"
+buf = "1.76.0"
+"protoc-gen-go" = "1.36.12"
+"go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.2.0"
+golangci-lint = "2.16.0"
+pitchfork = "2.40.0"
+actionlint = "1.7.12"
+zizmor = "1.33.1"
+hadolint = "2.17.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+"go:github.com/google/go-licenses/v2" = "2.0.1"
+
+# The ports come from the daemons below, so that each git worktree has its own.
+# Only DATABASE_URL is global. The other server settings are on the tasks,
+# because Docker Compose would read them instead of deploy/.env.
+[env]
+DATABASE_URL = "postgres://cmsy:cmsy-dev@127.0.0.1:{{ env.POSTGRES_PORT }}/cmsy?sslmode=disable"
+
+[daemons_settings]
+namespace = "cmsy"
+
+[daemons.postgres]
+image = "postgres:18"
+# Not 5432: other projects often use it, and the worktree ports from it would
+# run into the ports of the web daemon.
+port = { auto = true, base = 15432 }
+container_port = 5432
+proxy = false
+env = { POSTGRES_PASSWORD = "dev", CMSY_DB_PASSWORD = "cmsy-dev" }
+data_mount = "/var/lib/postgresql"
+# The init script makes the login role of cmsy, which is not a superuser. It
+# runs only when the data folder is new.
+volumes = ["./deploy/postgres:/docker-entrypoint-initdb.d:ro,z"]
+ready_cmd = "{{ runtime }} exec {{ container }} pg_isready -h 127.0.0.1 -U postgres"
+
+[daemons.s3]
+image = "versity/versitygw:v1.12.0"
+command = ["--quiet", "--health", "/health", "posix", "/data"]
+port = { auto = true, base = 7070 }
+proxy = false
+env = { ROOT_ACCESS_KEY = "cmsy-dev-key", ROOT_SECRET_KEY = "cmsy-dev-secret-key" }
+data_mount = "/data"
+ready_cmd = "{{ runtime }} exec {{ container }} wget -q -O /dev/null http://127.0.0.1:7070/health"
+
+[daemons.server]
+task = "dev:server"
+port = { auto = true, base = 8080 }
+depends = ["postgres", "s3"]
+ready_cmd = { run = "curl -fsS -o /dev/null http://127.0.0.1:$SERVER_PORT/readyz", timeout = "5m" }
+
+[daemons.web]
+task = "dev:web"
+port = { auto = true, base = 5173 }
+depends = ["server"]
+ready_cmd = { run = "curl -fsS -o /dev/null http://localhost:$WEB_PORT/", timeout = "2m" }
+
+[tasks.install]
+description = "Install the Node.js packages"
+run = "pnpm install --frozen-lockfile"
+sources = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "web/package.json", "packages/*/package.json", "e2e/package.json"]
+outputs = ["node_modules/.modules.yaml"]
+
+[tasks.browsers]
+description = "Install the browser for the component tests"
+depends = ["install"]
+run = 'pnpm --dir web exec playwright install ${CI:+--with-deps} chromium'
+
+[tasks."browsers:e2e"]
+description = "Install the browser for the end-to-end tests"
+depends = ["install"]
+run = 'pnpm --dir e2e exec playwright install ${CI:+--with-deps} chromium'
+
+[tasks.dev]
+description = "Start Postgres, S3, the server and the web dev server"
+daemons = ["web"]
+run = '''
+echo "web:    http://localhost:$WEB_PORT"
+echo "server: http://127.0.0.1:$SERVER_PORT"
+echo "logs:   mise daemons logs    stop: mise daemons stop"
+'''
+
+[tasks."dev:server"]
+description = "Run the server (the server daemon uses this)"
+dir = "server"
+# "go run" does not send signals to the program, so build and then exec.
+run = "go build -o bin/cmsy ./cmd/cmsy && exec bin/cmsy serve"
+
+[tasks."dev:server".env]
+CMSY_LISTEN = "127.0.0.1:{{ env.SERVER_PORT }}"
+CMSY_PUBLIC_URL = "http://localhost:{{ env.WEB_PORT }}"
+# For development only.
+CMSY_SECRET_KEY = "0000000000000000000000000000000000000000000000000000000000000000"
+S3_ENDPOINT = "http://127.0.0.1:{{ env.S3_PORT }}"
+S3_BUCKET = "cmsy"
+S3_ACCESS_KEY = "cmsy-dev-key"
+S3_SECRET_KEY = "cmsy-dev-secret-key"
+
+[tasks."dev:web"]
+description = "Run the Vite dev server (the web daemon uses this)"
+depends = ["install"]
+# The Vite dev server sends API requests to CMSY_SERVER_URL.
+env = { PORT = "{{ env.WEB_PORT }}", CMSY_SERVER_URL = "http://127.0.0.1:{{ env.SERVER_PORT }}" }
+run = "exec pnpm --dir web dev"
+
+[tasks.gen]
+description = "Generate code from the proto files"
+depends = ["install"]
+run = "buf generate"
+
+[tasks."check:gen"]
+description = "Fail if the generated code is not current"
+depends = ["gen"]
+run = '''
+changes=$(git status --porcelain --untracked-files=all -- server/internal/gen web/src/gen)
+if [ -n "$changes" ]; then
+  echo "Generated code is not current. Run 'mise run gen' and commit the result:" >&2
+  echo "$changes" >&2
+  exit 1
+fi
+'''
+
+[tasks.lint]
+description = "Run all linters and format checks"
+depends = ["install"]
+run = [
+  "cd server && golangci-lint run",
+  "buf lint",
+  "buf format --diff --exit-code",
+  "hadolint deploy/Dockerfile",
+  "actionlint",
+  "zizmor .github",
+  "pnpm lint",
+  "pnpm format:check",
+  "pnpm typecheck",
+]
+
+[tasks.fmt]
+description = "Format all code"
+depends = ["install"]
+run = [
+  "cd server && golangci-lint fmt",
+  "buf format --write",
+  "pnpm format",
+]
+
+[tasks."check:licenses"]
+description = "Fail if a production dependency has a licence that is not allowed"
+depends = ["install"]
+# OFL-1.1 is also allowed, but only for fonts. See web/licenses/check.ts.
+env = { ALLOWED_LICENSES = "MIT,ISC,BSD-2-Clause,BSD-3-Clause,Apache-2.0,0BSD,Zlib,Unlicense,CC0-1.0,MPL-2.0,BlueOak-1.0.0,Python-2.0", GOOS = "linux", CGO_ENABLED = "0" }
+run = [
+  # The log has only warnings about assembly files. The check writes its errors to stderr.
+  'cd server && go-licenses check ./cmd/cmsy --ignore github.com/dusansimic/cmsy --allowed_licenses "$ALLOWED_LICENSES" --logtostderr=false --log_file=/dev/null --stderrthreshold=ERROR',
+  "node web/licenses/check.ts",
+]
+
+[tasks.vuln]
+description = "Look for known vulnerabilities in the Go code"
+dir = "server"
+run = "govulncheck ./..."
+
+[tasks.test]
+description = "Run the unit tests (no Docker)"
+depends = ["browsers"]
+run = [
+  "cd server && sh scripts/go-test.sh ./...",
+  "pnpm test",
+]
+
+[tasks."test:integration"]
+description = "Run the Go integration tests (needs Docker)"
+dir = "server"
+run = "sh scripts/go-test.sh -tags integration -count=1 ./..."
+
+[tasks."test:e2e"]
+description = "Run the end-to-end tests against the image cmsy:dev"
+depends = ["browsers:e2e"]
+env = { CMSY_IMAGE = "cmsy:dev" }
+run = "pnpm --dir e2e test"
+
+[tasks.build]
+description = "Build the web app and the server binary server/bin/cmsy"
+depends = ["install"]
+run = [
+  "pnpm --dir web build",
+  "find server/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete",
+  "cp -R web/dist/. server/internal/webui/dist/",
+  'cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION:-dev}" -o bin/cmsy ./cmd/cmsy',
+]
+
+[tasks.image]
+description = "Build the Docker image cmsy:dev"
+run = 'docker build --file deploy/Dockerfile --build-arg VERSION="${VERSION:-dev}" --tag cmsy:dev .'
+
+[tasks.ci]
+description = "Run the same checks as CI"
+run = [
+  { task = "lint" },
+  { task = "check:gen" },
+  { task = "check:licenses" },
+  { task = "test" },
+  { task = "test:integration" },
+  { task = "image" },
+  { task = "test:e2e" },
+]

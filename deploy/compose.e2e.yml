@@ -1,0 +1,53 @@
+# For the end-to-end tests only. All passwords are public.
+# Give each run its own project name:
+#   docker compose --project-name NAME --file deploy/compose.e2e.yml up --detach --wait
+#   docker compose --project-name NAME --file deploy/compose.e2e.yml port cmsy 8080
+#   docker compose --project-name NAME --file deploy/compose.e2e.yml down --volumes
+services:
+  cmsy:
+    image: ${CMSY_IMAGE:-cmsy:dev}
+    # A random port on the host.
+    ports: ["127.0.0.1::8080"]
+    environment:
+      DATABASE_URL: postgres://cmsy:cmsy-e2e@postgres:5432/cmsy?sslmode=disable
+      CMSY_PUBLIC_URL: http://localhost:8080
+      CMSY_SECRET_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      S3_ENDPOINT: http://s3:7070
+      S3_BUCKET: cmsy
+      S3_ACCESS_KEY: cmsy-e2e-key
+      S3_SECRET_KEY: cmsy-e2e-secret-key
+      S3_REGION: us-east-1
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: cmsy-e2e-admin
+      CMSY_DB_PASSWORD: cmsy-e2e
+    volumes: ["./postgres:/docker-entrypoint-initdb.d:ro,z"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 10s
+      start_period: 1m
+      start_interval: 1s
+
+  s3:
+    image: versity/versitygw:v1.12.0
+    command: ["--quiet", "--health", "/health", "--region", "us-east-1", "posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: cmsy-e2e-key
+      ROOT_SECRET_KEY: cmsy-e2e-secret-key
+    volumes: [/data]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s

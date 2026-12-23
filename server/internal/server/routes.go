@@ -1,0 +1,111 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+
+	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
+	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
+	"github.com/dusansimic/cmsy/server/internal/webui"
+)
+
+const (
+	checkTimeout = 2 * time.Second
+	// maxMessageBytes is the largest RPC message that a client can send.
+	maxMessageBytes = 1 << 20
+)
+
+type check func(context.Context) error
+
+type handlerConfig struct {
+	version   string
+	publicURL *url.URL
+	web       fs.FS
+	checks    map[string]check
+}
+
+func newHandler(cfg handlerConfig) (http.Handler, error) {
+	rpc := connect.NewServer()
+	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
+	rpcMux := http.NewServeMux()
+	connecthttp.Mount(rpcMux, rpc, connecthttp.WithReadMaxBytes(maxMessageBytes))
+
+	mux := http.NewServeMux()
+	mux.Handle("/rpc/", http.StripPrefix("/rpc", rpcMux))
+	mux.Handle("/api/", http.NotFoundHandler())
+	mux.HandleFunc("GET /healthz", handleHealth)
+	mux.Handle("GET /readyz", readiness(cfg.checks))
+	mux.Handle("/", webui.Handler(cfg.web))
+
+	// Behind a reverse proxy the Host header can differ from the public address.
+	protection := http.NewCrossOriginProtection()
+	if err := protection.AddTrustedOrigin(cfg.publicURL.Scheme + "://" + cfg.publicURL.Host); err != nil {
+		return nil, err
+	}
+	return logRequests(securityHeaders(protection.Handler(mux))), nil
+}
+
+type systemService struct{ version string }
+
+func (s systemService) GetInfo(context.Context, *cmsyv1.GetInfoRequest) (*cmsyv1.GetInfoResponse, error) {
+	return &cmsyv1.GetInfoResponse{Version: s.version}, nil
+}
+
+func handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, r, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+type readyResponse struct {
+	Status string            `json:"status"`
+	Checks map[string]string `json:"checks"`
+}
+
+// readiness runs all checks at the same time. The errors go only to the log,
+// because they can show internal addresses.
+func readiness(checks map[string]check) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), checkTimeout)
+		defer cancel()
+
+		res := readyResponse{Status: "ok", Checks: make(map[string]string, len(checks))}
+		status := http.StatusOK
+		var (
+			wg sync.WaitGroup
+			mu sync.Mutex
+		)
+		for name, run := range checks {
+			wg.Go(func() {
+				err := run(ctx)
+				mu.Lock()
+				defer mu.Unlock()
+				res.Checks[name] = "ok"
+				if err != nil {
+					slog.WarnContext(ctx, "readiness check failed", "check", name, "error", err)
+					res.Checks[name] = "failed"
+					res.Status = "unavailable"
+					status = http.StatusServiceUnavailable
+				}
+			})
+		}
+		wg.Wait()
+		writeJSON(w, r, status, res)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, r *http.Request, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		slog.DebugContext(r.Context(), "write response", "error", err)
+	}
+}

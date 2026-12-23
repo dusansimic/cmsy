@@ -1,0 +1,12 @@
+# Other tools own these parts.
+server/
+deploy/
+.github/
+
+# Generated files.
+**/gen/
+dist/
+coverage/
+.vitest/
+pnpm-lock.yaml
+mise.lock

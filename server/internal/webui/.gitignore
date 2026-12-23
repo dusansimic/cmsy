@@ -1,0 +1,4 @@
+# The root .gitignore ignores every dist folder. Keep only the placeholder here.
+!dist/
+dist/*
+!dist/.gitkeep

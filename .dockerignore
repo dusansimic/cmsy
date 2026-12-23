@@ -1,0 +1,11 @@
+.git
+.github
+.data
+e2e
+**/node_modules
+**/dist
+**/coverage
+**/*.local
+**/.env
+**/.env.*
+server/bin

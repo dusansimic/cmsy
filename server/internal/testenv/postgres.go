@@ -1,0 +1,136 @@
+//go:build integration
+
+package testenv
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/dusansimic/cmsy/server/internal/db"
+)
+
+const (
+	postgresImage = "postgres:18"
+	template      = "cmsy_template"
+	// role is the login role of cmsy. It is not a superuser.
+	role     = "cmsy"
+	password = "cmsy-test-password"
+)
+
+type postgres struct{ address string }
+
+// url returns the connection string of a role for one database.
+func (p postgres) url(user, database string) string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(user, password),
+		Host:     p.address,
+		Path:     "/" + database,
+		RawQuery: "sslmode=disable",
+	}
+	return u.String()
+}
+
+// admin runs statements as the superuser.
+func (p postgres) admin(ctx context.Context, statements ...string) (err error) {
+	conn, err := pgx.Connect(ctx, p.url("postgres", "postgres"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, conn.Close(ctx)) }()
+	for _, statement := range statements {
+		if _, err := conn.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("%s: %w", statement, err)
+		}
+	}
+	return nil
+}
+
+var startPostgres = sync.OnceValues(func() (postgres, error) {
+	ctx := context.Background()
+	c, err := start(postgresImage,
+		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": password}),
+		testcontainers.WithExposedPorts("5432/tcp"),
+		testcontainers.WithCmd("postgres", "-c", "fsync=off"),
+		// The first start of the image does not listen on TCP until it is done.
+		testcontainers.WithWaitStrategy(wait.ForExec([]string{"pg_isready", "-h", "127.0.0.1", "-U", "postgres"})),
+	)
+	if err != nil {
+		return postgres{}, err
+	}
+	address, err := c.PortEndpoint(ctx, "5432/tcp", "")
+	if err != nil {
+		return postgres{}, err
+	}
+	p := postgres{address: address}
+
+	err = p.admin(ctx,
+		fmt.Sprintf("CREATE ROLE %s LOGIN CREATEROLE PASSWORD '%s'", role, password),
+		"CREATE DATABASE "+template,
+		fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s", template, role),
+	)
+	if err != nil {
+		return postgres{}, err
+	}
+	pool, err := db.Open(ctx, p.url(role, template))
+	if err != nil {
+		return postgres{}, err
+	}
+	defer pool.Close()
+	return p, db.Migrate(ctx, pool)
+})
+
+// Database returns the connection string of a new database that has all
+// migrations. The login role is not a superuser.
+func Database(t testing.TB) string {
+	t.Helper()
+	return createDatabase(t, template)
+}
+
+// EmptyDatabase is like Database, but without migrations.
+func EmptyDatabase(t testing.TB) string {
+	t.Helper()
+	return createDatabase(t, "template1")
+}
+
+func createDatabase(t testing.TB, from string) string {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := name("test_")
+	err = p.admin(t.Context(),
+		fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", database, from),
+		// CREATE DATABASE does not copy the rights on the template.
+		fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s", database, role),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.url(role, database)
+}
+
+// DropDatabase removes a database while it is in use.
+func DropDatabase(t testing.TB, databaseURL string) {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.admin(t.Context(), "DROP DATABASE "+pgx.Identifier{u.Path[1:]}.Sanitize()+" WITH (FORCE)"); err != nil {
+		t.Fatal(err)
+	}
+}

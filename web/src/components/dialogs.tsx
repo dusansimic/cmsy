@@ -43,17 +43,19 @@ interface Props {
   description?: ReactNode;
   onClose: () => void;
   returnFocus?: ReturnFocus;
+  /** For a dialog with a grid. */
+  wide?: boolean;
   children: ReactNode;
 }
 
 /** A dialog that is open while it is in the page. */
-export function ModalDialog({ title, description, onClose, returnFocus, children }: Props) {
+export function ModalDialog({ title, description, onClose, returnFocus, wide, children }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
         finalFocus={returnFocus}
-        className={`${contentClass} sm:max-w-md`}
+        className={`${contentClass} ${wide ? "grid-cols-[minmax(0,1fr)] sm:max-w-3xl" : "sm:max-w-md"}`}
       >
         <DialogHeader>
           <DialogTitle className="leading-snug wrap-anywhere">{title}</DialogTitle>

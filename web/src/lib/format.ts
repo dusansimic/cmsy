@@ -14,3 +14,20 @@ export function formatDateTime(date: Date): string {
 export function formatAgo(date: Date): string {
   return formatDistanceToNow(date, { addSuffix: true });
 }
+
+const sizeUnits = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
+
+/** For example "1.2 MB". */
+export function formatSize(bytes: number): string {
+  let size = bytes;
+  let unit = 0;
+  while (size >= 1000 && unit < sizeUnits.length - 1) {
+    size /= 1000;
+    unit++;
+  }
+  return new Intl.NumberFormat(undefined, {
+    style: "unit",
+    unit: sizeUnits[unit],
+    maximumFractionDigits: unit === 0 ? 0 : 1,
+  }).format(size);
+}

@@ -18,6 +18,13 @@ import (
 // DefaultListen is the listen address when CMSY_LISTEN is empty.
 const DefaultListen = ":8080"
 
+// The size of an upload in MB (1,000,000 bytes).
+const (
+	defaultMaxUploadMB = 100
+	// The S3 upload has at most 10,000 parts of 16 MiB.
+	maxMaxUploadMB = 100_000
+)
+
 const secretKeySize = 32
 
 // Config holds all settings of the server. It contains secrets: do not log it.
@@ -29,6 +36,8 @@ type Config struct {
 	S3          S3
 	// TrustedProxies are the proxies whose X-Forwarded-For header counts.
 	TrustedProxies []netip.Prefix
+	// MaxUpload is the largest size of an uploaded file in bytes.
+	MaxUpload int64
 }
 
 // S3 holds the object storage settings.
@@ -57,6 +66,7 @@ func Load(getenv func(string) string) (Config, error) {
 			Region:    getenv("S3_REGION"),
 		},
 		TrustedProxies: r.trustedProxies(),
+		MaxUpload:      r.maxUpload(),
 	}
 	cfg.S3.Endpoint, cfg.S3.Secure = r.s3Endpoint()
 
@@ -165,6 +175,19 @@ func (r *reader) secretKey() []byte {
 	}
 	r.fail("CMSY_SECRET_KEY", "must be 32 bytes in base64 or hex, for example the output of: openssl rand -base64 32")
 	return nil
+}
+
+func (r *reader) maxUpload() int64 {
+	v := r.getenv("CMSY_MAX_UPLOAD_MB")
+	if v == "" {
+		return defaultMaxUploadMB * 1_000_000
+	}
+	mb, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || mb < 1 || mb > maxMaxUploadMB {
+		r.fail("CMSY_MAX_UPLOAD_MB", "must be a number from 1 to 100000")
+		return 0
+	}
+	return mb * 1_000_000
 }
 
 // trustedProxies reads a list of CIDRs or addresses, separated by commas.

@@ -4,6 +4,7 @@ package cmsy.v1;
 
 import "buf/validate/validate.proto";
 import "cmsy/v1/access.proto";
+import "cmsy/v1/media.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -21,6 +22,7 @@ import "google/protobuf/timestamp.proto";
 //   date: "2026-12-31"; date_time: RFC 3339, "2026-12-31T10:00:00Z"
 //   select with multiple: list of strings
 //   relation: ID of the entry; with multiple a list of IDs
+//   media: ID of the asset; with multiple a list of IDs
 service EntryService {
   rpc ListEntries(ListEntriesRequest) returns (ListEntriesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -145,6 +147,8 @@ message Entry {
   string updated_by_name = 17;
   // Not set if the entry was never published.
   google.protobuf.Timestamp first_published_at = 18;
+  // The assets that the values of both versions use.
+  repeated Asset related_assets = 19;
 }
 
 // EntryVersion has the values of all visible fields and languages.
@@ -178,8 +182,10 @@ enum FieldErrorKind {
   FIELD_ERROR_KIND_OPTION = 9;
   // Another entry has the value. See entry_id.
   FIELD_ERROR_KIND_NOT_UNIQUE = 10;
-  // The linked entry does not exist or has another type.
+  // The linked entry or asset does not exist, or the entry has another type.
   FIELD_ERROR_KIND_TARGET = 11;
+  // The field does not accept this kind of file.
+  FIELD_ERROR_KIND_ASSET_KIND = 12;
 }
 
 message FieldError {

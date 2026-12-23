@@ -1,4 +1,4 @@
-import { expect, heading, test } from "../fixtures.ts";
+import { expect, heading, test, visit } from "../fixtures.ts";
 import type { Page } from "@playwright/test";
 
 declare global {
@@ -15,7 +15,7 @@ test("shows the version of the server", async ({ page, request }) => {
   const info: { version: string } = await response.json();
   expect(info.version).toBeTruthy();
 
-  await page.goto("/");
+  await visit(page, "/");
 
   await expect(heading(page, "Welcome to cmsy")).toBeVisible();
   await expect(version(page)).toHaveText(info.version);
@@ -36,7 +36,7 @@ test("has no console errors and no CSP violations", async ({ page }) => {
     });
   });
 
-  await page.goto("/");
+  await visit(page, "/");
   await expect(version(page)).toBeVisible();
   // Fonts and the icon can load after the content.
   await page.waitForLoadState("networkidle");
@@ -45,7 +45,7 @@ test("has no console errors and no CSP violations", async ({ page }) => {
 });
 
 test("shows the not-found page for an unknown address", async ({ page }) => {
-  await page.goto("/there/is/no/page");
+  await visit(page, "/there/is/no/page");
   await expect(heading(page, "Page not found")).toBeVisible();
 
   await page.getByRole("link", { name: "Go to the start page" }).click();

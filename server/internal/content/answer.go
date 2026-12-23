@@ -14,6 +14,7 @@ import (
 
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
+	"github.com/dusansimic/cmsy/server/internal/media"
 )
 
 var statuses = map[string]cmsyv1.EntryStatus{
@@ -119,7 +120,7 @@ func (w *work) versionMessage(v *version) (*cmsyv1.EntryVersion, error) {
 
 // entryMessage reads the full entry. The transaction must hold the entry, so
 // that the parts agree.
-func (w *work) entryMessage(ctx context.Context, id uuid.UUID) (*cmsyv1.Entry, error) {
+func (w *work) entryMessage(ctx context.Context, user caller, id uuid.UUID) (*cmsyv1.Entry, error) {
 	doc, t, err := w.entry(ctx, id, forRead)
 	if err != nil {
 		return nil, err
@@ -139,6 +140,11 @@ func (w *work) entryMessage(ctx context.Context, id uuid.UUID) (*cmsyv1.Entry, e
 	if err != nil {
 		return nil, err
 	}
+	assets, err := media.Describe(ctx, w.tx, media.Viewer{Tenant: w.tenant, User: user.id, Editor: user.editor},
+		w.types, w.languages, assetIDs(t, versions[draft], versions[published]))
+	if err != nil {
+		return nil, err
+	}
 	ids := []*uuid.UUID{doc.CreatedBy, doc.UpdatedBy, doc.ReadyBy, doc.ReviewNoteBy}
 	for _, r := range related {
 		ids = append(ids, r.updatedBy)
@@ -149,6 +155,7 @@ func (w *work) entryMessage(ctx context.Context, id uuid.UUID) (*cmsyv1.Entry, e
 	}
 
 	out := &cmsyv1.Entry{
+		RelatedAssets:    assets,
 		Id:               doc.ID.String(),
 		TypeId:           t.ID.String(),
 		Revision:         doc.Revision,

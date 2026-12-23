@@ -1,8 +1,8 @@
-import { createUser, expect, fillLogin, heading, tabTo, test, unique } from "../fixtures.ts";
+import { createUser, expect, fillLogin, heading, tabTo, test, unique, visit } from "../fixtures.ts";
 
 test("creates a tenant with the keyboard only", async ({ adminPage: page }) => {
   const id = unique();
-  await page.goto("/admin");
+  await visit(page, "/admin");
   const add = page.getByRole("button", { name: "New tenant" });
   await tabTo(page, add);
   await page.keyboard.press("Enter");
@@ -23,7 +23,7 @@ test("creates a tenant with the keyboard only", async ({ adminPage: page }) => {
 test("changes the slug of a tenant", async ({ adminPage, page, api, tenant }) => {
   const user = await createUser(api, tenant);
   const slug = `renamed-${unique()}`;
-  await adminPage.goto(`/admin/tenants/${tenant.slug}`);
+  await visit(adminPage, `/admin/tenants/${tenant.slug}`);
   await adminPage.getByLabel("Slug").fill(slug);
   await expect(adminPage.getByRole("alert").getByText("The addresses change")).toBeVisible();
 
@@ -31,15 +31,15 @@ test("changes the slug of a tenant", async ({ adminPage, page, api, tenant }) =>
 
   await expect(adminPage.getByText("The tenant is saved.")).toBeVisible();
   await expect(adminPage).toHaveURL(`/admin/tenants/${slug}`);
-  await page.goto(`/t/${tenant.slug}/login`);
+  await visit(page, `/t/${tenant.slug}/login`);
   await expect(heading(page, "Unknown site")).toBeVisible();
-  await page.goto(`/t/${slug}/login`);
+  await visit(page, `/t/${slug}/login`);
   await fillLogin(page, user.email);
   await expect(heading(page, `Welcome, ${user.name}`)).toBeVisible();
 });
 
 test("deletes a tenant", async ({ adminPage: page, tenant }) => {
-  await page.goto(`/admin/tenants/${tenant.slug}`);
+  await visit(page, `/admin/tenants/${tenant.slug}`);
   await page.getByRole("button", { name: "Delete tenant" }).click();
   const dialog = page.getByRole("dialog", { name: `Delete ${tenant.name}?` });
   await dialog.getByLabel(/Type the slug/).fill("another-slug");
@@ -52,6 +52,6 @@ test("deletes a tenant", async ({ adminPage: page, tenant }) => {
   await expect(page.getByText(`The tenant ${tenant.name} is deleted.`)).toBeVisible();
   await expect(page).toHaveURL("/admin");
   await expect(page.getByRole("link", { name: tenant.name })).toBeHidden();
-  await page.goto(`/t/${tenant.slug}/login`);
+  await visit(page, `/t/${tenant.slug}/login`);
   await expect(heading(page, "Unknown site")).toBeVisible();
 });

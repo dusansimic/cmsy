@@ -6,8 +6,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import type { AssetKind } from "@/gen/cmsy/v1/media_pb";
 import { type ContentType, TextFormat } from "@/gen/cmsy/v1/schema_pb";
 import { apiName } from "@/lib/slug";
+import { assetKinds, kindKey } from "../media/asset-kinds";
 import {
   apiNamePattern,
   decimalPattern,
@@ -92,6 +94,45 @@ function FormatSelect({
         </NativeSelectOption>
       </NativeSelect>
     </Field>
+  );
+}
+
+/** The kinds of files of a media field. */
+function AcceptedKinds({
+  value,
+  onChange,
+}: {
+  value: AssetKind[];
+  onChange: (value: AssetKind[]) => void;
+}) {
+  const { t } = useTranslation();
+  const help = useId();
+
+  return (
+    <fieldset aria-describedby={help} className="space-y-2">
+      <legend className="mb-2 font-medium">{t("fieldDialog.accepts")}</legend>
+      {assetKinds.map((kind) => (
+        <label key={kind} className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={value.includes(kind)}
+            onChange={(event) =>
+              // Always in the same order, so that a change and its undo are equal.
+              onChange(
+                assetKinds.filter((other) =>
+                  other === kind ? event.target.checked : value.includes(other),
+                ),
+              )
+            }
+          />
+          {t(`media.kinds.${kindKey(kind)}`)}
+        </label>
+      ))}
+      <p id={help} className="text-muted-foreground">
+        {t("fieldDialog.acceptsHelp")}
+      </p>
+    </fieldset>
   );
 }
 
@@ -581,6 +622,28 @@ export function FieldDialog({
                         </>
                       );
                     }
+                    case "media":
+                      return (
+                        <>
+                          <form.AppField name="multiple">
+                            {(control) => (
+                              <control.CheckboxField
+                                label={t("fieldDialog.multipleFiles")}
+                                help={t("fieldDialog.multipleEntriesHelp")}
+                                disabled={saved !== undefined}
+                              />
+                            )}
+                          </form.AppField>
+                          <form.Field name="accepts">
+                            {(control) => (
+                              <AcceptedKinds
+                                value={control.state.value}
+                                onChange={control.handleChange}
+                              />
+                            )}
+                          </form.Field>
+                        </>
+                      );
                     case "richText":
                     case "boolean":
                     case "date":

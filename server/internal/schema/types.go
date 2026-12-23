@@ -4,7 +4,8 @@
 // The values of the entries of a type are in the table c_{name}, one row for
 // each document and state. A type with a translated field also has the table
 // l_{name}, with one row for each language that the entry has in that state.
-// Relation fields with more than one target are rows of the table links.
+// Relation and media fields with more than one target are rows of the table
+// links.
 package schema
 
 import (
@@ -37,6 +38,19 @@ const (
 	DateTime FieldKind = "date_time"
 	Select   FieldKind = "select"
 	Relation FieldKind = "relation"
+	Media    FieldKind = "media"
+)
+
+// AssetKind is the kind of a file of the media library.
+type AssetKind string
+
+// The kinds of assets. The table assets and the settings of media fields have
+// them.
+const (
+	AssetImage AssetKind = "image"
+	AssetVideo AssetKind = "video"
+	AssetAudio AssetKind = "audio"
+	AssetFile  AssetKind = "file"
 )
 
 // ContentType is a type as it is stored, and also the type that a client
@@ -93,10 +107,13 @@ type Settings struct {
 	MaxDecimal string `json:"max_decimal,omitempty"`
 	// Options is for select.
 	Options []Option `json:"options,omitempty"`
-	// Multiple is for select and relation.
+	// Multiple is for select, relation and media.
 	Multiple bool `json:"multiple,omitempty"`
 	// Target is the ID of the target type of a relation.
 	Target uuid.UUID `json:"target,omitzero"`
+	// Kinds are the kinds of assets that a media field accepts, in a fixed
+	// order. Empty accepts all.
+	Kinds []AssetKind `json:"kinds,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -159,5 +176,18 @@ func (f Field) IsRequired() bool { return f.Required && !f.Hidden }
 // IsUnique tells if two entries cannot have the same value.
 func (f Field) IsUnique() bool { return f.Kind == Slug || f.Kind == Text && f.Settings.Unique }
 
-// ManyRelation tells if the values of the field are rows of the table links.
-func (f Field) ManyRelation() bool { return f.Kind == Relation && f.Settings.Multiple }
+// Linked tells if the values of the field are rows of the table links.
+func (f Field) Linked() bool { return (f.Kind == Relation || f.Kind == Media) && f.Settings.Multiple }
+
+// LinkColumn is the column of the table links that has the targets of the field.
+func (f Field) LinkColumn() string {
+	if f.Kind == Media {
+		return "target_asset"
+	}
+	return "target_id"
+}
+
+// Accepts tells if a media field takes an asset of the kind.
+func (f Field) Accepts(kind AssetKind) bool {
+	return len(f.Settings.Kinds) == 0 || slices.Contains(f.Settings.Kinds, kind)
+}

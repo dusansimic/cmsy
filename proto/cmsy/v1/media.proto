@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+enum AssetKind {
+  ASSET_KIND_UNSPECIFIED = 0;
+  // JPEG, PNG, WebP, AVIF, GIF and SVG.
+  ASSET_KIND_IMAGE = 1;
+  ASSET_KIND_VIDEO = 2;
+  ASSET_KIND_AUDIO = 3;
+  // All other files. The browser downloads them, except PDF.
+  ASSET_KIND_FILE = 4;
+}
+
+// FocusPoint is the most important point of a picture. A website can use it to
+// cut the picture. 0,0 is the top left corner and 1,1 the bottom right corner.
+message FocusPoint {
+  double x = 1 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+  double y = 2 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+}
+
+message AltText {
+  string locale = 1 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+  string text = 2 [(buf.validate.field).string = {
+    max_len: 500
+    pattern: "^[^\\x00]*$"
+  }];
+}
+
+// Asset is a file in the media library.
+message Asset {
+  string id = 1;
+  // Goes up with each new file.
+  int32 version = 2;
+  // Goes up with each change of the asset.
+  int64 revision = 3;
+  AssetKind kind = 4;
+  string file_name = 5;
+  // From the content of the file, for example "image/jpeg".
+  string mime_type = 6;
+  int64 size = 7;
+  // In pixels, after the rotation of the camera. 0 if not known.
+  int32 width = 8;
+  int32 height = 9;
+  // The address of the file, without the host. It changes with each version:
+  // /media/{tenant key}/{asset id}/{version}-{start of the file ID}/{file name}.
+  // The file ID is random, so an address never names another file, also after a
+  // restore of an older database. A picture that can be resized takes ?w= and
+  // &format=, for example "?w=640&format=webp".
+  string url = 10;
+  // True if the server can resize the picture. False for SVG, for animations,
+  // and for other files.
+  bool resizable = 11;
+  // A very small picture as a data: address, to show while the picture loads.
+  string placeholder = 12;
+  FocusPoint focus = 13;
+  // Only visible languages.
+  repeated AltText alt_texts = 14;
+  google.protobuf.Timestamp created_at = 15;
+  // The user who uploaded the first version.
+  string created_by_name = 16;
+  bool mine = 17;
+  // True if the caller can change, replace or delete the asset now. A used
+  // asset can never be deleted.
+  bool can_change = 18;
+  bool in_use = 19;
+}

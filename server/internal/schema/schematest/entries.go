@@ -64,7 +64,7 @@ func columnType(f schema.Field) string {
 		return "date"
 	case schema.DateTime:
 		return "timestamp with time zone"
-	case schema.Relation:
+	case schema.Relation, schema.Media:
 		if f.Settings.Multiple {
 			return ""
 		}
@@ -152,11 +152,15 @@ func insertLinks(
 ) error {
 	for _, f := range t.Fields {
 		targets, ok := values[f.Name].([]uuid.UUID)
-		if !ok || !f.ManyRelation() {
+		if !ok || !f.Linked() {
 			continue
 		}
+		column := "target_id"
+		if f.Kind == schema.Media {
+			column = "target_asset"
+		}
 		for position, target := range targets {
-			_, err := tx.Exec(ctx, `INSERT INTO links (source_id, state, field_id, locale, position, target_id)
+			_, err := tx.Exec(ctx, `INSERT INTO links (source_id, state, field_id, locale, position, `+column+`)
 				VALUES ($1, $2, $3, $4, $5, $6)`, source, state, f.ID, locale, position, target)
 			if err != nil {
 				return fmt.Errorf("insert a link: %w", err)
@@ -206,7 +210,8 @@ func ReadEntries(ctx context.Context, tx pgx.Tx, t schema.ContentType) (map[uuid
 		}
 	}
 
-	rows, err := tx.Query(ctx, `SELECT k.source_id, k.state, k.field_id, coalesce(k.locale, ''), k.target_id
+	rows, err := tx.Query(ctx, `SELECT k.source_id, k.state, k.field_id, coalesce(k.locale, ''),
+			coalesce(k.target_id, k.target_asset), k.target_asset IS NOT NULL
 		FROM links k JOIN documents d ON d.id = k.source_id WHERE d.type_id = $1
 		ORDER BY k.source_id, k.state, k.field_id, k.locale, k.position`, t.ID)
 	if err != nil {
@@ -215,11 +220,12 @@ func ReadEntries(ctx context.Context, tx pgx.Tx, t schema.ContentType) (map[uuid
 	var (
 		source, field, target uuid.UUID
 		state, locale         string
+		asset                 bool
 	)
-	_, err = pgx.ForEachRow(rows, []any{&source, &state, &field, &locale, &target}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&source, &state, &field, &locale, &target, &asset}, func() error {
 		f, ok := t.Field(field)
 		s := get(source, state)
-		if !ok || !f.ManyRelation() || f.Translated != (locale != "") {
+		if !ok || !f.Linked() || f.Translated != (locale != "") || asset != (f.Kind == schema.Media) {
 			return fmt.Errorf("a link of the field %s does not match the definition", field)
 		}
 		if s == nil {

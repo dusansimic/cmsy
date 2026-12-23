@@ -38,8 +38,9 @@ type column struct {
 	unique     bool
 	// empty is the value that the column does not accept, because "no value" is
 	// always NULL.
-	empty    string
-	relation bool
+	empty string
+	// references is the table of a column with an ID, else empty.
+	references string
 }
 
 // columnOf returns false for a field without a column.
@@ -72,7 +73,12 @@ func columnOf(f Field) (column, bool) {
 		if f.Settings.Multiple {
 			return column{}, false
 		}
-		c.sqlType, c.relation = "uuid", true
+		c.sqlType, c.references = "uuid", "documents"
+	case Media:
+		if f.Settings.Multiple {
+			return column{}, false
+		}
+		c.sqlType, c.references = "uuid", "assets"
 	}
 	return c, true
 }
@@ -149,9 +155,9 @@ func primaryKey(typeID uuid.UUID, table string) string {
 }
 
 func (d *ddl) addColumn(table string, c column) {
-	if c.relation {
-		d.add("ALTER TABLE %s ADD COLUMN %s %s CONSTRAINT %s REFERENCES documents",
-			table, quote(c.name), c.sqlType, quote(objectName(c.id, "fk")))
+	if c.references != "" {
+		d.add("ALTER TABLE %s ADD COLUMN %s %s CONSTRAINT %s REFERENCES %s",
+			table, quote(c.name), c.sqlType, quote(objectName(c.id, "fk")), c.references)
 		return
 	}
 	d.add("ALTER TABLE %s ADD COLUMN %s %s", table, quote(c.name), c.sqlType)
@@ -227,7 +233,7 @@ func columnChange(current *ContentType, next ContentType, locale string) ddl {
 		if o.unique && (gone || !n.unique) {
 			d.add("DROP INDEX %s", quote(objectName(o.id, "unique")))
 		}
-		if o.relation && moved {
+		if o.references != "" && moved {
 			d.add("DROP INDEX %s", quote(objectName(o.id, "idx")))
 		}
 	}
@@ -337,8 +343,8 @@ func columnChange(current *ContentType, next ContentType, locale string) ddl {
 		if n.unique && (fresh || !o.unique) {
 			d.addUnique(t, n)
 		}
-		// For the search of entries that use an entry.
-		if n.relation && fresh {
+		// For the search of entries that use an entry or an asset.
+		if n.references != "" && fresh {
 			d.add("CREATE INDEX %s ON %s (%s)", quote(objectName(n.id, "idx")), t, quote(n.name))
 		}
 	}
@@ -355,17 +361,17 @@ func turnsTranslationOn(current, next ContentType) bool {
 	return false
 }
 
-// moveLinks changes the links of relation fields whose translation changes.
+// moveLinks changes the links of the fields whose translation changes.
 func (d *ddl) moveLinks(current, next ContentType, lang, locale string) {
 	for _, f := range next.Fields {
 		before, ok := current.Field(f.ID)
-		if !ok || !f.ManyRelation() || before.Translated == f.Translated {
+		if !ok || !f.Linked() || before.Translated == f.Translated {
 			continue
 		}
 		if f.Translated {
 			args := pgx.NamedArgs{"field": f.ID}
-			d.with(args, `INSERT INTO links (source_id, state, field_id, locale, position, target_id)
-	SELECT k.source_id, k.state, k.field_id, l.locale, k.position, k.target_id
+			d.with(args, `INSERT INTO links (source_id, state, field_id, locale, position, target_id, target_asset)
+	SELECT k.source_id, k.state, k.field_id, l.locale, k.position, k.target_id, k.target_asset
 	FROM links k JOIN %s l ON l.doc_id = k.source_id AND l.state = k.state
 	WHERE k.field_id = @field AND k.locale IS NULL`, lang)
 			d.with(args, "DELETE FROM links WHERE field_id = @field AND locale IS NULL")

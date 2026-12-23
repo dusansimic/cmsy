@@ -7,6 +7,7 @@ package platformdb
 
 import (
 	"context"
+	"time"
 
 	"uuid"
 )
@@ -23,6 +24,49 @@ func (q *Queries) CountTenantTables(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteFinishedAttempts = `-- name: DeleteFinishedAttempts :execrows
+DELETE FROM platform.login_attempts WHERE expires_at <= $1
+`
+
+func (q *Queries) DeleteFinishedAttempts(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFinishedAttempts, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFinishedInvites = `-- name: DeleteFinishedInvites :execrows
+DELETE FROM platform.invites WHERE expires_at <= $1
+`
+
+func (q *Queries) DeleteFinishedInvites(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFinishedInvites, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteFinishedSessions = `-- name: DeleteFinishedSessions :execrows
+
+DELETE FROM platform.sessions WHERE expires_at <= $1 OR last_used_at <= $2
+`
+
+type DeleteFinishedSessionsParams struct {
+	Now       time.Time
+	IdleSince time.Time
+}
+
+// The daily job. A request also removes some of these rows, but only by chance.
+func (q *Queries) DeleteFinishedSessions(ctx context.Context, arg DeleteFinishedSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFinishedSessions, arg.Now, arg.IdleSince)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteUnfinishedTenant = `-- name: DeleteUnfinishedTenant :one

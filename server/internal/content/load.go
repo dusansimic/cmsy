@@ -4,6 +4,7 @@ package content
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"uuid"
 
@@ -69,7 +70,7 @@ func (w *work) loadRows(
 	}
 	var read []schema.Field
 	for _, f := range fields {
-		if !f.ManyRelation() {
+		if !f.Linked() {
 			read = append(read, f)
 			columns = append(columns, selectColumn(f, alias))
 		}
@@ -108,15 +109,15 @@ func (w *work) loadRows(
 	return err
 }
 
-// loadLinks adds the targets of the relations with many targets.
+// loadLinks adds the targets of the fields with many targets.
 func (w *work) loadLinks(
 	ctx context.Context, t schema.ContentType, id uuid.UUID, states []string, out map[state]*version,
 ) error {
-	if !slices.ContainsFunc(t.Fields, func(f schema.Field) bool { return f.ManyRelation() && !f.Hidden }) {
+	if !slices.ContainsFunc(t.Fields, func(f schema.Field) bool { return f.Linked() && !f.Hidden }) {
 		return nil
 	}
 	ds := postgres.From("links").
-		Select("state", "field_id", goqu.COALESCE(goqu.C("locale"), ""), "target_id").
+		Select("state", "field_id", goqu.COALESCE(goqu.C("locale"), ""), goqu.COALESCE(goqu.C("target_id"), goqu.C("target_asset"))).
 		Where(goqu.C("source_id").Eq(id), goqu.C("state").In(states)).
 		Order(goqu.C("state").Asc(), goqu.C("field_id").Asc(), goqu.C("locale").Asc(), goqu.C("position").Asc())
 	_, err := collect(ctx, w.tx, ds, func(row pgx.CollectableRow) (struct{}, error) {
@@ -129,7 +130,7 @@ func (w *work) loadLinks(
 		}
 		f, ok := t.Field(field)
 		v := out[state(name)]
-		if !ok || f.Hidden || !f.ManyRelation() || f.Translated != (locale != "") || v == nil {
+		if !ok || f.Hidden || !f.Linked() || f.Translated != (locale != "") || v == nil {
 			return struct{}{}, nil
 		}
 		into := v.shared
@@ -177,6 +178,50 @@ func targets(t schema.ContentType, versions ...*version) map[uuid.UUID][]uuid.UU
 			for _, locale := range v.locales {
 				add(f, locale[f.ID])
 			}
+		}
+	}
+	return out
+}
+
+// assetIDs gives the assets that the values have, each one time.
+func assetIDs(t schema.ContentType, versions ...*version) []uuid.UUID {
+	var out []uuid.UUID
+	for _, v := range versions {
+		if v == nil {
+			continue
+		}
+		for _, f := range t.Fields {
+			if f.Kind != schema.Media || f.Hidden {
+				continue
+			}
+			for _, row := range append(slices.Collect(maps.Values(v.locales)), v.shared) {
+				for _, id := range idsOf(row[f.ID]) {
+					if !slices.Contains(out, id) {
+						out = append(out, id)
+					}
+				}
+			}
+		}
+	}
+	// The values of the languages have no order.
+	slices.SortFunc(out, uuid.UUID.Compare)
+	return out
+}
+
+// idsOf reads the ID or the list of IDs of a JSON value.
+func idsOf(value any) []uuid.UUID {
+	list, ok := value.([]any)
+	if !ok {
+		list = []any{value}
+	}
+	var out []uuid.UUID
+	for _, item := range list {
+		text, ok := item.(string)
+		if !ok {
+			continue
+		}
+		if id, err := uuid.Parse(text); err == nil {
+			out = append(out, id)
 		}
 	}
 	return out

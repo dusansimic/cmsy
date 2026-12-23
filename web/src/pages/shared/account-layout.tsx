@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { LogOut } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useNavigate } from "react-router";
 import { isSignedOut } from "@/api/errors";
@@ -15,6 +15,7 @@ import { type GetMeResponse, ProfileService } from "@/gen/cmsy/v1/profile_pb";
 import { homePath, loginPath } from "@/lib/paths";
 import { useNoticeStore } from "@/stores/notices";
 import { dropEdits, saveEdits } from "../tenant/entries/unsaved";
+import { claimUploads, dropUploads, hasRunningUploads } from "../tenant/media/upload-store";
 import { MeContext, useMe } from "./me";
 
 /** Sign out waits this long for a save, before it asks about the edits. */
@@ -31,11 +32,13 @@ function SignOut() {
   const { tenant, user } = useMe();
   const owner = [tenant?.slug ?? "", user?.id ?? ""] as const;
   const [saving, setSaving] = useState(false);
-  const [asking, setAsking] = useState<HTMLElement>();
+  const [asking, setAsking] = useState<{ button: HTMLElement; uploads: boolean }>();
 
   const signOut = async () => {
     await logout.mutateAsync({});
     dropEdits(...owner);
+    // The list has the names of the files of this user.
+    dropUploads(owner[0]);
     // Leave the page first, so that it does not load the data again.
     await navigate(loginPath(scope));
     scopes.reset();
@@ -46,8 +49,9 @@ function SignOut() {
     const late = new Promise<boolean>((resolve) => setTimeout(resolve, saveWaitMs, false));
     const saved = await Promise.race([saveEdits(...owner), late]);
     setSaving(false);
-    if (!saved) {
-      setAsking(button);
+    const uploading = hasRunningUploads(owner[0]);
+    if (!saved || uploading) {
+      setAsking({ button, uploads: saved });
       return;
     }
     await signOut().catch((error: unknown) => show(errorText(error)));
@@ -67,12 +71,12 @@ function SignOut() {
       </Button>
       {asking && (
         <ConfirmDialog
-          title={t("signOutUnsaved.title")}
-          description={t("signOutUnsaved.text")}
+          title={t(asking.uploads ? "signOutUploads.title" : "signOutUnsaved.title")}
+          description={t(asking.uploads ? "signOutUploads.text" : "signOutUnsaved.text")}
           confirmLabel={t("signOutUnsaved.confirm")}
           onConfirm={signOut}
           onClose={() => setAsking(undefined)}
-          returnFocus={returnFocusTo(asking)}
+          returnFocus={returnFocusTo(asking.button)}
         />
       )}
     </>
@@ -87,6 +91,17 @@ function SignOut() {
 export function AccountLayout({ nav }: { nav: (me: GetMeResponse) => NavItem[] }) {
   const scope = useScope();
   const me = useQuery(ProfileService.method.getMe);
+  const tenant = me.data?.tenant?.slug;
+  const user = me.data?.user?.id;
+  const maxBytes = Number(me.data?.maxUploadBytes ?? 0);
+  const { refetch } = me;
+
+  useEffect(() => {
+    if (tenant && user) {
+      // Without a session, this call goes to the login page.
+      claimUploads(tenant, user, maxBytes, () => void refetch());
+    }
+  }, [tenant, user, maxBytes, refetch]);
 
   if (!me.data) {
     return (

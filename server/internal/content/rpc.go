@@ -13,6 +13,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
+	"github.com/dusansimic/cmsy/server/internal/media"
 	"github.com/dusansimic/cmsy/server/internal/rpcerr"
 	"github.com/dusansimic/cmsy/server/internal/schema"
 )
@@ -21,9 +22,11 @@ import (
 const usesPage = 50
 
 // Register adds the service of this package to the server. The access rules of
-// the methods are in the proto file.
-func Register(rpc *connect.Server, database *db.DB) {
-	cmsyv1connect.RegisterEntryServiceHandler(rpc, entryService{NewService(database)})
+// the methods are in the proto file. It returns the Service.
+func Register(rpc *connect.Server, database *db.DB) *Service {
+	service := NewService(database)
+	cmsyv1connect.RegisterEntryServiceHandler(rpc, entryService{service})
+	return service
 }
 
 type entryService struct{ content *Service }
@@ -72,7 +75,7 @@ func (s entryService) change(
 		if err := fn(w, user, id); err != nil {
 			return err
 		}
-		entry, err = w.entryMessage(ctx, id)
+		entry, err = w.entryMessage(ctx, user, id)
 		return err
 	})
 	return entry, err
@@ -92,7 +95,7 @@ func (s entryService) GetEntry(
 	ctx context.Context, req *cmsyv1.GetEntryRequest,
 ) (*cmsyv1.GetEntryResponse, error) {
 	var entry *cmsyv1.Entry
-	err := s.run(ctx, func(w *work, _ caller) error {
+	err := s.run(ctx, func(w *work, user caller) error {
 		text := req.GetId()
 		if single := req.GetSingleTypeId(); single != "" {
 			typeID, err := parseID(single)
@@ -116,7 +119,7 @@ func (s entryService) GetEntry(
 		if err != nil {
 			return err
 		}
-		entry, err = w.entryMessage(ctx, id)
+		entry, err = w.entryMessage(ctx, user, id)
 		return err
 	})
 	if err != nil {
@@ -144,7 +147,7 @@ func (s entryService) CreateEntry(
 		if err != nil {
 			return err
 		}
-		entry, err = w.entryMessage(ctx, id)
+		entry, err = w.entryMessage(ctx, user, id)
 		return err
 	})
 	if err != nil {
@@ -198,37 +201,75 @@ func (s entryService) ListEntryUses(
 		if err != nil {
 			return err
 		}
-		sources := map[uuid.UUID][]uuid.UUID{}
-		for _, x := range found {
-			if x.typeID != nil {
-				sources[*x.typeID] = append(sources[*x.typeID], x.source)
-			}
+		res.Total = total
+		res.Uses, err = w.useMessages(ctx, found)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// useMessages gives the messages of uses. It shows also entries of hidden types,
+// because they stop a deletion.
+func (w *work) useMessages(ctx context.Context, found []use) ([]*cmsyv1.EntryUse, error) {
+	sources := map[uuid.UUID][]uuid.UUID{}
+	for _, x := range found {
+		if x.typeID != nil {
+			sources[*x.typeID] = append(sources[*x.typeID], x.source)
 		}
-		// Also entries of hidden types, because they stop the deletion.
-		rows, err := w.summaries(ctx, sources)
+	}
+	rows, err := w.summaries(ctx, sources)
+	if err != nil {
+		return nil, err
+	}
+	var ids []*uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, r.updatedBy)
+	}
+	users, err := w.userNames(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	var out []*cmsyv1.EntryUse
+	for _, x := range found {
+		r, ok := rows[x.source]
+		if !ok {
+			continue
+		}
+		out = append(out, &cmsyv1.EntryUse{
+			Entry: w.summary(r, users), FieldLabel: w.fieldLabel(x.field),
+			InDraft: x.inDraft, InPublished: x.inPublished,
+		})
+	}
+	return out, nil
+}
+
+// AssetUses tells which entries use the asset. Package media needs it.
+func (s *Service) AssetUses(
+	ctx context.Context, tenant db.Tenant, id uuid.UUID,
+) (*cmsyv1.ListAssetUsesResponse, error) {
+	res := &cmsyv1.ListAssetUsesResponse{}
+	err := s.do(ctx, tenant, func(w *work) error {
+		exists, err := w.q.AssetExists(ctx, id)
+		if err != nil {
+			return fmt.Errorf("find the asset: %w", err)
+		}
+		if !exists {
+			return rpcerr.NotFound("asset")
+		}
+		found, total, err := media.Uses(ctx, w.tx, w.types, id, usesPage)
 		if err != nil {
 			return err
 		}
-		var ids []*uuid.UUID
-		for _, r := range rows {
-			ids = append(ids, r.updatedBy)
-		}
-		users, err := w.userNames(ctx, ids...)
-		if err != nil {
-			return err
+		uses := make([]use, len(found))
+		for i, x := range found {
+			uses[i] = use{source: x.Entry, typeID: x.Type, field: x.Field, inDraft: x.InDraft, inPublished: x.InPublished}
 		}
 		res.Total = total
-		for _, x := range found {
-			r, ok := rows[x.source]
-			if !ok {
-				continue
-			}
-			res.Uses = append(res.Uses, &cmsyv1.EntryUse{
-				Entry: w.summary(r, users), FieldLabel: w.fieldLabel(x.field),
-				InDraft: x.inDraft, InPublished: x.inPublished,
-			})
-		}
-		return nil
+		res.Uses, err = w.useMessages(ctx, uses)
+		return err
 	})
 	if err != nil {
 		return nil, err

@@ -20,6 +20,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
+	"github.com/dusansimic/cmsy/server/internal/media"
 	"github.com/dusansimic/cmsy/server/internal/schema"
 	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/tenants"
@@ -49,18 +50,29 @@ type handlerConfig struct {
 	trustedProxies []netip.Prefix
 	// secrets can be nil in tests that use no login provider.
 	secrets *secret.Box
+	// auth and media can be nil in tests, which then use no database.
+	auth  *auth.Auth
+	media *media.Library
 }
 
 // newRPCServer registers all RPC services. It also returns the handler of the
 // return from a login provider, which is not an RPC.
 func newRPCServer(cfg handlerConfig) (*connect.Server, http.Handler) {
-	authz := auth.New(cfg.db, cfg.publicURL, cfg.trustedProxies)
+	authz := cfg.auth
+	if authz == nil {
+		authz = auth.New(cfg.db, cfg.publicURL, cfg.trustedProxies)
+	}
+	library := cfg.media
+	if library == nil {
+		library = media.New(cfg.db, nil, authz, 0)
+	}
 	rpc := connect.NewServer(authz.Interceptor, validateRequests)
 	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
-	callback := users.Register(rpc, cfg.db, authz, cfg.publicURL, cfg.secrets)
+	callback := users.Register(rpc, cfg.db, authz, cfg.publicURL, cfg.secrets, library.MaxUpload())
 	tenants.Register(rpc, cfg.db)
 	schema.Register(rpc, cfg.db)
-	content.Register(rpc, cfg.db)
+	entries := content.Register(rpc, cfg.db)
+	library.Register(rpc, entries)
 	return rpc, callback
 }
 
@@ -76,6 +88,9 @@ func newHandler(cfg handlerConfig) (http.Handler, error) {
 		}))
 
 	mux := http.NewServeMux()
+	if cfg.media != nil {
+		cfg.media.Routes(mux)
+	}
 	mux.Handle("/rpc/", noStore(http.StripPrefix("/rpc", rpcMux)))
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle(users.CallbackRoute, noStore(callback))

@@ -55,7 +55,7 @@ func tooLong(limit int) *problem {
 // the other rules of the field.
 //
 // The arguments are: string, []string (select with many values), []byte (rich
-// text), int64, bool, time.Time, uuid.UUID and []uuid.UUID (relations).
+// text), int64, bool, time.Time, uuid.UUID and []uuid.UUID (relations and media).
 func decode(f schema.Field, value any) (any, *problem) {
 	if value == nil {
 		return nil, nil
@@ -72,7 +72,7 @@ func decode(f schema.Field, value any) (any, *problem) {
 		if f.Settings.Multiple {
 			return decodeSelected(value)
 		}
-	case schema.Relation:
+	case schema.Relation, schema.Media:
 		if f.Settings.Multiple {
 			return decodeTargets(value)
 		}
@@ -132,7 +132,7 @@ func decode(f schema.Field, value any) (any, *problem) {
 			return nil, wrongForm()
 		}
 		return moment, nil
-	case schema.Relation:
+	case schema.Relation, schema.Media:
 		id, err := uuid.Parse(text)
 		if err != nil {
 			return nil, wrongForm()
@@ -227,7 +227,7 @@ func decodeTargets(value any) (any, *problem) {
 func selectColumn(f schema.Field, alias string) any {
 	column := goqu.T(alias).Col(f.Name)
 	switch f.Kind {
-	case schema.Integer, schema.Decimal, schema.Relation:
+	case schema.Integer, schema.Decimal, schema.Relation, schema.Media:
 		// As text, to keep the full precision.
 		return goqu.L("?::text", column)
 	case schema.Date:

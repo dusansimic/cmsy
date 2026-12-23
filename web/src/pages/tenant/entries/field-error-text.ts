@@ -26,7 +26,11 @@ export function useFieldErrorText() {
       case FieldErrorKind.NOT_UNIQUE:
         return t("fieldError.notUnique");
       case FieldErrorKind.TARGET:
-        return t("fieldError.target");
+        return field?.settings.case === "media"
+          ? t("fieldError.targetAsset")
+          : t("fieldError.target");
+      case FieldErrorKind.ASSET_KIND:
+        return t("fieldError.assetKind");
       case FieldErrorKind.UNSPECIFIED:
       case FieldErrorKind.INVALID:
         // The kind of the field tells what a valid value looks like.

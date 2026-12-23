@@ -54,6 +54,8 @@ type service struct {
 	// secrets encrypts the client secrets.
 	secrets   *secret.Box
 	providers *idp.Client
+	// maxUpload is only for the answer of GetMe.
+	maxUpload int64
 }
 
 // SecretPurpose names the key of the client secrets of the providers.
@@ -66,6 +68,7 @@ const CallbackRoute = "GET /auth/callback/{tenant_key}"
 // handler of the return from a login provider.
 func Register(
 	rpc *connect.Server, database *db.DB, authz *auth.Auth, publicURL *url.URL, secrets *secret.Box,
+	maxUpload int64,
 ) http.Handler {
 	s := &service{
 		db:        database,
@@ -77,6 +80,7 @@ func Register(
 		signIns:   auth.NewLimiter(signInsPerUser),
 		secrets:   secrets,
 		providers: idp.NewClient(),
+		maxUpload: maxUpload,
 	}
 	cmsyv1connect.RegisterSetupServiceHandler(rpc, setupService{service: s})
 	cmsyv1connect.RegisterAuthServiceHandler(rpc, authService{service: s})

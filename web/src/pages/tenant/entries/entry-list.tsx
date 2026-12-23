@@ -1,17 +1,14 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useScope } from "@/api/scope-context";
 import { DataTable } from "@/components/data-table";
+import { Filter, Pager, Search } from "@/components/list-controls";
 import { PageHeading } from "@/components/page-heading";
 import { EmptyState, LoadError, Loading } from "@/components/query-state";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { buttonVariants } from "@/components/ui/button";
 import { EntryService, EntrySort, EntryStatus, type EntrySummary } from "@/gen/cmsy/v1/entries_pb";
 import { LocaleService } from "@/gen/cmsy/v1/locales_pb";
 import type { ContentType } from "@/gen/cmsy/v1/schema_pb";
@@ -34,8 +31,6 @@ const sorts = {
   title: EntrySort.TITLE_ASC,
   "title-desc": EntrySort.TITLE_DESC,
 } as const;
-
-const searchDelayMs = 300;
 
 const isKey = <T extends object>(object: T, key: string): key is string & keyof T =>
   Object.hasOwn(object, key);
@@ -60,67 +55,6 @@ export function LanguageBadges({ entry }: { entry: EntrySummary }) {
         );
       })}
     </span>
-  );
-}
-
-/** The search box. It puts the text in the address after a short wait. */
-function Search({ value, onSearch }: { value: string; onSearch: (value: string) => void }) {
-  const { t } = useTranslation();
-  const id = useId();
-  const [state, setState] = useState({ text: value, address: value });
-  // The address changed by itself, for example with Back.
-  if (state.address !== value) {
-    setState({ text: state.text.trim() === value ? state.text : value, address: value });
-  }
-  const { text } = state;
-  const search = useEffectEvent(onSearch);
-
-  useEffect(() => {
-    if (text.trim() === value) {
-      return undefined;
-    }
-    const timer = setTimeout(() => search(text.trim()), searchDelayMs);
-    return () => clearTimeout(timer);
-  }, [text, value]);
-
-  return (
-    <div className="min-w-48 flex-1 space-y-1">
-      <Label htmlFor={id}>{t("entries.search")}</Label>
-      <Input
-        id={id}
-        type="search"
-        maxLength={200}
-        value={text}
-        onChange={(event) => setState({ ...state, text: event.target.value })}
-      />
-    </div>
-  );
-}
-
-function Filter({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: [string, string][];
-  onChange: (value: string) => void;
-}) {
-  const id = useId();
-
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id}>{label}</Label>
-      <NativeSelect id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map(([option, text]) => (
-          <NativeSelectOption key={option} value={option}>
-            {text}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-    </div>
   );
 }
 
@@ -240,26 +174,13 @@ export function EntryList({ type }: { type: ContentType }) {
             }}
           />
         )}
-        {(page || nextPageToken) && (
-          <nav aria-label={t("entries.pages")} className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={!page}
-              focusableWhenDisabled
-              onClick={() => turn(back.at(-1) ?? "", back.slice(0, -1))}
-            >
-              {t("entries.previous")}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!nextPageToken || list.isPlaceholderData}
-              focusableWhenDisabled
-              onClick={() => turn(nextPageToken, [...back, page])}
-            >
-              {t("entries.next")}
-            </Button>
-          </nav>
-        )}
+        <Pager
+          previous={page !== ""}
+          next={nextPageToken !== ""}
+          busy={list.isPlaceholderData}
+          onPrevious={() => turn(back.at(-1) ?? "", back.slice(0, -1))}
+          onNext={() => turn(nextPageToken, [...back, page])}
+        />
       </>
     );
   };
@@ -271,7 +192,11 @@ export function EntryList({ type }: { type: ContentType }) {
         {t("entries.new")}
       </Link>
       <search className="flex flex-wrap items-end gap-3">
-        <Search value={search} onSearch={(text) => filter("q", text, true)} />
+        <Search
+          label={t("entries.search")}
+          value={search}
+          onSearch={(text) => filter("q", text, true)}
+        />
         <Filter
           label={t("entries.status")}
           value={status}

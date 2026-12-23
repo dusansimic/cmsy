@@ -13,10 +13,11 @@ import {
   signIn,
   type Tenant,
   test,
+  visit,
 } from "../fixtures.ts";
 
 async function signInWithProvider(page: Page, tenant: Tenant, who: Person) {
-  await page.goto(`/t/${tenant.slug}/login`);
+  await visit(page, `/t/${tenant.slug}/login`);
   await page.getByRole("button", { name: "Continue with Test provider" }).click();
   await answerProvider(page, who);
 }
@@ -36,7 +37,7 @@ test("a new person waits, gets the approval and signs in", async ({
 
   const admin = await (await browser.newContext()).newPage();
   await signIn(admin, tenant, boss);
-  await admin.goto(`/t/${tenant.slug}/users`);
+  await visit(admin, `/t/${tenant.slug}/users`);
   await admin.getByRole("button", { name: `Approve ${who.name}` }).click();
   const dialog = admin.getByRole("dialog", { name: `Approve ${who.name}?` });
   await dialog.getByRole("button", { name: "Approve" }).click();
@@ -55,7 +56,7 @@ test("a rejected person cannot sign in", async ({ page, request, adminPage, api,
   const who = person();
   expect((await providerSignIn(request, tenant, who)).pathname).toBe(`/t/${tenant.slug}/waiting`);
 
-  await adminPage.goto("/admin/waiting");
+  await visit(adminPage, "/admin/waiting");
   await adminPage.getByRole("button", { name: `Reject ${who.name}` }).click();
   await adminPage
     .getByRole("alertdialog", { name: `Reject ${who.name}?` })
@@ -80,7 +81,7 @@ test("disabling a signed-in user sends them to the login page", async ({
   await providerSignIn(request, tenant, who);
   const admin = await (await browser.newContext()).newPage();
   await signIn(admin, tenant, boss);
-  await admin.goto(`/t/${tenant.slug}/users`);
+  await visit(admin, `/t/${tenant.slug}/users`);
   await admin.getByRole("button", { name: `Approve ${who.name}` }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
   await expect(admin.getByText(`${who.name} is approved.`)).toBeVisible();

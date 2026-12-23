@@ -84,6 +84,12 @@ enum ErrorReason {
   ERROR_REASON_NOT_READY = 38;
   // The draft with all languages has too much content.
   ERROR_REASON_ENTRY_TOO_LARGE = 39;
+  // Another user changed the asset after the client read it.
+  ERROR_REASON_ASSET_CHANGED = 40;
+  // Entries use this asset.
+  ERROR_REASON_ASSET_IN_USE = 41;
+  // A writer can change only an own upload.
+  ERROR_REASON_NOT_OWN_ASSET = 42;
 }
 
 // ErrorDetail is in the details of an error of this API.

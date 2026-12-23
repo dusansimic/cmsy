@@ -1,6 +1,7 @@
 // Package content reads and writes the entries of the content types. It is the
 // only code that uses the tables of the entries, the table documents and the
-// table links, except the schema engine.
+// table links, except the schema engine and the media library, which reads
+// where assets are used.
 //
 // The parts are: the codec (values and columns), the read path (query.go and
 // load.go), the validation, the writes, publishing, review and the RPC service.

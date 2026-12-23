@@ -3,12 +3,14 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
+import { AssetKind } from "@/gen/cmsy/v1/media_pb";
 import {
   type ApplyChangeRequest,
   ChangeProblemKind,
   ChangeStepKind,
   ContentTypeKind,
   ContentTypeSchema,
+  FieldSchema,
   type PlanChangeRequest,
   TextFormat,
 } from "@/gen/cmsy/v1/schema_pb";
@@ -318,6 +320,48 @@ describe("the settings of each field kind", () => {
         multiple: true,
       },
     });
+  });
+
+  test("media with accepted kinds, and a saved one keeps one or many", async () => {
+    const { planned, schema } = planner();
+    const saved = clone(ContentTypeSchema, product);
+    saved.fields.push(
+      create(FieldSchema, {
+        id: "f4",
+        name: "photo",
+        label: "Photo",
+        settings: { case: "media", value: { kinds: [AssetKind.IMAGE] } },
+      }),
+    );
+    const screen = await open(editor(edit), { ...schema, listContentTypes: () => list(saved) });
+
+    await screen.getByRole("button", { name: "Edit Photo" }).click();
+    const old = screen.getByRole("dialog");
+    await expect.element(old.getByLabelText("More than one file")).toBeDisabled();
+    await expect.element(old.getByLabelText("Pictures")).toBeChecked();
+    await old.getByLabelText("Videos").click();
+    await old.getByRole("button", { name: "Update field" }).click();
+
+    const dialog = await addField(screen, /^Media$/, "Downloads");
+    await dialog.getByLabelText("More than one file").click();
+    await dialog.getByLabelText("Other files").click();
+    await dialog.getByRole("button", { name: "Add field" }).click();
+    await review(screen);
+
+    await expect.poll(() => planned.mock.calls.length).toBe(1);
+    expect(planned.mock.calls[0]![0].change?.type?.fields.slice(3)).toMatchObject([
+      {
+        id: "f4",
+        settings: {
+          case: "media",
+          value: { multiple: false, kinds: [AssetKind.IMAGE, AssetKind.VIDEO] },
+        },
+      },
+      {
+        name: "downloads",
+        settings: { case: "media", value: { multiple: true, kinds: [AssetKind.FILE] } },
+      },
+    ]);
   });
 
   test("relation to the own type", async () => {

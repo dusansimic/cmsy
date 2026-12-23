@@ -33,6 +33,7 @@ export function TenantLayout() {
         const editor = user?.role === Role.EDITOR || user?.role === Role.ADMIN;
         return [
           { to: home, label: t("nav.home"), end: true, section: `${home}/content/` },
+          { to: `${home}/media`, label: t("nav.media") },
           ...(editor
             ? [
                 {

@@ -104,6 +104,10 @@ function useEventText() {
         return t("audit.actions.locale_changed", values);
       case "locale.deleted":
         return t("audit.actions.locale_deleted", values);
+      case "asset.replaced":
+        return t("audit.actions.asset_replaced", values);
+      case "asset.deleted":
+        return t("audit.actions.asset_deleted", values);
       default:
         return t("audit.actions.unknown", { action });
     }

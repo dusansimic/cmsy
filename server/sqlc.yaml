@@ -17,7 +17,9 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations/tenant
-    queries: internal/db/queries/tenant.sql
+    queries:
+      - internal/db/queries/tenant.sql
+      - internal/db/queries/assets.sql
     gen:
       go:
         package: tenantdb

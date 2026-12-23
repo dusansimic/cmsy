@@ -252,6 +252,9 @@ func (e Engine) DeleteLocale(ctx context.Context, tenant db.Tenant, code, confir
 		if err != nil {
 			return event, fmt.Errorf("delete the translations: %w", err)
 		}
+		if err := q.DeleteLocaleAssetTexts(ctx, code); err != nil {
+			return event, fmt.Errorf("delete the texts of the assets: %w", err)
+		}
 		if err := q.DeleteLocaleLinks(ctx, &code); err != nil {
 			return event, fmt.Errorf("delete the links: %w", err)
 		}

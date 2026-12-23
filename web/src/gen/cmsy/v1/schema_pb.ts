@@ -6,13 +6,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import { file_cmsy_v1_access } from "./access_pb";
+import type { AssetKind } from "./media_pb";
+import { file_cmsy_v1_media } from "./media_pb";
 import type { Message, UnknownEnum } from "@bufbuild/protobuf";
 
 /**
  * Describes the file cmsy/v1/schema.proto.
  */
 export const file_cmsy_v1_schema: GenFile = /*@__PURE__*/
-  fileDesc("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bHRpcGxlGAIgASgIIkYKEFJlbGF0aW9uU2V0dGluZ3MSIAoOdGFyZ2V0X3R5cGVfaWQYASABKAlCCLpIBXIDsAEBEhAKCG11bHRpcGxlGAIgASgIIp4BCgpDaGFuZ2VTdGVwEiUKBGtpbmQYASABKA4yFy5jbXN5LnYxLkNoYW5nZVN0ZXBLaW5kEhIKCmZpZWxkX25hbWUYAiABKAkSEAoIbmV3X25hbWUYAyABKAkSGAoQYWZmZWN0ZWRfZW50cmllcxgEIAEoAxITCgtuZWVkc19hZG1pbhgFIAEoCBIUCgxkZWxldGVzX2RhdGEYBiABKAgiOQoMUHJvYmxlbUVudHJ5EgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBmxvY2FsZRgDIAEoCSKKAQoNQ2hhbmdlUHJvYmxlbRIoCgRraW5kGAEgASgOMhouY21zeS52MS5DaGFuZ2VQcm9ibGVtS2luZBISCgpmaWVsZF9uYW1lGAIgASgJEhMKC2VudHJ5X2NvdW50GAMgASgDEiYKB2VudHJpZXMYBCADKAsyFS5jbXN5LnYxLlByb2JsZW1FbnRyeSJoCgpDaGFuZ2VQbGFuEiIKBXN0ZXBzGAEgAygLMhMuY21zeS52MS5DaGFuZ2VTdGVwEigKCHByb2JsZW1zGAIgAygLMhYuY21zeS52MS5DaGFuZ2VQcm9ibGVtEgwKBGhhc2gYAyABKAkiZgoKVHlwZUNoYW5nZRIqCgR0eXBlGAEgASgLMhQuY21zeS52MS5Db250ZW50VHlwZUIGukgDyAEBEiwKEGRlbGV0ZV9maWVsZF9pZHMYAiADKAlCErpID5IBDBDoBxgBIgVyA7ABASIZChdMaXN0Q29udGVudFR5cGVzUmVxdWVzdCJmChhMaXN0Q29udGVudFR5cGVzUmVzcG9uc2USIwoFdHlwZXMYASADKAsyFC5jbXN5LnYxLkNvbnRlbnRUeXBlEhEKCW1heF90eXBlcxgCIAEoBRISCgptYXhfZmllbGRzGAMgASgFIkAKEVBsYW5DaGFuZ2VSZXF1ZXN0EisKBmNoYW5nZRgBIAEoCzITLmNtc3kudjEuVHlwZUNoYW5nZUIGukgDyAEBIjcKElBsYW5DaGFuZ2VSZXNwb25zZRIhCgRwbGFuGAEgASgLMhMuY21zeS52MS5DaGFuZ2VQbGFuIocBChJBcHBseUNoYW5nZVJlcXVlc3QSKwoGY2hhbmdlGAEgASgLMhMuY21zeS52MS5UeXBlQ2hhbmdlQga6SAPIAQESHAoJcGxhbl9oYXNoGAIgASgJQgm6SAZyBBABGGQSJgoNY29uZmlybV9uYW1lcxgDIAMoCUIPukgMkgEJEOgHIgRyAhgoIjkKE0FwcGx5Q2hhbmdlUmVzcG9uc2USIgoEdHlwZRgBIAEoCzIULmNtc3kudjEuQ29udGVudFR5cGUiWgoIRmllbGRVc2USEQoJdHlwZV9uYW1lGAEgASgJEhIKCnR5cGVfbGFiZWwYAiABKAkSEgoKZmllbGRfbmFtZRgDIAEoCRITCgtmaWVsZF9sYWJlbBgEIAEoCSI0ChdQbGFuVHlwZURlbGV0aW9uUmVxdWVzdBIZCgd0eXBlX2lkGAEgASgJQgi6SAVyA7ABASJTChhQbGFuVHlwZURlbGV0aW9uUmVzcG9uc2USEwoLZW50cnlfY291bnQYASABKAMSIgoHdXNlZF9ieRgCIAMoCzIRLmNtc3kudjEuRmllbGRVc2UiVgoYRGVsZXRlQ29udGVudFR5cGVSZXF1ZXN0EhkKB3R5cGVfaWQYASABKAlCCLpIBXIDsAEBEh8KDGNvbmZpcm1fbmFtZRgCIAEoCUIJukgGcgQQARgoIhsKGURlbGV0ZUNvbnRlbnRUeXBlUmVzcG9uc2UqdAoPQ29udGVudFR5cGVLaW5kEiEKHUNPTlRFTlRfVFlQRV9LSU5EX1VOU1BFQ0lGSUVEEAASIAocQ09OVEVOVF9UWVBFX0tJTkRfQ09MTEVDVElPThABEhwKGENPTlRFTlRfVFlQRV9LSU5EX1NJTkdMRRACKlUKClRleHRGb3JtYXQSGwoXVEVYVF9GT1JNQVRfVU5TUEVDSUZJRUQQABIVChFURVhUX0ZPUk1BVF9FTUFJTBABEhMKD1RFWFRfRk9STUFUX1VSTBACKs4GCg5DaGFuZ2VTdGVwS2luZBIgChxDSEFOR0VfU1RFUF9LSU5EX1VOU1BFQ0lGSUVEEAASIAocQ0hBTkdFX1NURVBfS0lORF9DUkVBVEVfVFlQRRABEiAKHENIQU5HRV9TVEVQX0tJTkRfUkVOQU1FX1RZUEUQAhIeChpDSEFOR0VfU1RFUF9LSU5EX0hJREVfVFlQRRADEh4KGkNIQU5HRV9TVEVQX0tJTkRfU0hPV19UWVBFEAQSIAocQ0hBTkdFX1NURVBfS0lORF9NQUtFX1BVQkxJQxAFEiEKHUNIQU5HRV9TVEVQX0tJTkRfTUFLRV9QUklWQVRFEAYSKQolQ0hBTkdFX1NURVBfS0lORF9DSEFOR0VfVFlQRV9TRVRUSU5HUxAHEh4KGkNIQU5HRV9TVEVQX0tJTkRfQUREX0ZJRUxEEAgSIQodQ0hBTkdFX1NURVBfS0lORF9SRU5BTUVfRklFTEQQCRIfChtDSEFOR0VfU1RFUF9LSU5EX0hJREVfRklFTEQQChIfChtDSEFOR0VfU1RFUF9LSU5EX1NIT1dfRklFTEQQCxIhCh1DSEFOR0VfU1RFUF9LSU5EX0RFTEVURV9GSUVMRBAMEiIKHkNIQU5HRV9TVEVQX0tJTkRfTUFLRV9SRVFVSVJFRBANEiIKHkNIQU5HRV9TVEVQX0tJTkRfTUFLRV9PUFRJT05BTBAOEigKJENIQU5HRV9TVEVQX0tJTkRfVFVSTl9UUkFOU0xBVElPTl9PThAPEikKJUNIQU5HRV9TVEVQX0tJTkRfVFVSTl9UUkFOU0xBVElPTl9PRkYQEBImCiJDSEFOR0VfU1RFUF9LSU5EX0NIQU5HRV9GSUVMRF9LSU5EEBESHwobQ0hBTkdFX1NURVBfS0lORF9BRERfVU5JUVVFEBISIgoeQ0hBTkdFX1NURVBfS0lORF9SRU1PVkVfVU5JUVVFEBMSIwofQ0hBTkdFX1NURVBfS0lORF9SRU1PVkVfT1BUSU9OUxAUEioKJkNIQU5HRV9TVEVQX0tJTkRfQ0hBTkdFX0ZJRUxEX1NFVFRJTkdTEBUSIwofQ0hBTkdFX1NURVBfS0lORF9SRU9SREVSX0ZJRUxEUxAWKooBChFDaGFuZ2VQcm9ibGVtS2luZBIjCh9DSEFOR0VfUFJPQkxFTV9LSU5EX1VOU1BFQ0lGSUVEEAASJgoiQ0hBTkdFX1BST0JMRU1fS0lORF9NSVNTSU5HX1ZBTFVFUxABEigKJENIQU5HRV9QUk9CTEVNX0tJTkRfRFVQTElDQVRFX1ZBTFVFUxACMtwDCg1TY2hlbWFTZXJ2aWNlEmIKEExpc3RDb250ZW50VHlwZXMSIC5jbXN5LnYxLkxpc3RDb250ZW50VHlwZXNSZXF1ZXN0GiEuY21zeS52MS5MaXN0Q29udGVudFR5cGVzUmVzcG9uc2UiCZACAYq1GAIQARJNCgpQbGFuQ2hhbmdlEhouY21zeS52MS5QbGFuQ2hhbmdlUmVxdWVzdBobLmNtc3kudjEuUGxhbkNoYW5nZVJlc3BvbnNlIgaKtRgCEAISUAoLQXBwbHlDaGFuZ2USGy5jbXN5LnYxLkFwcGx5Q2hhbmdlUmVxdWVzdBocLmNtc3kudjEuQXBwbHlDaGFuZ2VSZXNwb25zZSIGirUYAhACEmIKEFBsYW5UeXBlRGVsZXRpb24SIC5jbXN5LnYxLlBsYW5UeXBlRGVsZXRpb25SZXF1ZXN0GiEuY21zeS52MS5QbGFuVHlwZURlbGV0aW9uUmVzcG9uc2UiCZACAYq1GAIQAxJiChFEZWxldGVDb250ZW50VHlwZRIhLmNtc3kudjEuRGVsZXRlQ29udGVudFR5cGVSZXF1ZXN0GiIuY21zeS52MS5EZWxldGVDb250ZW50VHlwZVJlc3BvbnNlIgaKtRgCEANClgEKC2NvbS5jbXN5LnYxQgtTY2hlbWFQcm90b1ABWj1naXRodWIuY29tL2R1c2Fuc2ltaWMvY21zeS9zZXJ2ZXIvaW50ZXJuYWwvZ2VuL2Ntc3kvdjE7Y21zeXYxogIDQ1hYqgIHQ21zeS5WMcoCB0Ntc3lcVjHiAhNDbXN5XFYxXEdQQk1ldGFkYXRh6gIIQ21zeTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_cmsy_v1_access]);
+  fileDesc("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FS5jbXN5LnYxLlNlbGVjdE9wdGlvbkILukgIkgEFCAEQyAESEAoIbXVsdGlwbGUYAiABKAgiRgoQUmVsYXRpb25TZXR0aW5ncxIgCg50YXJnZXRfdHlwZV9pZBgBIAEoCUIIukgFcgOwAQESEAoIbXVsdGlwbGUYAiABKAgiWQoNTWVkaWFTZXR0aW5ncxIQCghtdWx0aXBsZRgBIAEoCBI2CgVraW5kcxgCIAMoDjISLmNtc3kudjEuQXNzZXRLaW5kQhO6SBCSAQ0QBBgBIgeCAQQQASAAIp4BCgpDaGFuZ2VTdGVwEiUKBGtpbmQYASABKA4yFy5jbXN5LnYxLkNoYW5nZVN0ZXBLaW5kEhIKCmZpZWxkX25hbWUYAiABKAkSEAoIbmV3X25hbWUYAyABKAkSGAoQYWZmZWN0ZWRfZW50cmllcxgEIAEoAxITCgtuZWVkc19hZG1pbhgFIAEoCBIUCgxkZWxldGVzX2RhdGEYBiABKAgiOQoMUHJvYmxlbUVudHJ5EgoKAmlkGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBmxvY2FsZRgDIAEoCSKKAQoNQ2hhbmdlUHJvYmxlbRIoCgRraW5kGAEgASgOMhouY21zeS52MS5DaGFuZ2VQcm9ibGVtS2luZBISCgpmaWVsZF9uYW1lGAIgASgJEhMKC2VudHJ5X2NvdW50GAMgASgDEiYKB2VudHJpZXMYBCADKAsyFS5jbXN5LnYxLlByb2JsZW1FbnRyeSJoCgpDaGFuZ2VQbGFuEiIKBXN0ZXBzGAEgAygLMhMuY21zeS52MS5DaGFuZ2VTdGVwEigKCHByb2JsZW1zGAIgAygLMhYuY21zeS52MS5DaGFuZ2VQcm9ibGVtEgwKBGhhc2gYAyABKAkiZgoKVHlwZUNoYW5nZRIqCgR0eXBlGAEgASgLMhQuY21zeS52MS5Db250ZW50VHlwZUIGukgDyAEBEiwKEGRlbGV0ZV9maWVsZF9pZHMYAiADKAlCErpID5IBDBDoBxgBIgVyA7ABASIZChdMaXN0Q29udGVudFR5cGVzUmVxdWVzdCJmChhMaXN0Q29udGVudFR5cGVzUmVzcG9uc2USIwoFdHlwZXMYASADKAsyFC5jbXN5LnYxLkNvbnRlbnRUeXBlEhEKCW1heF90eXBlcxgCIAEoBRISCgptYXhfZmllbGRzGAMgASgFIkAKEVBsYW5DaGFuZ2VSZXF1ZXN0EisKBmNoYW5nZRgBIAEoCzITLmNtc3kudjEuVHlwZUNoYW5nZUIGukgDyAEBIjcKElBsYW5DaGFuZ2VSZXNwb25zZRIhCgRwbGFuGAEgASgLMhMuY21zeS52MS5DaGFuZ2VQbGFuIocBChJBcHBseUNoYW5nZVJlcXVlc3QSKwoGY2hhbmdlGAEgASgLMhMuY21zeS52MS5UeXBlQ2hhbmdlQga6SAPIAQESHAoJcGxhbl9oYXNoGAIgASgJQgm6SAZyBBABGGQSJgoNY29uZmlybV9uYW1lcxgDIAMoCUIPukgMkgEJEOgHIgRyAhgoIjkKE0FwcGx5Q2hhbmdlUmVzcG9uc2USIgoEdHlwZRgBIAEoCzIULmNtc3kudjEuQ29udGVudFR5cGUiWgoIRmllbGRVc2USEQoJdHlwZV9uYW1lGAEgASgJEhIKCnR5cGVfbGFiZWwYAiABKAkSEgoKZmllbGRfbmFtZRgDIAEoCRITCgtmaWVsZF9sYWJlbBgEIAEoCSI0ChdQbGFuVHlwZURlbGV0aW9uUmVxdWVzdBIZCgd0eXBlX2lkGAEgASgJQgi6SAVyA7ABASJTChhQbGFuVHlwZURlbGV0aW9uUmVzcG9uc2USEwoLZW50cnlfY291bnQYASABKAMSIgoHdXNlZF9ieRgCIAMoCzIRLmNtc3kudjEuRmllbGRVc2UiVgoYRGVsZXRlQ29udGVudFR5cGVSZXF1ZXN0EhkKB3R5cGVfaWQYASABKAlCCLpIBXIDsAEBEh8KDGNvbmZpcm1fbmFtZRgCIAEoCUIJukgGcgQQARgoIhsKGURlbGV0ZUNvbnRlbnRUeXBlUmVzcG9uc2UqdAoPQ29udGVudFR5cGVLaW5kEiEKHUNPTlRFTlRfVFlQRV9LSU5EX1VOU1BFQ0lGSUVEEAASIAocQ09OVEVOVF9UWVBFX0tJTkRfQ09MTEVDVElPThABEhwKGENPTlRFTlRfVFlQRV9LSU5EX1NJTkdMRRACKlUKClRleHRGb3JtYXQSGwoXVEVYVF9GT1JNQVRfVU5TUEVDSUZJRUQQABIVChFURVhUX0ZPUk1BVF9FTUFJTBABEhMKD1RFWFRfRk9STUFUX1VSTBACKs4GCg5DaGFuZ2VTdGVwS2luZBIgChxDSEFOR0VfU1RFUF9LSU5EX1VOU1BFQ0lGSUVEEAASIAocQ0hBTkdFX1NURVBfS0lORF9DUkVBVEVfVFlQRRABEiAKHENIQU5HRV9TVEVQX0tJTkRfUkVOQU1FX1RZUEUQAhIeChpDSEFOR0VfU1RFUF9LSU5EX0hJREVfVFlQRRADEh4KGkNIQU5HRV9TVEVQX0tJTkRfU0hPV19UWVBFEAQSIAocQ0hBTkdFX1NURVBfS0lORF9NQUtFX1BVQkxJQxAFEiEKHUNIQU5HRV9TVEVQX0tJTkRfTUFLRV9QUklWQVRFEAYSKQolQ0hBTkdFX1NURVBfS0lORF9DSEFOR0VfVFlQRV9TRVRUSU5HUxAHEh4KGkNIQU5HRV9TVEVQX0tJTkRfQUREX0ZJRUxEEAgSIQodQ0hBTkdFX1NURVBfS0lORF9SRU5BTUVfRklFTEQQCRIfChtDSEFOR0VfU1RFUF9LSU5EX0hJREVfRklFTEQQChIfChtDSEFOR0VfU1RFUF9LSU5EX1NIT1dfRklFTEQQCxIhCh1DSEFOR0VfU1RFUF9LSU5EX0RFTEVURV9GSUVMRBAMEiIKHkNIQU5HRV9TVEVQX0tJTkRfTUFLRV9SRVFVSVJFRBANEiIKHkNIQU5HRV9TVEVQX0tJTkRfTUFLRV9PUFRJT05BTBAOEigKJENIQU5HRV9TVEVQX0tJTkRfVFVSTl9UUkFOU0xBVElPTl9PThAPEikKJUNIQU5HRV9TVEVQX0tJTkRfVFVSTl9UUkFOU0xBVElPTl9PRkYQEBImCiJDSEFOR0VfU1RFUF9LSU5EX0NIQU5HRV9GSUVMRF9LSU5EEBESHwobQ0hBTkdFX1NURVBfS0lORF9BRERfVU5JUVVFEBISIgoeQ0hBTkdFX1NURVBfS0lORF9SRU1PVkVfVU5JUVVFEBMSIwofQ0hBTkdFX1NURVBfS0lORF9SRU1PVkVfT1BUSU9OUxAUEioKJkNIQU5HRV9TVEVQX0tJTkRfQ0hBTkdFX0ZJRUxEX1NFVFRJTkdTEBUSIwofQ0hBTkdFX1NURVBfS0lORF9SRU9SREVSX0ZJRUxEUxAWKooBChFDaGFuZ2VQcm9ibGVtS2luZBIjCh9DSEFOR0VfUFJPQkxFTV9LSU5EX1VOU1BFQ0lGSUVEEAASJgoiQ0hBTkdFX1BST0JMRU1fS0lORF9NSVNTSU5HX1ZBTFVFUxABEigKJENIQU5HRV9QUk9CTEVNX0tJTkRfRFVQTElDQVRFX1ZBTFVFUxACMtwDCg1TY2hlbWFTZXJ2aWNlEmIKEExpc3RDb250ZW50VHlwZXMSIC5jbXN5LnYxLkxpc3RDb250ZW50VHlwZXNSZXF1ZXN0GiEuY21zeS52MS5MaXN0Q29udGVudFR5cGVzUmVzcG9uc2UiCZACAYq1GAIQARJNCgpQbGFuQ2hhbmdlEhouY21zeS52MS5QbGFuQ2hhbmdlUmVxdWVzdBobLmNtc3kudjEuUGxhbkNoYW5nZVJlc3BvbnNlIgaKtRgCEAISUAoLQXBwbHlDaGFuZ2USGy5jbXN5LnYxLkFwcGx5Q2hhbmdlUmVxdWVzdBocLmNtc3kudjEuQXBwbHlDaGFuZ2VSZXNwb25zZSIGirUYAhACEmIKEFBsYW5UeXBlRGVsZXRpb24SIC5jbXN5LnYxLlBsYW5UeXBlRGVsZXRpb25SZXF1ZXN0GiEuY21zeS52MS5QbGFuVHlwZURlbGV0aW9uUmVzcG9uc2UiCZACAYq1GAIQAxJiChFEZWxldGVDb250ZW50VHlwZRIhLmNtc3kudjEuRGVsZXRlQ29udGVudFR5cGVSZXF1ZXN0GiIuY21zeS52MS5EZWxldGVDb250ZW50VHlwZVJlc3BvbnNlIgaKtRgCEANClgEKC2NvbS5jbXN5LnYxQgtTY2hlbWFQcm90b1ABWj1naXRodWIuY29tL2R1c2Fuc2ltaWMvY21zeS9zZXJ2ZXIvaW50ZXJuYWwvZ2VuL2Ntc3kvdjE7Y21zeXYxogIDQ1hYqgIHQ21zeS5WMcoCB0Ntc3lcVjHiAhNDbXN5XFYxXEdQQk1ldGFkYXRh6gIIQ21zeTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_cmsy_v1_access, file_cmsy_v1_media]);
 
 /**
  * ContentType is a type as it is, and also the type that a client requests.
@@ -221,6 +223,12 @@ export type Field = Message<"cmsy.v1.Field"> & {
      */
     value: RelationSettings;
     case: "relation";
+  } | {
+    /**
+     * @generated from field: cmsy.v1.MediaSettings media = 21;
+     */
+    value: MediaSettings;
+    case: "media";
   } | { case: undefined; value?: undefined };
 };
 
@@ -485,6 +493,33 @@ export const RelationSettingsSchema: GenMessage<RelationSettings> = /*@__PURE__*
   messageDesc(file_cmsy_v1_schema, 13);
 
 /**
+ * @generated from message cmsy.v1.MediaSettings
+ */
+export type MediaSettings = Message<"cmsy.v1.MediaSettings"> & {
+  /**
+   * An entry can have more than one file. It cannot change later.
+   *
+   * @generated from field: bool multiple = 1;
+   */
+  multiple: boolean;
+
+  /**
+   * The kinds that the field accepts. Empty accepts all. Entries keep a file of
+   * a removed kind until somebody publishes them again.
+   *
+   * @generated from field: repeated cmsy.v1.AssetKind kinds = 2;
+   */
+  kinds: AssetKind[];
+};
+
+/**
+ * Describes the message cmsy.v1.MediaSettings.
+ * Use `create(MediaSettingsSchema)` to create a new message.
+ */
+export const MediaSettingsSchema: GenMessage<MediaSettings> = /*@__PURE__*/
+  messageDesc(file_cmsy_v1_schema, 14);
+
+/**
  * @generated from message cmsy.v1.ChangeStep
  */
 export type ChangeStep = Message<"cmsy.v1.ChangeStep"> & {
@@ -533,7 +568,7 @@ export type ChangeStep = Message<"cmsy.v1.ChangeStep"> & {
  * Use `create(ChangeStepSchema)` to create a new message.
  */
 export const ChangeStepSchema: GenMessage<ChangeStep> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 14);
+  messageDesc(file_cmsy_v1_schema, 15);
 
 /**
  * @generated from message cmsy.v1.ProblemEntry
@@ -564,7 +599,7 @@ export type ProblemEntry = Message<"cmsy.v1.ProblemEntry"> & {
  * Use `create(ProblemEntrySchema)` to create a new message.
  */
 export const ProblemEntrySchema: GenMessage<ProblemEntry> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 15);
+  messageDesc(file_cmsy_v1_schema, 16);
 
 /**
  * ChangeProblem stops a change until somebody corrects the entries.
@@ -602,7 +637,7 @@ export type ChangeProblem = Message<"cmsy.v1.ChangeProblem"> & {
  * Use `create(ChangeProblemSchema)` to create a new message.
  */
 export const ChangeProblemSchema: GenMessage<ChangeProblem> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 16);
+  messageDesc(file_cmsy_v1_schema, 17);
 
 /**
  * ChangePlan is what a change does. A plan with problems cannot be applied.
@@ -635,7 +670,7 @@ export type ChangePlan = Message<"cmsy.v1.ChangePlan"> & {
  * Use `create(ChangePlanSchema)` to create a new message.
  */
 export const ChangePlanSchema: GenMessage<ChangePlan> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 17);
+  messageDesc(file_cmsy_v1_schema, 18);
 
 /**
  * @generated from message cmsy.v1.TypeChange
@@ -662,7 +697,7 @@ export type TypeChange = Message<"cmsy.v1.TypeChange"> & {
  * Use `create(TypeChangeSchema)` to create a new message.
  */
 export const TypeChangeSchema: GenMessage<TypeChange> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 18);
+  messageDesc(file_cmsy_v1_schema, 19);
 
 /**
  * @generated from message cmsy.v1.ListContentTypesRequest
@@ -675,7 +710,7 @@ export type ListContentTypesRequest = Message<"cmsy.v1.ListContentTypesRequest">
  * Use `create(ListContentTypesRequestSchema)` to create a new message.
  */
 export const ListContentTypesRequestSchema: GenMessage<ListContentTypesRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 19);
+  messageDesc(file_cmsy_v1_schema, 20);
 
 /**
  * @generated from message cmsy.v1.ListContentTypesResponse
@@ -706,7 +741,7 @@ export type ListContentTypesResponse = Message<"cmsy.v1.ListContentTypesResponse
  * Use `create(ListContentTypesResponseSchema)` to create a new message.
  */
 export const ListContentTypesResponseSchema: GenMessage<ListContentTypesResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 20);
+  messageDesc(file_cmsy_v1_schema, 21);
 
 /**
  * @generated from message cmsy.v1.PlanChangeRequest
@@ -723,7 +758,7 @@ export type PlanChangeRequest = Message<"cmsy.v1.PlanChangeRequest"> & {
  * Use `create(PlanChangeRequestSchema)` to create a new message.
  */
 export const PlanChangeRequestSchema: GenMessage<PlanChangeRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 21);
+  messageDesc(file_cmsy_v1_schema, 22);
 
 /**
  * @generated from message cmsy.v1.PlanChangeResponse
@@ -740,7 +775,7 @@ export type PlanChangeResponse = Message<"cmsy.v1.PlanChangeResponse"> & {
  * Use `create(PlanChangeResponseSchema)` to create a new message.
  */
 export const PlanChangeResponseSchema: GenMessage<PlanChangeResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 22);
+  messageDesc(file_cmsy_v1_schema, 23);
 
 /**
  * @generated from message cmsy.v1.ApplyChangeRequest
@@ -772,7 +807,7 @@ export type ApplyChangeRequest = Message<"cmsy.v1.ApplyChangeRequest"> & {
  * Use `create(ApplyChangeRequestSchema)` to create a new message.
  */
 export const ApplyChangeRequestSchema: GenMessage<ApplyChangeRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 23);
+  messageDesc(file_cmsy_v1_schema, 24);
 
 /**
  * @generated from message cmsy.v1.ApplyChangeResponse
@@ -789,7 +824,7 @@ export type ApplyChangeResponse = Message<"cmsy.v1.ApplyChangeResponse"> & {
  * Use `create(ApplyChangeResponseSchema)` to create a new message.
  */
 export const ApplyChangeResponseSchema: GenMessage<ApplyChangeResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 24);
+  messageDesc(file_cmsy_v1_schema, 25);
 
 /**
  * @generated from message cmsy.v1.FieldUse
@@ -821,7 +856,7 @@ export type FieldUse = Message<"cmsy.v1.FieldUse"> & {
  * Use `create(FieldUseSchema)` to create a new message.
  */
 export const FieldUseSchema: GenMessage<FieldUse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 25);
+  messageDesc(file_cmsy_v1_schema, 26);
 
 /**
  * @generated from message cmsy.v1.PlanTypeDeletionRequest
@@ -838,7 +873,7 @@ export type PlanTypeDeletionRequest = Message<"cmsy.v1.PlanTypeDeletionRequest">
  * Use `create(PlanTypeDeletionRequestSchema)` to create a new message.
  */
 export const PlanTypeDeletionRequestSchema: GenMessage<PlanTypeDeletionRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 26);
+  messageDesc(file_cmsy_v1_schema, 27);
 
 /**
  * @generated from message cmsy.v1.PlanTypeDeletionResponse
@@ -863,7 +898,7 @@ export type PlanTypeDeletionResponse = Message<"cmsy.v1.PlanTypeDeletionResponse
  * Use `create(PlanTypeDeletionResponseSchema)` to create a new message.
  */
 export const PlanTypeDeletionResponseSchema: GenMessage<PlanTypeDeletionResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 27);
+  messageDesc(file_cmsy_v1_schema, 28);
 
 /**
  * @generated from message cmsy.v1.DeleteContentTypeRequest
@@ -887,7 +922,7 @@ export type DeleteContentTypeRequest = Message<"cmsy.v1.DeleteContentTypeRequest
  * Use `create(DeleteContentTypeRequestSchema)` to create a new message.
  */
 export const DeleteContentTypeRequestSchema: GenMessage<DeleteContentTypeRequest> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 28);
+  messageDesc(file_cmsy_v1_schema, 29);
 
 /**
  * @generated from message cmsy.v1.DeleteContentTypeResponse
@@ -900,7 +935,7 @@ export type DeleteContentTypeResponse = Message<"cmsy.v1.DeleteContentTypeRespon
  * Use `create(DeleteContentTypeResponseSchema)` to create a new message.
  */
 export const DeleteContentTypeResponseSchema: GenMessage<DeleteContentTypeResponse> = /*@__PURE__*/
-  messageDesc(file_cmsy_v1_schema, 29);
+  messageDesc(file_cmsy_v1_schema, 30);
 
 /**
  * @generated from enum cmsy.v1.ContentTypeKind

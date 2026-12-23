@@ -75,6 +75,9 @@ message GetMeResponse {
   TenantInfo tenant = 2;
   // True if the account is connected with the login provider of the tenant.
   bool provider_linked = 3;
+  // The largest size of an uploaded file in bytes. The web app refuses a larger
+  // file before it sends it.
+  int64 max_upload_bytes = 4;
 }
 
 message UpdateNameRequest {

@@ -10,6 +10,7 @@ import {
   type Person,
   rpc,
   test,
+  visit,
 } from "../fixtures.ts";
 
 /** Runs the test of the provider in its new window. */
@@ -27,7 +28,7 @@ test("saves a provider and tests it with a good and a bad result", async ({
   api,
   tenant,
 }) => {
-  await page.goto(`/admin/tenants/${tenant.slug}/provider`);
+  await visit(page, `/admin/tenants/${tenant.slug}/provider`);
   await page.getByLabel("Preset").selectOption({ label: "Other OpenID Connect" });
   await page.getByLabel("Issuer address").fill(issuer(tenant));
   await page.getByLabel("Client ID").fill(oidcClient.id);

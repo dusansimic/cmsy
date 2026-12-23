@@ -4,7 +4,7 @@
  */
 import { createQueryOptions, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery as useAnyQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useParams } from "react-router";
@@ -22,6 +22,7 @@ import { useMe } from "../../shared/me";
 import { EntryForm } from "./entry-form";
 import { EntryList } from "./entry-list";
 import { createEntryStore, type EntryStore, type Notice } from "./entry-store";
+import { loadControls } from "./field-control";
 import { readUnsaved, type UnsavedKey } from "./unsaved";
 import { toVersion } from "./values";
 
@@ -78,6 +79,13 @@ function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: 
     },
     { enabled: !opened && type !== undefined && wanted, gcTime: 0 },
   );
+  // After an error the form opens too, and the control shows the problem.
+  const controls = useAnyQuery({
+    queryKey: ["entry-controls", type?.id, type?.revision.toString()],
+    queryFn: () => loadControls(type!),
+    enabled: type !== undefined,
+    retry: false,
+  });
   const create = useMutation(EntryService.method.createEntry);
   const save = useMutation(EntryService.method.saveEntry);
 
@@ -144,7 +152,7 @@ function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: 
   const loaded =
     wanted && !(single && missing) ? entry.data?.entry && entry.isFetchedAfterMount : true;
   const usable = type && !(single && entryParam !== undefined);
-  if (!opened && fresh && locales.data && usable && loaded) {
+  if (!opened && fresh && locales.data && usable && loaded && !controls.isPending) {
     const current = wanted ? entry.data?.entry : undefined;
     // An ID of another type is not an entry of this list.
     if (!current || current.typeId === type.id) {

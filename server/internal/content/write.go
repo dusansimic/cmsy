@@ -126,10 +126,10 @@ func (w *work) decodeChanges(
 }
 
 // checkTargets checks that each new link points to an entry of the target type
-// of its field. It locks the targets, so that they stay.
+// of its field, or to an asset. It locks the targets, so that they stay.
 func (w *work) checkTargets(ctx context.Context, c changes) ([]*cmsyv1.FieldError, error) {
-	linked := func(x cell) []uuid.UUID {
-		if x.field.Kind != schema.Relation {
+	linked := func(kind schema.FieldKind, x cell) []uuid.UUID {
+		if x.field.Kind != kind {
 			return nil
 		}
 		switch v := x.value.(type) {
@@ -140,33 +140,48 @@ func (w *work) checkTargets(ctx context.Context, c changes) ([]*cmsyv1.FieldErro
 		}
 		return nil
 	}
-	var ids []uuid.UUID
+	var entries, assets []uuid.UUID
 	for _, r := range c.rows {
 		for _, x := range r.cells {
-			ids = append(ids, linked(x)...)
+			entries = append(entries, linked(schema.Relation, x)...)
+			assets = append(assets, linked(schema.Media, x)...)
 		}
 	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	found, err := w.q.LockTargets(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("find the linked entries: %w", err)
-	}
 	types := map[uuid.UUID]uuid.UUID{}
-	for _, row := range found {
-		if row.TypeID != nil {
-			types[row.ID] = *row.TypeID
+	if len(entries) > 0 {
+		found, err := w.q.LockTargets(ctx, entries)
+		if err != nil {
+			return nil, fmt.Errorf("find the linked entries: %w", err)
+		}
+		for _, row := range found {
+			if row.TypeID != nil {
+				types[row.ID] = *row.TypeID
+			}
+		}
+	}
+	var files []uuid.UUID
+	if len(assets) > 0 {
+		var err error
+		if files, err = w.q.LockLinkedAssets(ctx, assets); err != nil {
+			return nil, fmt.Errorf("find the linked assets: %w", err)
 		}
 	}
 	var problems []*cmsyv1.FieldError
+	missing := func(f schema.Field, locale string, id uuid.UUID) {
+		e := fieldError(f, locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_TARGET, "")
+		e.EntryId = id.String()
+		problems = append(problems, e)
+	}
 	for _, r := range c.rows {
 		for _, x := range r.cells {
-			for _, id := range linked(x) {
+			for _, id := range linked(schema.Relation, x) {
 				if kind, ok := types[id]; !ok || kind != x.field.Settings.Target {
-					e := fieldError(x.field, r.locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_TARGET, "")
-					e.EntryId = id.String()
-					problems = append(problems, e)
+					missing(x.field, r.locale, id)
+				}
+			}
+			for _, id := range linked(schema.Media, x) {
+				if !slices.Contains(files, id) {
+					missing(x.field, r.locale, id)
 				}
 			}
 		}
@@ -219,7 +234,7 @@ func apply(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.UUID, c
 			args          = pgx.NamedArgs{"doc": id, "locale": r.locale}
 		)
 		for _, x := range r.cells {
-			if x.field.ManyRelation() {
+			if x.field.Linked() {
 				links = append(links, x)
 				continue
 			}
@@ -323,10 +338,11 @@ func writeLinks(ctx context.Context, tx pgx.Tx, id uuid.UUID, locale string, x c
 	if locale != "" {
 		args["locale"] = locale
 	}
+	column := x.field.LinkColumn()
 	var before []uuid.UUID
 	err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM links WHERE source_id = @doc AND state = 'draft'
-	AND field_id = @field AND locale IS NOT DISTINCT FROM @locale::text RETURNING position, target_id)
-	SELECT array_agg(target_id ORDER BY position) FROM gone`, noCache, args).Scan(&before)
+	AND field_id = @field AND locale IS NOT DISTINCT FROM @locale::text RETURNING position, `+column+` AS target)
+	SELECT array_agg(target ORDER BY position) FROM gone`, noCache, args).Scan(&before)
 	if err != nil {
 		return growth{}, err
 	}
@@ -335,7 +351,7 @@ func writeLinks(ctx context.Context, tx pgx.Tx, id uuid.UUID, locale string, x c
 	if len(targets) == 0 {
 		return out, nil
 	}
-	_, err = execute(ctx, tx, `INSERT INTO links (source_id, state, field_id, locale, position, target_id)
+	_, err = execute(ctx, tx, `INSERT INTO links (source_id, state, field_id, locale, position, `+column+`)
 	SELECT @doc, 'draft', @field, @locale, k.n - 1, k.target
 	FROM unnest(@targets::uuid[]) WITH ORDINALITY k(target, n)`, args)
 	return out, err
@@ -493,7 +509,7 @@ func versionSQL(t schema.ContentType, s state) string {
 			quote(t.LanguageTable()) + " _row" + where + " AND locale = ANY(@languages))"
 	}
 	return "jsonb_build_array((SELECT to_jsonb(_row.*) - @ignored::text[] FROM " + quote(t.Table()) + " _row" + where +
-		"), " + languages + ", (SELECT jsonb_agg(jsonb_build_array(field_id, locale, position, target_id) " +
+		"), " + languages + ", (SELECT jsonb_agg(jsonb_build_array(field_id, locale, position, target_id, target_asset) " +
 		"ORDER BY field_id, locale, position) FROM links WHERE source_id = @doc AND state = '" + string(s) +
 		"' AND NOT field_id = ANY(@hidden) AND (locale IS NULL OR locale = ANY(@languages))))::text"
 }

@@ -4,6 +4,7 @@ package cmsy.v1;
 
 import "buf/validate/validate.proto";
 import "cmsy/v1/access.proto";
+import "cmsy/v1/media.proto";
 
 // SchemaService manages the content types of a tenant. A change has two steps:
 // PlanChange shows what will happen, and ApplyChange does it.
@@ -120,6 +121,7 @@ message Field {
     DateTimeSettings date_time = 18;
     SelectSettings select = 19;
     RelationSettings relation = 20;
+    MediaSettings media = 21;
   }
 }
 
@@ -205,6 +207,23 @@ message RelationSettings {
   string target_type_id = 1 [(buf.validate.field).string.uuid = true];
   // An entry can link to more than one entry. It cannot change later.
   bool multiple = 2;
+}
+
+message MediaSettings {
+  // An entry can have more than one file. It cannot change later.
+  bool multiple = 1;
+  // The kinds that the field accepts. Empty accepts all. Entries keep a file of
+  // a removed kind until somebody publishes them again.
+  repeated AssetKind kinds = 2 [(buf.validate.field).repeated = {
+    max_items: 4
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
 }
 
 enum ChangeStepKind {

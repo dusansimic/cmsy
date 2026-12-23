@@ -278,6 +278,19 @@ func checkSettings(f Field) (Settings, error) {
 	case Select:
 		out.Options, out.Multiple = in.Options, in.Multiple
 		return out, checkOptions(f.Name, in.Options)
+	case Media:
+		out.Multiple = in.Multiple
+		for _, kind := range in.Kinds {
+			if !slices.Contains(assetKinds, kind) {
+				return out, invalid("the field %q has a wrong kind of file", f.Name)
+			}
+		}
+		// In a fixed order, so that the order alone is not a change.
+		for _, kind := range assetKinds {
+			if slices.Contains(in.Kinds, kind) {
+				out.Kinds = append(out.Kinds, kind)
+			}
+		}
 	case Relation:
 		out.Target, out.Multiple = in.Target, in.Multiple
 		if in.Target == uuid.Nil() {
@@ -288,6 +301,8 @@ func checkSettings(f Field) (Settings, error) {
 	}
 	return out, nil
 }
+
+var assetKinds = []AssetKind{AssetImage, AssetVideo, AssetAudio, AssetFile}
 
 // checkPattern tells if a text pattern is a regular expression for a full
 // value.
@@ -371,6 +386,9 @@ func checkKindChange(before, after Field) error {
 	if before.Kind == Relation &&
 		(before.Settings.Multiple != after.Settings.Multiple || before.Settings.Target != after.Settings.Target) {
 		return notPossible(before.Name, "the target of a relation cannot change, make a new field")
+	}
+	if before.Kind == Media && before.Settings.Multiple != after.Settings.Multiple {
+		return notPossible(before.Name, "a field cannot change between one file and many, make a new field")
 	}
 	return nil
 }

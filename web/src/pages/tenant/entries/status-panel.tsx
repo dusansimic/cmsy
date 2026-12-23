@@ -1,6 +1,7 @@
 import { callUnaryMethod, useTransport } from "@connectrpc/connect-query";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,6 +52,20 @@ export function StatusPanel(props: Props) {
   const { type } = context;
   const translated = isTranslatedType(type);
   const editor = user?.role === Role.EDITOR || user?.role === Role.ADMIN;
+  const readyDate = toDate(entry?.readyAt);
+  const readyBy =
+    entry?.ready && readyDate
+      ? t("entry.readyBy", {
+          name: entry.readyByName || t("queue.someone"),
+          time: formatDateTime(readyDate),
+        })
+      : "";
+  // The first save of a writer removes the mark. The line then keeps its place,
+  // so that the buttons below do not move during a click.
+  const [lastReadyBy, setLastReadyBy] = useState("");
+  if (!editor && readyBy && readyBy !== lastReadyBy) {
+    setLastReadyBy(readyBy);
+  }
   const preview = previewLink(type, values, locale, entry?.id);
 
   const line = (label: string, time: Timestamp | undefined, name: string) => {
@@ -185,12 +200,9 @@ export function StatusPanel(props: Props) {
       {entry ? (
         <>
           <StatusBadge status={entry.status} ready={entry.ready} />
-          {entry.ready && entry.readyAt && (
-            <p className="wrap-anywhere text-muted-foreground">
-              {t("entry.readyBy", {
-                name: entry.readyByName || t("queue.someone"),
-                time: formatDateTime(toDate(entry.readyAt)!),
-              })}
+          {(readyBy || lastReadyBy) && (
+            <p className={cn("wrap-anywhere text-muted-foreground", !readyBy && "invisible")}>
+              {readyBy || lastReadyBy}
             </p>
           )}
         </>

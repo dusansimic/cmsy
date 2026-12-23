@@ -22,7 +22,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       // A regular expression, so that a page such as /authors stays in the app.
-      "^/(rpc|api|auth|media|healthz|readyz)(/|\\?|$)": {
+      "^/(rpc|api|auth|media|upload|healthz|readyz)(/|\\?|$)": {
         target: serverUrl,
         // Keep the Host header. The server compares it with the Origin of a request.
         changeOrigin: false,

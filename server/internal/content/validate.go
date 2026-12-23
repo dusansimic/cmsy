@@ -4,6 +4,7 @@ package content
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 	"net/mail"
 	"net/url"
@@ -52,6 +53,45 @@ func validate(t schema.ContentType, v *version, locales []string) []*cmsyv1.Fiel
 		check(visibleFields(t, true), locale, v.locales[locale])
 	}
 	return out
+}
+
+// wrongAssets finds the files of a kind that their field does not accept, in
+// the shared fields and in the translated fields of the locales.
+func (w *work) wrongAssets(
+	ctx context.Context, t schema.ContentType, v *version, locales []string,
+) ([]*cmsyv1.FieldError, error) {
+	ids := assetIDs(t, v)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := w.q.ListAssetKinds(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the kinds of the assets: %w", err)
+	}
+	kinds := map[uuid.UUID]schema.AssetKind{}
+	for _, r := range rows {
+		kinds[r.ID] = schema.AssetKind(r.Kind)
+	}
+	var out []*cmsyv1.FieldError
+	check := func(fields []schema.Field, locale string, row values) {
+		for _, f := range fields {
+			if f.Kind != schema.Media {
+				continue
+			}
+			for _, id := range idsOf(row[f.ID]) {
+				if !f.Accepts(kinds[id]) {
+					e := fieldError(f, locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_ASSET_KIND, "")
+					e.EntryId = id.String()
+					out = append(out, e)
+				}
+			}
+		}
+	}
+	check(visibleFields(t, false), "", v.shared)
+	for _, locale := range locales {
+		check(visibleFields(t, true), locale, v.locales[locale])
+	}
+	return out, nil
 }
 
 // checkValue checks one JSON value against the rules of its field.

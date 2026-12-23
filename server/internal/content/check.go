@@ -33,7 +33,12 @@ func (w *work) check(ctx context.Context, id uuid.UUID) (*cmsyv1.CheckEntryRespo
 	if err != nil {
 		return nil, err
 	}
+	wrong, err := w.wrongAssets(ctx, t, v, locales)
+	if err != nil {
+		return nil, err
+	}
 	out := &cmsyv1.CheckEntryResponse{Revision: doc.Revision, Errors: append(validate(t, v, locales), taken...)}
+	out.Errors = append(out.Errors, wrong...)
 
 	linked := targets(t, v)
 	for typeID := range linked {

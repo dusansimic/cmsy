@@ -164,3 +164,24 @@ func TestLoadAdmin(t *testing.T) {
 		t.Error("missing settings were accepted")
 	}
 }
+
+func TestMaxUpload(t *testing.T) {
+	env := valid()
+	cfg, err := Load(getenv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MaxUpload != 100_000_000 {
+		t.Errorf("default = %d", cfg.MaxUpload)
+	}
+	env["CMSY_MAX_UPLOAD_MB"] = "5"
+	if cfg, err = Load(getenv(env)); err != nil || cfg.MaxUpload != 5_000_000 {
+		t.Errorf("limit = %d, %v", cfg.MaxUpload, err)
+	}
+	for _, value := range []string{"0", "-1", "1.5", "100001", "10MB", "99999999999999999999"} {
+		env["CMSY_MAX_UPLOAD_MB"] = value
+		if _, err := Load(getenv(env)); err == nil {
+			t.Errorf("%q was accepted", value)
+		}
+	}
+}

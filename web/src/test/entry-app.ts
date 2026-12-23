@@ -1,6 +1,7 @@
 /** The app with a server of one entry that is only in memory. */
 import { Code, ConnectError, type ServiceImpl } from "@connectrpc/connect";
 import { vi } from "vitest";
+import type { AssetService } from "@/gen/cmsy/v1/assets_pb";
 import {
   type CreateEntryRequest,
   type Entry,
@@ -26,6 +27,7 @@ import {
 import { renderApp } from "./render";
 
 type Services = Partial<ServiceImpl<typeof EntryService>>;
+type Assets = Partial<ServiceImpl<typeof AssetService>>;
 
 const changesOf = (request: SaveEntryRequest): Changes => ({
   shared: request.changes?.shared ?? {},
@@ -86,10 +88,17 @@ export function memory(start?: EntryInit) {
 
 export const types = [article, person, settings, everything];
 
-export function openApp(path: string, entries: Services, role: Role = Role.EDITOR, list = types) {
+export function openApp(
+  path: string,
+  entries: Services,
+  role: Role = Role.EDITOR,
+  list = types,
+  assets: Assets = {},
+) {
   const base = member(role, path);
   return renderApp({
     ...base,
+    assets,
     auth: { ...base.auth, logout: () => ({}) },
     schema: { listContentTypes: () => ({ types: list, maxTypes: 30, maxFields: 100 }) },
     locales: { listLocales: () => ({ locales }) },

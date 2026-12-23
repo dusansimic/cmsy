@@ -104,6 +104,7 @@ type browser struct {
 	schema    cmsyv1connect.SchemaServiceClient
 	locales   cmsyv1connect.LocaleServiceClient
 	entries   cmsyv1connect.EntryServiceClient
+	assets    cmsyv1connect.AssetServiceClient
 }
 
 func (b *browser) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -135,6 +136,7 @@ func (a *app) newBrowser(jar http.CookieJar, tenant string, deployment bool) *br
 	b.schema = cmsyv1connect.NewSchemaServiceClient(b.rpc)
 	b.locales = cmsyv1connect.NewLocaleServiceClient(b.rpc)
 	b.entries = cmsyv1connect.NewEntryServiceClient(b.rpc)
+	b.assets = cmsyv1connect.NewAssetServiceClient(b.rpc)
 	return b
 }
 

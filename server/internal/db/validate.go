@@ -22,6 +22,9 @@ var (
 	localePattern = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?(-([a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*$`)
 )
 
+// ValidKey tells if the text has the form of a tenant key.
+func ValidKey(key string) bool { return keyPattern.MatchString(key) }
+
 // ValidLocale tells if the text is a language code that cmsy accepts.
 func ValidLocale(code string) bool { return localePattern.MatchString(code) }
 

@@ -32,7 +32,7 @@ func (s profileService) GetMe(ctx context.Context, _ *cmsyv1.GetMeRequest) (*cms
 	if err != nil {
 		return nil, err
 	}
-	res := &cmsyv1.GetMeResponse{User: userMessage(user), ProviderLinked: linked}
+	res := &cmsyv1.GetMeResponse{User: userMessage(user), ProviderLinked: linked, MaxUploadBytes: s.maxUpload}
 	if !call.Deployment {
 		res.Tenant = &cmsyv1.TenantInfo{Slug: call.Tenant.Slug, Name: call.Tenant.Name}
 	}

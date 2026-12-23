@@ -96,8 +96,10 @@ const (
 	FieldErrorKind_FIELD_ERROR_KIND_OPTION FieldErrorKind = 9
 	// Another entry has the value. See entry_id.
 	FieldErrorKind_FIELD_ERROR_KIND_NOT_UNIQUE FieldErrorKind = 10
-	// The linked entry does not exist or has another type.
+	// The linked entry or asset does not exist, or the entry has another type.
 	FieldErrorKind_FIELD_ERROR_KIND_TARGET FieldErrorKind = 11
+	// The field does not accept this kind of file.
+	FieldErrorKind_FIELD_ERROR_KIND_ASSET_KIND FieldErrorKind = 12
 )
 
 // Enum value maps for FieldErrorKind.
@@ -115,6 +117,7 @@ var (
 		9:  "FIELD_ERROR_KIND_OPTION",
 		10: "FIELD_ERROR_KIND_NOT_UNIQUE",
 		11: "FIELD_ERROR_KIND_TARGET",
+		12: "FIELD_ERROR_KIND_ASSET_KIND",
 	}
 	FieldErrorKind_value = map[string]int32{
 		"FIELD_ERROR_KIND_UNSPECIFIED": 0,
@@ -129,6 +132,7 @@ var (
 		"FIELD_ERROR_KIND_OPTION":      9,
 		"FIELD_ERROR_KIND_NOT_UNIQUE":  10,
 		"FIELD_ERROR_KIND_TARGET":      11,
+		"FIELD_ERROR_KIND_ASSET_KIND":  12,
 	}
 )
 
@@ -352,8 +356,10 @@ type Entry struct {
 	UpdatedByName    string                 `protobuf:"bytes,17,opt,name=updated_by_name,json=updatedByName,proto3" json:"updated_by_name,omitempty"`
 	// Not set if the entry was never published.
 	FirstPublishedAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=first_published_at,json=firstPublishedAt,proto3" json:"first_published_at,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The assets that the values of both versions use.
+	RelatedAssets []*Asset `protobuf:"bytes,19,rep,name=related_assets,json=relatedAssets,proto3" json:"related_assets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Entry) Reset() {
@@ -508,6 +514,13 @@ func (x *Entry) GetUpdatedByName() string {
 func (x *Entry) GetFirstPublishedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.FirstPublishedAt
+	}
+	return nil
+}
+
+func (x *Entry) GetRelatedAssets() []*Asset {
+	if x != nil {
+		return x.RelatedAssets
 	}
 	return nil
 }
@@ -2367,7 +2380,7 @@ var File_cmsy_v1_entries_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\n" +
-	"\x15cmsy/v1/entries.proto\x12\acmsy.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14cmsy/v1/access.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\x02\n" +
+	"\x15cmsy/v1/entries.proto\x12\acmsy.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14cmsy/v1/access.proto\x1a\x13cmsy/v1/media.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\x02\n" +
 	"\fEntrySummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atype_id\x18\x02 \x01(\tR\x06typeId\x12\x14\n" +
@@ -2378,7 +2391,7 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\x11published_locales\x18\a \x03(\tR\x10publishedLocales\x129\n" +
 	"\n" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12&\n" +
-	"\x0fupdated_by_name\x18\t \x01(\tR\rupdatedByName\"\xa0\x06\n" +
+	"\x0fupdated_by_name\x18\t \x01(\tR\rupdatedByName\"\xd7\x06\n" +
 	"\x05Entry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atype_id\x18\x02 \x01(\tR\x06typeId\x12\x1a\n" +
@@ -2401,7 +2414,8 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12&\n" +
 	"\x0fupdated_by_name\x18\x11 \x01(\tR\rupdatedByName\x12H\n" +
-	"\x12first_published_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x10firstPublishedAt\"p\n" +
+	"\x12first_published_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x10firstPublishedAt\x125\n" +
+	"\x0erelated_assets\x18\x13 \x03(\v2\x0e.cmsy.v1.AssetR\rrelatedAssets\"p\n" +
 	"\fEntryVersion\x12/\n" +
 	"\x06shared\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x06shared\x12/\n" +
 	"\alocales\x18\x02 \x03(\v2\x15.cmsy.v1.LocaleValuesR\alocales\"b\n" +
@@ -2526,7 +2540,7 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\x18ENTRY_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ENTRY_STATUS_DRAFT\x10\x01\x12\x1a\n" +
 	"\x16ENTRY_STATUS_PUBLISHED\x10\x02\x12\x18\n" +
-	"\x14ENTRY_STATUS_CHANGED\x10\x03*\xfd\x02\n" +
+	"\x14ENTRY_STATUS_CHANGED\x10\x03*\x9e\x03\n" +
 	"\x0eFieldErrorKind\x12 \n" +
 	"\x1cFIELD_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19FIELD_ERROR_KIND_REQUIRED\x10\x01\x12\x1c\n" +
@@ -2540,7 +2554,8 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\x17FIELD_ERROR_KIND_OPTION\x10\t\x12\x1f\n" +
 	"\x1bFIELD_ERROR_KIND_NOT_UNIQUE\x10\n" +
 	"\x12\x1b\n" +
-	"\x17FIELD_ERROR_KIND_TARGET\x10\v*x\n" +
+	"\x17FIELD_ERROR_KIND_TARGET\x10\v\x12\x1f\n" +
+	"\x1bFIELD_ERROR_KIND_ASSET_KIND\x10\f*x\n" +
 	"\tEntrySort\x12\x1a\n" +
 	"\x16ENTRY_SORT_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ENTRY_SORT_UPDATED_ASC\x10\x01\x12\x18\n" +
@@ -2618,7 +2633,8 @@ var file_cmsy_v1_entries_proto_goTypes = []any{
 	(*GetReviewCountsRequest)(nil),  // 36: cmsy.v1.GetReviewCountsRequest
 	(*GetReviewCountsResponse)(nil), // 37: cmsy.v1.GetReviewCountsResponse
 	(*timestamppb.Timestamp)(nil),   // 38: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),         // 39: google.protobuf.Struct
+	(*Asset)(nil),                   // 39: cmsy.v1.Asset
+	(*structpb.Struct)(nil),         // 40: google.protobuf.Struct
 }
 var file_cmsy_v1_entries_proto_depIdxs = []int32{
 	0,  // 0: cmsy.v1.EntrySummary.status:type_name -> cmsy.v1.EntryStatus
@@ -2632,64 +2648,65 @@ var file_cmsy_v1_entries_proto_depIdxs = []int32{
 	38, // 8: cmsy.v1.Entry.created_at:type_name -> google.protobuf.Timestamp
 	38, // 9: cmsy.v1.Entry.updated_at:type_name -> google.protobuf.Timestamp
 	38, // 10: cmsy.v1.Entry.first_published_at:type_name -> google.protobuf.Timestamp
-	39, // 11: cmsy.v1.EntryVersion.shared:type_name -> google.protobuf.Struct
-	6,  // 12: cmsy.v1.EntryVersion.locales:type_name -> cmsy.v1.LocaleValues
-	39, // 13: cmsy.v1.LocaleValues.values:type_name -> google.protobuf.Struct
-	1,  // 14: cmsy.v1.FieldError.kind:type_name -> cmsy.v1.FieldErrorKind
-	0,  // 15: cmsy.v1.ListEntriesRequest.status:type_name -> cmsy.v1.EntryStatus
-	2,  // 16: cmsy.v1.ListEntriesRequest.sort:type_name -> cmsy.v1.EntrySort
-	3,  // 17: cmsy.v1.ListEntriesResponse.entries:type_name -> cmsy.v1.EntrySummary
-	4,  // 18: cmsy.v1.GetEntryResponse.entry:type_name -> cmsy.v1.Entry
-	5,  // 19: cmsy.v1.CreateEntryRequest.values:type_name -> cmsy.v1.EntryVersion
-	4,  // 20: cmsy.v1.CreateEntryResponse.entry:type_name -> cmsy.v1.Entry
-	5,  // 21: cmsy.v1.SaveEntryRequest.changes:type_name -> cmsy.v1.EntryVersion
-	4,  // 22: cmsy.v1.SaveEntryResponse.entry:type_name -> cmsy.v1.Entry
-	3,  // 23: cmsy.v1.EntryUse.entry:type_name -> cmsy.v1.EntrySummary
-	18, // 24: cmsy.v1.ListEntryUsesResponse.uses:type_name -> cmsy.v1.EntryUse
-	7,  // 25: cmsy.v1.CheckEntryResponse.errors:type_name -> cmsy.v1.FieldError
-	3,  // 26: cmsy.v1.CheckEntryResponse.unpublished_targets:type_name -> cmsy.v1.EntrySummary
-	4,  // 27: cmsy.v1.PublishEntryResponse.entry:type_name -> cmsy.v1.Entry
-	4,  // 28: cmsy.v1.UnpublishEntryResponse.entry:type_name -> cmsy.v1.Entry
-	4,  // 29: cmsy.v1.SetReadyResponse.entry:type_name -> cmsy.v1.Entry
-	4,  // 30: cmsy.v1.SendBackResponse.entry:type_name -> cmsy.v1.Entry
-	3,  // 31: cmsy.v1.ReviewItem.entry:type_name -> cmsy.v1.EntrySummary
-	38, // 32: cmsy.v1.ReviewItem.ready_at:type_name -> google.protobuf.Timestamp
-	38, // 33: cmsy.v1.ReviewItem.note_at:type_name -> google.protobuf.Timestamp
-	31, // 34: cmsy.v1.ListReadyResponse.items:type_name -> cmsy.v1.ReviewItem
-	31, // 35: cmsy.v1.ListSentBackResponse.items:type_name -> cmsy.v1.ReviewItem
-	8,  // 36: cmsy.v1.EntryService.ListEntries:input_type -> cmsy.v1.ListEntriesRequest
-	10, // 37: cmsy.v1.EntryService.GetEntry:input_type -> cmsy.v1.GetEntryRequest
-	12, // 38: cmsy.v1.EntryService.CreateEntry:input_type -> cmsy.v1.CreateEntryRequest
-	14, // 39: cmsy.v1.EntryService.SaveEntry:input_type -> cmsy.v1.SaveEntryRequest
-	16, // 40: cmsy.v1.EntryService.DeleteEntry:input_type -> cmsy.v1.DeleteEntryRequest
-	19, // 41: cmsy.v1.EntryService.ListEntryUses:input_type -> cmsy.v1.ListEntryUsesRequest
-	21, // 42: cmsy.v1.EntryService.CheckEntry:input_type -> cmsy.v1.CheckEntryRequest
-	23, // 43: cmsy.v1.EntryService.PublishEntry:input_type -> cmsy.v1.PublishEntryRequest
-	25, // 44: cmsy.v1.EntryService.UnpublishEntry:input_type -> cmsy.v1.UnpublishEntryRequest
-	27, // 45: cmsy.v1.EntryService.SetReady:input_type -> cmsy.v1.SetReadyRequest
-	29, // 46: cmsy.v1.EntryService.SendBack:input_type -> cmsy.v1.SendBackRequest
-	32, // 47: cmsy.v1.EntryService.ListReady:input_type -> cmsy.v1.ListReadyRequest
-	34, // 48: cmsy.v1.EntryService.ListSentBack:input_type -> cmsy.v1.ListSentBackRequest
-	36, // 49: cmsy.v1.EntryService.GetReviewCounts:input_type -> cmsy.v1.GetReviewCountsRequest
-	9,  // 50: cmsy.v1.EntryService.ListEntries:output_type -> cmsy.v1.ListEntriesResponse
-	11, // 51: cmsy.v1.EntryService.GetEntry:output_type -> cmsy.v1.GetEntryResponse
-	13, // 52: cmsy.v1.EntryService.CreateEntry:output_type -> cmsy.v1.CreateEntryResponse
-	15, // 53: cmsy.v1.EntryService.SaveEntry:output_type -> cmsy.v1.SaveEntryResponse
-	17, // 54: cmsy.v1.EntryService.DeleteEntry:output_type -> cmsy.v1.DeleteEntryResponse
-	20, // 55: cmsy.v1.EntryService.ListEntryUses:output_type -> cmsy.v1.ListEntryUsesResponse
-	22, // 56: cmsy.v1.EntryService.CheckEntry:output_type -> cmsy.v1.CheckEntryResponse
-	24, // 57: cmsy.v1.EntryService.PublishEntry:output_type -> cmsy.v1.PublishEntryResponse
-	26, // 58: cmsy.v1.EntryService.UnpublishEntry:output_type -> cmsy.v1.UnpublishEntryResponse
-	28, // 59: cmsy.v1.EntryService.SetReady:output_type -> cmsy.v1.SetReadyResponse
-	30, // 60: cmsy.v1.EntryService.SendBack:output_type -> cmsy.v1.SendBackResponse
-	33, // 61: cmsy.v1.EntryService.ListReady:output_type -> cmsy.v1.ListReadyResponse
-	35, // 62: cmsy.v1.EntryService.ListSentBack:output_type -> cmsy.v1.ListSentBackResponse
-	37, // 63: cmsy.v1.EntryService.GetReviewCounts:output_type -> cmsy.v1.GetReviewCountsResponse
-	50, // [50:64] is the sub-list for method output_type
-	36, // [36:50] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	39, // 11: cmsy.v1.Entry.related_assets:type_name -> cmsy.v1.Asset
+	40, // 12: cmsy.v1.EntryVersion.shared:type_name -> google.protobuf.Struct
+	6,  // 13: cmsy.v1.EntryVersion.locales:type_name -> cmsy.v1.LocaleValues
+	40, // 14: cmsy.v1.LocaleValues.values:type_name -> google.protobuf.Struct
+	1,  // 15: cmsy.v1.FieldError.kind:type_name -> cmsy.v1.FieldErrorKind
+	0,  // 16: cmsy.v1.ListEntriesRequest.status:type_name -> cmsy.v1.EntryStatus
+	2,  // 17: cmsy.v1.ListEntriesRequest.sort:type_name -> cmsy.v1.EntrySort
+	3,  // 18: cmsy.v1.ListEntriesResponse.entries:type_name -> cmsy.v1.EntrySummary
+	4,  // 19: cmsy.v1.GetEntryResponse.entry:type_name -> cmsy.v1.Entry
+	5,  // 20: cmsy.v1.CreateEntryRequest.values:type_name -> cmsy.v1.EntryVersion
+	4,  // 21: cmsy.v1.CreateEntryResponse.entry:type_name -> cmsy.v1.Entry
+	5,  // 22: cmsy.v1.SaveEntryRequest.changes:type_name -> cmsy.v1.EntryVersion
+	4,  // 23: cmsy.v1.SaveEntryResponse.entry:type_name -> cmsy.v1.Entry
+	3,  // 24: cmsy.v1.EntryUse.entry:type_name -> cmsy.v1.EntrySummary
+	18, // 25: cmsy.v1.ListEntryUsesResponse.uses:type_name -> cmsy.v1.EntryUse
+	7,  // 26: cmsy.v1.CheckEntryResponse.errors:type_name -> cmsy.v1.FieldError
+	3,  // 27: cmsy.v1.CheckEntryResponse.unpublished_targets:type_name -> cmsy.v1.EntrySummary
+	4,  // 28: cmsy.v1.PublishEntryResponse.entry:type_name -> cmsy.v1.Entry
+	4,  // 29: cmsy.v1.UnpublishEntryResponse.entry:type_name -> cmsy.v1.Entry
+	4,  // 30: cmsy.v1.SetReadyResponse.entry:type_name -> cmsy.v1.Entry
+	4,  // 31: cmsy.v1.SendBackResponse.entry:type_name -> cmsy.v1.Entry
+	3,  // 32: cmsy.v1.ReviewItem.entry:type_name -> cmsy.v1.EntrySummary
+	38, // 33: cmsy.v1.ReviewItem.ready_at:type_name -> google.protobuf.Timestamp
+	38, // 34: cmsy.v1.ReviewItem.note_at:type_name -> google.protobuf.Timestamp
+	31, // 35: cmsy.v1.ListReadyResponse.items:type_name -> cmsy.v1.ReviewItem
+	31, // 36: cmsy.v1.ListSentBackResponse.items:type_name -> cmsy.v1.ReviewItem
+	8,  // 37: cmsy.v1.EntryService.ListEntries:input_type -> cmsy.v1.ListEntriesRequest
+	10, // 38: cmsy.v1.EntryService.GetEntry:input_type -> cmsy.v1.GetEntryRequest
+	12, // 39: cmsy.v1.EntryService.CreateEntry:input_type -> cmsy.v1.CreateEntryRequest
+	14, // 40: cmsy.v1.EntryService.SaveEntry:input_type -> cmsy.v1.SaveEntryRequest
+	16, // 41: cmsy.v1.EntryService.DeleteEntry:input_type -> cmsy.v1.DeleteEntryRequest
+	19, // 42: cmsy.v1.EntryService.ListEntryUses:input_type -> cmsy.v1.ListEntryUsesRequest
+	21, // 43: cmsy.v1.EntryService.CheckEntry:input_type -> cmsy.v1.CheckEntryRequest
+	23, // 44: cmsy.v1.EntryService.PublishEntry:input_type -> cmsy.v1.PublishEntryRequest
+	25, // 45: cmsy.v1.EntryService.UnpublishEntry:input_type -> cmsy.v1.UnpublishEntryRequest
+	27, // 46: cmsy.v1.EntryService.SetReady:input_type -> cmsy.v1.SetReadyRequest
+	29, // 47: cmsy.v1.EntryService.SendBack:input_type -> cmsy.v1.SendBackRequest
+	32, // 48: cmsy.v1.EntryService.ListReady:input_type -> cmsy.v1.ListReadyRequest
+	34, // 49: cmsy.v1.EntryService.ListSentBack:input_type -> cmsy.v1.ListSentBackRequest
+	36, // 50: cmsy.v1.EntryService.GetReviewCounts:input_type -> cmsy.v1.GetReviewCountsRequest
+	9,  // 51: cmsy.v1.EntryService.ListEntries:output_type -> cmsy.v1.ListEntriesResponse
+	11, // 52: cmsy.v1.EntryService.GetEntry:output_type -> cmsy.v1.GetEntryResponse
+	13, // 53: cmsy.v1.EntryService.CreateEntry:output_type -> cmsy.v1.CreateEntryResponse
+	15, // 54: cmsy.v1.EntryService.SaveEntry:output_type -> cmsy.v1.SaveEntryResponse
+	17, // 55: cmsy.v1.EntryService.DeleteEntry:output_type -> cmsy.v1.DeleteEntryResponse
+	20, // 56: cmsy.v1.EntryService.ListEntryUses:output_type -> cmsy.v1.ListEntryUsesResponse
+	22, // 57: cmsy.v1.EntryService.CheckEntry:output_type -> cmsy.v1.CheckEntryResponse
+	24, // 58: cmsy.v1.EntryService.PublishEntry:output_type -> cmsy.v1.PublishEntryResponse
+	26, // 59: cmsy.v1.EntryService.UnpublishEntry:output_type -> cmsy.v1.UnpublishEntryResponse
+	28, // 60: cmsy.v1.EntryService.SetReady:output_type -> cmsy.v1.SetReadyResponse
+	30, // 61: cmsy.v1.EntryService.SendBack:output_type -> cmsy.v1.SendBackResponse
+	33, // 62: cmsy.v1.EntryService.ListReady:output_type -> cmsy.v1.ListReadyResponse
+	35, // 63: cmsy.v1.EntryService.ListSentBack:output_type -> cmsy.v1.ListSentBackResponse
+	37, // 64: cmsy.v1.EntryService.GetReviewCounts:output_type -> cmsy.v1.GetReviewCountsResponse
+	51, // [51:65] is the sub-list for method output_type
+	37, // [37:51] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_cmsy_v1_entries_proto_init() }
@@ -2698,6 +2715,7 @@ func file_cmsy_v1_entries_proto_init() {
 		return
 	}
 	file_cmsy_v1_access_proto_init()
+	file_cmsy_v1_media_proto_init()
 	file_cmsy_v1_entries_proto_msgTypes[7].OneofWrappers = []any{
 		(*GetEntryRequest_Id)(nil),
 		(*GetEntryRequest_SingleTypeId)(nil),

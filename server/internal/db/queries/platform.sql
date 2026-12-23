@@ -78,3 +78,14 @@ SELECT count(*) FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 JOIN platform.tenants t ON n.nspname = 't_' || t.key
 WHERE c.relkind IN ('r', 'p');
+
+-- The daily job. A request also removes some of these rows, but only by chance.
+
+-- name: DeleteFinishedSessions :execrows
+DELETE FROM platform.sessions WHERE expires_at <= @now OR last_used_at <= @idle_since;
+
+-- name: DeleteFinishedInvites :execrows
+DELETE FROM platform.invites WHERE expires_at <= @now;
+
+-- name: DeleteFinishedAttempts :execrows
+DELETE FROM platform.login_attempts WHERE expires_at <= @now;

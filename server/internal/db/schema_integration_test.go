@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -46,6 +47,123 @@ func wantReadOnlyDefinitions(t *testing.T, d *db.DB, tenant db.Tenant) {
 	for _, statement := range []string{"DELETE FROM documents", "DELETE FROM links"} {
 		if err := run(t, d, tenant, statement); err != nil {
 			t.Errorf("%s: %s: %v", tenant.Slug, statement, err)
+		}
+	}
+}
+
+// migrationsOfP4 are the tenant migrations before the media library.
+func migrationsOfP4(t *testing.T) fs.FS {
+	t.Helper()
+	files, err := migrations.Tenant()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := fstest.MapFS{}
+	for _, name := range []string{"00001_locales.sql", "00002_content_types.sql", "00003_entries.sql"} {
+		data, err := fs.ReadFile(files, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[name] = &fstest.MapFile{Data: data}
+	}
+	return out
+}
+
+// A tenant with entries and links keeps them, and then has a media library.
+func TestUpgradeFromP4(t *testing.T) {
+	ctx := t.Context()
+	url := testenv.Database(t)
+	old := open(t, url)
+	if err := old.SetTenantMigrations(migrationsOfP4(t)); err != nil {
+		t.Fatal(err)
+	}
+	a := create(t, old, "a", "en")
+	apply := func(d *db.DB, change schema.Change) schema.ContentType {
+		t.Helper()
+		engine := schema.NewEngine(d)
+		plan, err := engine.Plan(ctx, a, change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := engine.Apply(ctx, a, change, plan.Hash, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	author := apply(old, schema.Change{Type: schema.ContentType{
+		Kind: schema.Collection, Name: "author", Label: "Author",
+		Fields: []schema.Field{{Name: "name", Label: "Name", Kind: schema.Text}},
+	}})
+	page := apply(old, schema.Change{Type: schema.ContentType{
+		Kind: schema.Collection, Name: "page", Label: "Page",
+		Fields: []schema.Field{
+			{Name: "writer", Label: "Writer", Kind: schema.Relation, Settings: schema.Settings{Target: author.ID}},
+			{
+				Name: "others", Label: "Others", Kind: schema.Relation,
+				Settings: schema.Settings{Target: author.ID, Multiple: true},
+			},
+		},
+	}})
+	const (
+		ana  = "'01920000-0000-7000-8000-00000000000a'"
+		home = "'01920000-0000-7000-8000-00000000000b'"
+	)
+	for _, statement := range []string{
+		"INSERT INTO documents (id, type_id) VALUES (" + ana + ", '" + author.ID.String() + "')",
+		"INSERT INTO documents (id, type_id) VALUES (" + home + ", '" + page.ID.String() + "')",
+		"INSERT INTO " + author.Table() + " (doc_id, state, name) VALUES (" + ana + ", 'draft', 'Ana')",
+		"INSERT INTO " + page.Table() + " (doc_id, state, writer) VALUES (" + home + ", 'draft', " + ana + ")",
+		"INSERT INTO links (source_id, state, field_id, position, target_id) VALUES (" + home + ", 'draft', '" +
+			page.Fields[1].ID.String() + "', 0, " + ana + ")",
+	} {
+		if err := run(t, old, a, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+
+	d := open(t, url)
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !online(t, d, "a") {
+		t.Fatal("the tenant is offline")
+	}
+	a, err := d.TenantBySlug(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := values(t, d, a, "SELECT p.writer::text || ' ' || l.target_id::text FROM "+page.Table()+" p "+
+		"JOIN links l ON l.source_id = p.doc_id WHERE l.target_asset IS NULL")
+	want := strings.Trim(ana, "'")
+	if !slices.Equal(got, []string{want + " " + want}) {
+		t.Errorf("links = %v", got)
+	}
+
+	page = page.Named()
+	page.Fields = append(page.Fields,
+		schema.Field{Name: "cover", Label: "Cover", Kind: schema.Media},
+		schema.Field{Name: "files", Label: "Files", Kind: schema.Media, Settings: schema.Settings{Multiple: true}})
+	page = apply(d, schema.Change{Type: page})
+	const file = "'01920000-0000-7000-8000-00000000000c'"
+	for _, statement := range []string{
+		"INSERT INTO assets (id, kind) VALUES (" + file + ", 'file')",
+		"UPDATE " + page.Table() + " SET cover = " + file,
+		"INSERT INTO links (source_id, state, field_id, position, target_asset) VALUES (" + home + ", 'draft', '" +
+			page.Fields[3].ID.String() + "', 0, " + file + ")",
+	} {
+		if err := run(t, d, a, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	// A used asset cannot go away, and a link has one target.
+	for _, statement := range []string{
+		"DELETE FROM assets",
+		"UPDATE links SET target_asset = " + file + " WHERE target_id IS NOT NULL",
+		"UPDATE links SET target_id = NULL WHERE target_id IS NOT NULL",
+	} {
+		if err := run(t, d, a, statement); err == nil {
+			t.Errorf("%s worked", statement)
 		}
 	}
 }

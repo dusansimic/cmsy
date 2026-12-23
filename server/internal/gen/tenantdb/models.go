@@ -10,6 +10,24 @@ import (
 	"uuid"
 )
 
+type Asset struct {
+	ID        uuid.UUID
+	Version   int32
+	Revision  int64
+	Kind      string
+	FocusX    float64
+	FocusY    float64
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AssetText struct {
+	AssetID uuid.UUID
+	Locale  string
+	Text    string
+}
+
 type ContentType struct {
 	ID         uuid.UUID
 	Kind       string

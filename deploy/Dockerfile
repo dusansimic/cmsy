@@ -30,7 +30,16 @@ RUN --mount=type=cache,id=cmsy-gomod,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/cmsy ./cmd/cmsy \
     && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH sh scripts/licenses.sh > /tmp/go-licenses.txt \
-    && cat /tmp/go-licenses.txt /tmp/web-licenses.txt > /out/THIRD_PARTY_LICENSES
+    && cat /tmp/go-licenses.txt /tmp/web-licenses.txt > /out/THIRD_PARTY_LICENSES \
+    && printf '\nThe image also has Debian packages, for example libvips. The licence of each\npackage is in /usr/share/doc/PACKAGE/copyright.\n' >> /out/THIRD_PARTY_LICENSES
+
+# The programs of vips. Their package depends on Python for a script that cmsy
+# does not use, so the image gets only the two programs.
+FROM debian:trixie-slim AS vips
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libvips-tools \
+    && rm -rf /var/lib/apt/lists/*
 
 FROM debian:trixie-slim
 ARG VERSION=dev
@@ -39,10 +48,19 @@ LABEL org.opencontainers.image.title="cmsy" \
       org.opencontainers.image.source="https://github.com/dusansimic/cmsy" \
       org.opencontainers.image.licenses="BSD-2-Clause" \
       org.opencontainers.image.version="$VERSION"
+# vips reads and resizes the pictures. The two plugins of libheif write and read
+# AVIF. The HEVC encoder x265 must not be in the image, because of the patents
+# of HEVC. Without the recommended packages it does not come in, and the last
+# command checks it.
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+        libvips42t64 libheif-plugin-aomenc libheif-plugin-dav1d \
+    && rm -rf /var/lib/apt/lists/* \
+    && x265=$(find /usr/lib /usr/local/lib -name 'libx265*' -o -name 'libheif-x265*') \
+    && if [ -n "$x265" ]; then echo "x265 must not be in the image: $x265" >&2; exit 1; fi
+COPY --from=vips /usr/bin/vipsthumbnail /usr/bin/vipsheader /usr/bin/
+COPY --from=vips /usr/share/doc/libvips-tools/copyright /usr/share/doc/libvips-tools/copyright
 COPY --from=server /out/cmsy /usr/local/bin/cmsy
 COPY LICENSE /usr/share/doc/cmsy/LICENSE
 COPY --from=server /out/THIRD_PARTY_LICENSES /usr/share/doc/cmsy/THIRD_PARTY_LICENSES

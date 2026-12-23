@@ -163,8 +163,9 @@ func TestMigrateTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied := one[int](t, d, `SELECT count(*) FROM platform.goose_db_version WHERE version_id > 0`)
-	if applied != len(names) {
-		t.Errorf("applied migrations = %d, want %d", applied, len(names))
+	// The tables of River are a migration in Go.
+	if applied != len(names)+1 {
+		t.Errorf("applied migrations = %d, want %d", applied, len(names)+1)
 	}
 	locks := one[int](t, d, `SELECT count(*) FROM pg_locks
 		WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)

@@ -105,6 +105,13 @@ func fieldFromProto(in *cmsyv1.Field) (Field, error) {
 		for _, o := range v.Select.GetOptions() {
 			s.Options = append(s.Options, Option{Value: o.GetValue(), Label: o.GetLabel()})
 		}
+	case *cmsyv1.Field_Media:
+		f.Kind = Media
+		s.Multiple = v.Media.GetMultiple()
+		for _, kind := range v.Media.GetKinds() {
+			// An unknown value gives an empty kind, which the check refuses.
+			s.Kinds = append(s.Kinds, AssetKinds[kind])
+		}
 	case *cmsyv1.Field_Relation:
 		f.Kind = Relation
 		s.Multiple = v.Relation.GetMultiple()
@@ -172,12 +179,36 @@ func fieldToProto(id uuid.UUID, f Field) *cmsyv1.Field {
 			options[i] = &cmsyv1.SelectOption{Value: o.Value, Label: o.Label}
 		}
 		out.Settings = &cmsyv1.Field_Select{Select: &cmsyv1.SelectSettings{Options: options, Multiple: s.Multiple}}
+	case Media:
+		media := &cmsyv1.MediaSettings{Multiple: s.Multiple}
+		for _, kind := range s.Kinds {
+			media.Kinds = append(media.Kinds, AssetKindToProto(kind))
+		}
+		out.Settings = &cmsyv1.Field_Media{Media: media}
 	case Relation:
 		out.Settings = &cmsyv1.Field_Relation{Relation: &cmsyv1.RelationSettings{
 			TargetTypeId: s.Target.String(), Multiple: s.Multiple,
 		}}
 	}
 	return out
+}
+
+// AssetKinds maps the kinds of assets of the API.
+var AssetKinds = map[cmsyv1.AssetKind]AssetKind{
+	cmsyv1.AssetKind_ASSET_KIND_IMAGE: AssetImage,
+	cmsyv1.AssetKind_ASSET_KIND_VIDEO: AssetVideo,
+	cmsyv1.AssetKind_ASSET_KIND_AUDIO: AssetAudio,
+	cmsyv1.AssetKind_ASSET_KIND_FILE:  AssetFile,
+}
+
+// AssetKindToProto gives the kind of the API.
+func AssetKindToProto(kind AssetKind) cmsyv1.AssetKind {
+	for out, k := range AssetKinds {
+		if k == kind {
+			return out
+		}
+	}
+	return cmsyv1.AssetKind_ASSET_KIND_UNSPECIFIED
 }
 
 func planToProto(p Plan) *cmsyv1.ChangePlan {

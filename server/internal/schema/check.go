@@ -44,8 +44,8 @@ func (s valueSource) statement() statement {
 }
 
 // valuesAfter is the source of the values that a field of the next type has
-// after the change. The value of a relation with many targets is true if there
-// is a link.
+// after the change. The value of a field with many targets is true if there is
+// a link.
 func valuesAfter(current, next ContentType, f Field, locale string) valueSource {
 	base, lang := quote(baseName(current.Name)), quote(langName(current.Name))
 	args := pgx.NamedArgs{"locale": locale, "field": f.ID}
@@ -65,7 +65,7 @@ func valuesAfter(current, next ContentType, f Field, locale string) valueSource 
 		oldLocale = "@locale"
 	}
 
-	if f.ManyRelation() {
+	if f.Linked() {
 		if !existed {
 			return source("NULL::boolean", "")
 		}
@@ -141,7 +141,7 @@ func affected(current, next ContentType, s Step, locale string) (statement, bool
 	default:
 		return statement{}, false
 	}
-	if f.ManyRelation() {
+	if f.Linked() {
 		return statement{
 			sql: "SELECT count(DISTINCT source_id) FROM links WHERE field_id = @field" + otherLanguages, args: args,
 		}, true

@@ -11,8 +11,11 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/dusansimic/cmsy/server/internal/auth"
 	"github.com/dusansimic/cmsy/server/internal/config"
 	"github.com/dusansimic/cmsy/server/internal/db"
+	"github.com/dusansimic/cmsy/server/internal/jobs"
+	"github.com/dusansimic/cmsy/server/internal/media"
 	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/storage"
 	"github.com/dusansimic/cmsy/server/internal/users"
@@ -26,6 +29,8 @@ const shutdownTimeout = 8 * time.Second
 type Server struct {
 	db      *db.DB
 	handler http.Handler
+	// jobs are what the background jobs work with.
+	jobs jobs.Deps
 }
 
 // New connects to Postgres and S3, runs the migrations and builds the handler.
@@ -37,6 +42,9 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 	}
 	secrets, err := secret.New(cfg.SecretKey, users.SecretPurpose)
 	if err != nil {
+		return nil, err
+	}
+	if err := media.CheckTools(ctx); err != nil {
 		return nil, err
 	}
 	database, err := db.Open(ctx, cfg.DatabaseURL)
@@ -57,14 +65,17 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		s.Close()
 		return nil, err
 	}
+	authz := auth.New(database, cfg.PublicURL, cfg.TrustedProxies)
+	library := media.New(database, store, authz, cfg.MaxUpload)
+	s.jobs = jobs.Deps{DB: database, Storage: store, Media: library}
 	s.handler, err = newHandler(handlerConfig{
 		version:   version,
 		publicURL: cfg.PublicURL,
 		web:       web,
 		db:        database,
 		secrets:   secrets,
-		// The address of the client comes from these proxies.
-		trustedProxies: cfg.TrustedProxies,
+		auth:      authz,
+		media:     library,
 		checks: map[string]check{
 			"postgres": database.Ping,
 			"s3":       store.Check,
@@ -105,12 +116,19 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
+	runner, err := jobs.Start(ctx, s.jobs)
+	if err != nil {
+		return errors.Join(err, listener.Close())
+	}
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()
 	slog.InfoContext(ctx, "listening", "address", listener.Addr().String())
 
 	select {
 	case err := <-failed:
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer cancel()
+		runner.Stop(stopCtx)
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
@@ -118,6 +136,13 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
+	// The jobs stop while the requests finish.
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		runner.Stop(shutdownCtx)
+	}()
+	defer func() { <-stopped }()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return errors.Join(fmt.Errorf("shutdown: %w", err), srv.Close())
 	}

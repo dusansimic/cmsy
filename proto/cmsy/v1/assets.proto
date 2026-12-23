@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "cmsy/v1/entries.proto";
+import "cmsy/v1/media.proto";
+
+// AssetService manages the media library. A file comes in with a plain HTTP
+// request, not with an RPC:
+//
+//   POST /upload/{tenant slug}             makes a new asset
+//   POST /upload/{tenant slug}/{asset id}  makes a new version of an asset
+//
+// The body is the file. The header Content-Length is necessary, and the header
+// Cmsy-File-Name has the name of the file, percent-encoded. The answer is an
+// UploadAnswer in JSON. The right is the same as for an RPC of a writer.
+//
+// A writer can change, replace and delete only an own upload that no entry
+// uses. An editor can change and replace each asset.
+service AssetService {
+  rpc ListAssets(ListAssetsRequest) returns (ListAssetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  rpc GetAsset(GetAssetRequest) returns (GetAssetResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // UpdateAsset changes the name, the focus point and the alternative texts.
+  // The website sees the change at once.
+  rpc UpdateAsset(UpdateAssetRequest) returns (UpdateAssetResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // DeleteAsset removes an asset that no entry uses. The files go away later.
+  rpc DeleteAsset(DeleteAssetRequest) returns (DeleteAssetResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // ListAssetUses gives the entries that use an asset.
+  rpc ListAssetUses(ListAssetUsesRequest) returns (ListAssetUsesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+}
+
+enum AssetSort {
+  // Newest upload first.
+  ASSET_SORT_UNSPECIFIED = 0;
+  ASSET_SORT_NAME = 1;
+}
+
+message ListAssetsRequest {
+  // A part of the file name or of an alternative text.
+  string search = 1 [(buf.validate.field).string = {
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+  // Empty gives all kinds.
+  repeated AssetKind kinds = 2 [(buf.validate.field).repeated = {
+    max_items: 4
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // Only the uploads of the caller.
+  bool mine = 3;
+  // Only assets that no entry uses.
+  bool unused = 4;
+  AssetSort sort = 5 [(buf.validate.field).enum.defined_only = true];
+  // 0 means 40.
+  int32 page_size = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  string page_token = 7 [(buf.validate.field).string.max_len = 2000];
+}
+
+message ListAssetsResponse {
+  repeated Asset assets = 1;
+  string next_page_token = 2;
+}
+
+message GetAssetRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetAssetResponse {
+  Asset asset = 1;
+}
+
+message UpdateAssetRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  // The revision that the user edited, else ERROR_REASON_ASSET_CHANGED.
+  int64 revision = 2 [(buf.validate.field).int64.gte = 1];
+  // A field that is not set does not change.
+  optional string file_name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "^[^\\x00-\\x1f/\\\\]*$"
+  }];
+  FocusPoint focus = 4;
+  // Only the changed languages. An empty text removes the text.
+  repeated AltText alt_texts = 5 [(buf.validate.field).repeated.max_items = 50];
+}
+
+message UpdateAssetResponse {
+  Asset asset = 1;
+}
+
+message DeleteAssetRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message DeleteAssetResponse {}
+
+message ListAssetUsesRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListAssetUsesResponse {
+  // At most 50.
+  repeated EntryUse uses = 1;
+  // The number of links, not of entries.
+  int64 total = 2;
+}
+
+// UploadAnswer is the JSON answer of an upload.
+message UploadAnswer {
+  // Set if the upload worked.
+  Asset asset = 1;
+  // Set if not.
+  UploadError error = 2;
+}
+
+enum UploadError {
+  UPLOAD_ERROR_UNSPECIFIED = 0;
+  // Sign in first (401), or no right (403).
+  UPLOAD_ERROR_DENIED = 1;
+  // The asset or the tenant does not exist (404).
+  UPLOAD_ERROR_NOT_FOUND = 2;
+  // The file is larger than the limit (413).
+  UPLOAD_ERROR_TOO_LARGE = 3;
+  // The file is empty (400).
+  UPLOAD_ERROR_EMPTY = 4;
+  // The name is missing or wrong (400).
+  UPLOAD_ERROR_NAME = 5;
+  // The file says that it is a picture, but it is damaged (422).
+  UPLOAD_ERROR_BROKEN_IMAGE = 6;
+  // The picture has too many pixels (422).
+  UPLOAD_ERROR_TOO_MANY_PIXELS = 7;
+  // A new version must have the same kind, for example image (409).
+  UPLOAD_ERROR_OTHER_KIND = 8;
+  // An own upload that is in use, for a writer (403).
+  UPLOAD_ERROR_IN_USE = 9;
+  // Too many uploads run, or the tenant is busy. Try again (503).
+  UPLOAD_ERROR_BUSY = 10;
+}

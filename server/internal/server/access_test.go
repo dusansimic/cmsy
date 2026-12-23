@@ -65,6 +65,9 @@ func TestEveryMethodDeclaresItsAccess(t *testing.T) {
 // methods that change nothing and take no secret allow it.
 func TestMethodsWithoutSideEffects(t *testing.T) {
 	want := []string{
+		"/cmsy.v1.AssetService/GetAsset",
+		"/cmsy.v1.AssetService/ListAssetUses",
+		"/cmsy.v1.AssetService/ListAssets",
 		"/cmsy.v1.AuditService/ListAuditEvents",
 		"/cmsy.v1.AuthService/GetLoginPage",
 		"/cmsy.v1.EntryService/CheckEntry",

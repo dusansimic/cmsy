@@ -103,6 +103,12 @@ const (
 	ErrorReason_ERROR_REASON_NOT_READY ErrorReason = 38
 	// The draft with all languages has too much content.
 	ErrorReason_ERROR_REASON_ENTRY_TOO_LARGE ErrorReason = 39
+	// Another user changed the asset after the client read it.
+	ErrorReason_ERROR_REASON_ASSET_CHANGED ErrorReason = 40
+	// Entries use this asset.
+	ErrorReason_ERROR_REASON_ASSET_IN_USE ErrorReason = 41
+	// A writer can change only an own upload.
+	ErrorReason_ERROR_REASON_NOT_OWN_ASSET ErrorReason = 42
 )
 
 // Enum value maps for ErrorReason.
@@ -148,6 +154,9 @@ var (
 		37: "ERROR_REASON_LOCALE_PUBLISHED",
 		38: "ERROR_REASON_NOT_READY",
 		39: "ERROR_REASON_ENTRY_TOO_LARGE",
+		40: "ERROR_REASON_ASSET_CHANGED",
+		41: "ERROR_REASON_ASSET_IN_USE",
+		42: "ERROR_REASON_NOT_OWN_ASSET",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":          0,
@@ -190,6 +199,9 @@ var (
 		"ERROR_REASON_LOCALE_PUBLISHED":     37,
 		"ERROR_REASON_NOT_READY":            38,
 		"ERROR_REASON_ENTRY_TOO_LARGE":      39,
+		"ERROR_REASON_ASSET_CHANGED":        40,
+		"ERROR_REASON_ASSET_IN_USE":         41,
+		"ERROR_REASON_NOT_OWN_ASSET":        42,
 	}
 )
 
@@ -301,7 +313,7 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.cmsy.v1.ErrorReasonR\x06reason\x12.\n" +
 	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds\x12\x18\n" +
 	"\asubject\x18\x03 \x01(\tR\asubject\x126\n" +
-	"\ffield_errors\x18\x04 \x03(\v2\x13.cmsy.v1.FieldErrorR\vfieldErrors*\x9e\n" +
+	"\ffield_errors\x18\x04 \x03(\v2\x13.cmsy.v1.FieldErrorR\vfieldErrors*\xfd\n" +
 	"\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
@@ -344,7 +356,10 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	" ERROR_REASON_ENTRY_WAS_PUBLISHED\x10$\x12!\n" +
 	"\x1dERROR_REASON_LOCALE_PUBLISHED\x10%\x12\x1a\n" +
 	"\x16ERROR_REASON_NOT_READY\x10&\x12 \n" +
-	"\x1cERROR_REASON_ENTRY_TOO_LARGE\x10'B\x96\x01\n" +
+	"\x1cERROR_REASON_ENTRY_TOO_LARGE\x10'\x12\x1e\n" +
+	"\x1aERROR_REASON_ASSET_CHANGED\x10(\x12\x1d\n" +
+	"\x19ERROR_REASON_ASSET_IN_USE\x10)\x12\x1e\n" +
+	"\x1aERROR_REASON_NOT_OWN_ASSET\x10*B\x96\x01\n" +
 	"\vcom.cmsy.v1B\vErrorsProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
 
 var (

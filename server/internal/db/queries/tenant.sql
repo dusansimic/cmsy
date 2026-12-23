@@ -30,6 +30,9 @@ DELETE FROM locales WHERE code = $1;
 -- name: DeleteLocaleLinks :exec
 DELETE FROM links WHERE locale = $1;
 
+-- name: DeleteLocaleAssetTexts :exec
+DELETE FROM asset_texts WHERE locale = $1;
+
 -- name: DeletePublishedLinks :exec
 DELETE FROM links WHERE source_id = ANY(@sources::uuid[]) AND state = 'published';
 

@@ -118,6 +118,9 @@ type GetMeResponse struct {
 	Tenant *TenantInfo `protobuf:"bytes,2,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// True if the account is connected with the login provider of the tenant.
 	ProviderLinked bool `protobuf:"varint,3,opt,name=provider_linked,json=providerLinked,proto3" json:"provider_linked,omitempty"`
+	// The largest size of an uploaded file in bytes. The web app refuses a larger
+	// file before it sends it.
+	MaxUploadBytes int64 `protobuf:"varint,4,opt,name=max_upload_bytes,json=maxUploadBytes,proto3" json:"max_upload_bytes,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -171,6 +174,13 @@ func (x *GetMeResponse) GetProviderLinked() bool {
 		return x.ProviderLinked
 	}
 	return false
+}
+
+func (x *GetMeResponse) GetMaxUploadBytes() int64 {
+	if x != nil {
+		return x.MaxUploadBytes
+	}
+	return 0
 }
 
 type UpdateNameRequest struct {
@@ -750,11 +760,12 @@ const file_cmsy_v1_profile_proto_rawDesc = "" +
 	"TenantInfo\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\x0e\n" +
-	"\fGetMeRequest\"\x88\x01\n" +
+	"\fGetMeRequest\"\xb2\x01\n" +
 	"\rGetMeResponse\x12!\n" +
 	"\x04user\x18\x01 \x01(\v2\r.cmsy.v1.UserR\x04user\x12+\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x13.cmsy.v1.TenantInfoR\x06tenant\x12'\n" +
-	"\x0fprovider_linked\x18\x03 \x01(\bR\x0eproviderLinked\"?\n" +
+	"\x0fprovider_linked\x18\x03 \x01(\bR\x0eproviderLinked\x12(\n" +
+	"\x10max_upload_bytes\x18\x04 \x01(\x03R\x0emaxUploadBytes\"?\n" +
 	"\x11UpdateNameRequest\x12*\n" +
 	"\x04name\x18\x01 \x01(\tB\x16\xbaH\x13r\x11\x10\x01\x18\xc8\x012\n" +
 	"^[^\\x00]*$R\x04name\"7\n" +

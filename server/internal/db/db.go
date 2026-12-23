@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
+	"github.com/riverqueue/river"
 
 	"github.com/dusansimic/cmsy/server/internal/retry"
 	"github.com/dusansimic/cmsy/server/migrations"
@@ -45,6 +46,8 @@ type DB struct {
 	// changes and work limit the connections that the schema of one tenant
 	// holds. See ChangeSchema and InTenantSchema.
 	changes, work limiter
+	// inserter adds jobs to the queue.
+	inserter *river.Client[pgx.Tx]
 }
 
 // Open makes the connection pools. It waits a limited time for Postgres to
@@ -55,6 +58,9 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 		return nil, errors.New("invalid Postgres connection string")
 	}
 	d := &DB{}
+	if d.inserter, err = newInserter(); err != nil {
+		return nil, fmt.Errorf("create the job client: %w", err)
+	}
 	files, err := migrations.Tenant()
 	if err != nil {
 		return nil, err

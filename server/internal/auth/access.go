@@ -122,6 +122,16 @@ func (a *Auth) HTTPCall(r *http.Request, tenant db.Tenant) *Call {
 	return call
 }
 
+// AuthorizeHTTP checks a plain HTTP request like an RPC of the tenant with the
+// slug that needs the role. The errors are those of an RPC.
+func (a *Auth) AuthorizeHTTP(r *http.Request, slug string, role cmsyv1.Role) (*Call, error) {
+	// The address of the request names the tenant, not the headers.
+	h := r.Header.Clone()
+	h.Set(tenantHeader, slug)
+	h.Del(actorHeader)
+	return a.authorize(r.Context(), r.RemoteAddr, h, &cmsyv1.Access{TenantRole: role})
+}
+
 // newCall reads what the request says about the client.
 func (a *Auth) newCall(ctx context.Context, peer string, h header) *Call {
 	call := &Call{
@@ -178,7 +188,11 @@ func (a *Auth) Interceptor(next connect.ServerFunc) connect.ServerFunc {
 		if !ok {
 			return connect.NewError(connect.CodePermissionDenied, "the method has no access rule")
 		}
-		call, err := a.authorize(ctx, access)
+		info, ok := connect.CallInfoForServerContext(ctx)
+		if !ok {
+			return publicError(ctx, spec, errors.New("there is no call information"))
+		}
+		call, err := a.authorize(ctx, info.PeerAddr, info.RequestHeader(), access)
 		if err == nil {
 			ctx = context.WithValue(ctx, callKey{}, call)
 			if u := call.User; u != nil {
@@ -190,13 +204,8 @@ func (a *Auth) Interceptor(next connect.ServerFunc) connect.ServerFunc {
 	}
 }
 
-func (a *Auth) authorize(ctx context.Context, access *cmsyv1.Access) (*Call, error) {
-	info, ok := connect.CallInfoForServerContext(ctx)
-	if !ok {
-		return nil, errors.New("there is no call information")
-	}
-	header := info.RequestHeader()
-	call := a.newCall(ctx, info.PeerAddr, header)
+func (a *Auth) authorize(ctx context.Context, peer string, header header, access *cmsyv1.Access) (*Call, error) {
+	call := a.newCall(ctx, peer, header)
 	switch header.Get(actorHeader) {
 	case "":
 	case actorDeployment:

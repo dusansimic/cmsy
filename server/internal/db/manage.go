@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/riverqueue/river"
 
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
 	"github.com/dusansimic/cmsy/server/internal/gen/tenantdb"
@@ -267,6 +269,11 @@ func (d *DB) removeUnfinished(ctx context.Context, id uuid.UUID) error {
 				return nil
 			}
 			if err != nil {
+				return err
+			}
+			// The files stay for a while, then the job removes them.
+			opts := &river.InsertOpts{ScheduledAt: time.Now().Add(FileDelay)}
+			if err := d.InsertJob(ctx, tx, TenantFilesArgs{Key: key}, opts); err != nil {
 				return err
 			}
 			return dropSchema(ctx, tx, key)

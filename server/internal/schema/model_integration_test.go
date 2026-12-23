@@ -36,6 +36,7 @@ type model struct {
 	r       *rand.Rand
 	e       *env
 	people  []uuid.UUID
+	assets  []uuid.UUID
 	person  schema.ContentType
 	locales []string
 	hidden  map[string]bool
@@ -73,6 +74,11 @@ func (m *model) value(f schema.Field) any {
 			return slices.Clone(pick(m, [][]string{{"a"}, {"b", "a"}}))
 		}
 		return pick(m, []string{"a", "b"})
+	case schema.Media:
+		if f.Settings.Multiple {
+			return slices.Clone(pick(m, [][]uuid.UUID{{m.assets[0]}, {m.assets[1], m.assets[0]}}))
+		}
+		return pick(m, m.assets).String()
 	default:
 		return slices.Clone(pick(m, [][]uuid.UUID{{m.people[0]}, {m.people[1], m.people[0]}}))
 	}
@@ -82,6 +88,7 @@ func (m *model) newField() schema.Field {
 	n := m.next()
 	kind := pick(m, []schema.FieldKind{
 		schema.Text, schema.Text, schema.Integer, schema.Decimal, schema.Boolean, schema.Select, schema.Relation,
+		schema.Media, schema.Media,
 	})
 	f := field(fmt.Sprintf("f%d", n), kind)
 	f.Translated = m.chance(40)
@@ -95,6 +102,8 @@ func (m *model) newField() schema.Field {
 		f.Settings.Multiple = m.chance(30)
 	case schema.Relation:
 		f.Settings.Target, f.Settings.Multiple = m.person.ID, true
+	case schema.Media:
+		f.Settings.Multiple = m.chance(50)
 	}
 	return f
 }
@@ -109,7 +118,7 @@ func (m *model) mutate(before schema.ContentType, change *schema.Change) {
 	}
 	i := m.r.IntN(len(t.Fields))
 	f := &t.Fields[i]
-	switch m.r.IntN(11) {
+	switch m.r.IntN(12) {
 	case 0:
 		f.Name = fmt.Sprintf("r%d", m.next())
 	case 1:
@@ -146,6 +155,10 @@ func (m *model) mutate(before schema.ContentType, change *schema.Change) {
 	case 8:
 		j := m.r.IntN(len(t.Fields))
 		t.Fields[i], t.Fields[j] = t.Fields[j], t.Fields[i]
+	case 11:
+		if f.Kind == schema.Media {
+			f.Settings.Kinds = pick(m, [][]schema.AssetKind{nil, {schema.AssetImage}, {schema.AssetImage, schema.AssetFile}})
+		}
 	case 9:
 		t.Name = pick(m, []string{"product", "item", "thing"})
 	case 10:
@@ -514,6 +527,14 @@ func TestModel(t *testing.T) {
 			}
 			m.person = e.create("person", field("name", schema.Text))
 			m.people = e.people("person")
+			for range 2 {
+				id := uuid.NewV7()
+				e.tx(func(ctx context.Context, tx pgx.Tx) error {
+					_, err := tx.Exec(ctx, "INSERT INTO assets (id, kind) VALUES ($1, 'image')", id)
+					return err
+				})
+				m.assets = append(m.assets, id)
+			}
 			e.create("product", field("title", schema.Text))
 
 			counts := map[string]int{}

@@ -53,7 +53,7 @@ func copyRows(
 	}
 	var columns []string
 	for _, f := range fields {
-		if !f.ManyRelation() {
+		if !f.Linked() {
 			columns = append(columns, quote(f.Name))
 		}
 	}
@@ -79,7 +79,7 @@ func publishRows(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.U
 	}
 	var fields []uuid.UUID
 	for _, f := range t.Fields {
-		if f.ManyRelation() && !f.Hidden {
+		if f.Linked() && !f.Hidden {
 			fields = append(fields, f.ID)
 		}
 	}
@@ -90,8 +90,8 @@ func publishRows(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.U
 	const which = ` AND field_id = ANY(@fields) AND (locale IS NULL OR locale = ANY(@locales))`
 	for _, sql := range []string{
 		"DELETE FROM links WHERE source_id = @doc AND state = 'published'" + which,
-		`INSERT INTO links (source_id, state, field_id, locale, position, target_id)
-	SELECT source_id, 'published', field_id, locale, position, target_id
+		`INSERT INTO links (source_id, state, field_id, locale, position, target_id, target_asset)
+	SELECT source_id, 'published', field_id, locale, position, target_id, target_asset
 	FROM links WHERE source_id = @doc AND state = 'draft'` + which,
 	} {
 		if _, err := execute(ctx, tx, sql, args); err != nil {
@@ -141,6 +141,11 @@ func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locale
 	// The errors of all fields and languages, not only the first.
 	locales = w.sorted(locales)
 	problems := validate(t, v, locales)
+	wrong, err := w.wrongAssets(ctx, t, v, locales)
+	if err != nil {
+		return err
+	}
+	problems = append(problems, wrong...)
 	taken, err := w.duplicates(ctx, t, id, locales)
 	if err != nil {
 		return err

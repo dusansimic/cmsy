@@ -238,12 +238,12 @@ func problems(ctx context.Context, tx pgx.Tx, p prepared) ([]Problem, error) {
 
 // failing tells which checks can find a row. It reads the rows one time for all
 // checks of the same tables, because one query for each field is slow. A
-// relation with many targets is not in such a group, so it is true.
+// field with many targets is not in such a group, so it is true.
 func failing(ctx context.Context, tx pgx.Tx, checks []fieldCheck) ([]bool, error) {
 	found := make([]bool, len(checks))
 	groups := map[string][]int{}
 	for i, c := range checks {
-		if c.field.ManyRelation() {
+		if c.field.Linked() {
 			found[i] = true
 			continue
 		}
@@ -576,21 +576,20 @@ func (e Engine) DeleteType(ctx context.Context, tenant db.Tenant, id uuid.UUID, 
 		return err
 	}
 	// The limit of the change also holds here, so the client gets the answer.
-	e.removeDeletedEntries(ctx, tenant)
+	e.RemoveDeletedEntries(ctx, tenant)
 	return nil
 }
 
 // cleanupBatch is the number of entries that one transaction of
-// removeDeletedEntries removes.
 const cleanupBatch = 500
 
-// removeDeletedEntries removes the rows of entries of deleted types. Postgres
+// RemoveDeletedEntries removes the rows of entries of deleted types. Postgres
 // checks each relation field of the tenant for each row, so this runs after the
 // change of the schema, in short transactions that do not stop other work. It
 // skips rows that other work has, and stops at its time limit. An error is only
 // logged, because the type is gone already, and the next deletion takes what is
-// left. A daily job will call this when River is there.
-func (e Engine) removeDeletedEntries(ctx context.Context, tenant db.Tenant) {
+// left. A daily job also calls this.
+func (e Engine) RemoveDeletedEntries(ctx context.Context, tenant db.Tenant) {
 	ctx, cancel := context.WithTimeout(ctx, e.cleanupTimeout)
 	defer cancel()
 	for removed := int64(cleanupBatch); removed == cleanupBatch; {

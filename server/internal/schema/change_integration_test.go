@@ -712,7 +712,7 @@ func TestDeleteTypeRemovesItsEntriesInBatches(t *testing.T) {
 	must(t, err)
 	_, err = tx.Exec(ctx, "SELECT FROM documents WHERE type_id IS NULL LIMIT 1 FOR UPDATE")
 	must(t, err)
-	schema.RemoveDeletedEntries(ctx, e.engine, e.tenant)
+	e.engine.RemoveDeletedEntries(ctx, e.tenant)
 	if got := left(); got != "1" {
 		t.Errorf("entries of the deleted types = %s, want only the locked one", got)
 	}

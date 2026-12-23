@@ -236,7 +236,7 @@ func TestTenantLimits(t *testing.T) {
 	}
 	// The fixed tables and the table of goose.
 	before := list().GetTableCount()
-	if before != 6 {
+	if before != 10 {
 		t.Errorf("tables = %d", before)
 	}
 	create := func(name string) error {

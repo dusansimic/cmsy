@@ -134,6 +134,15 @@ func (q *Queries) DeleteLocale(ctx context.Context, code string) error {
 	return err
 }
 
+const deleteLocaleAssetTexts = `-- name: DeleteLocaleAssetTexts :exec
+DELETE FROM asset_texts WHERE locale = $1
+`
+
+func (q *Queries) DeleteLocaleAssetTexts(ctx context.Context, locale string) error {
+	_, err := q.db.Exec(ctx, deleteLocaleAssetTexts, locale)
+	return err
+}
+
 const deleteLocaleLinks = `-- name: DeleteLocaleLinks :exec
 DELETE FROM links WHERE locale = $1
 `

@@ -42,7 +42,7 @@ func (d *DB) Migrate(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := d.up(ctx, platformSchema, files); err != nil {
+		if err := d.up(ctx, platformSchema, files, goose.WithGoMigrations(d.riverTables())); err != nil {
 			return err
 		}
 		if err := d.removeAllUnfinished(ctx); err != nil {
@@ -75,7 +75,7 @@ func (d *DB) checkLoginRole(ctx context.Context) error {
 
 	rows, err := d.owner.Query(ctx, `SELECT rolname FROM pg_roles
 		WHERE rolname = ANY($1) AND NOT pg_has_role(oid, 'MEMBER WITH ADMIN OPTION')`,
-		[]string{runtimeRole, deploymentRole})
+		[]string{runtimeRole, deploymentRole, jobsRole})
 	if err != nil {
 		return fmt.Errorf("check the database roles: %w", err)
 	}
@@ -117,14 +117,16 @@ func (d *DB) withLock(ctx context.Context, fn func() error) (err error) {
 }
 
 // up applies the migrations of one schema.
-func (d *DB) up(ctx context.Context, schema string, files fs.FS) (err error) {
+func (d *DB) up(
+	ctx context.Context, schema string, files fs.FS, options ...goose.ProviderOption,
+) (err error) {
 	cfg := d.owner.Config().ConnConfig
 	cfg.RuntimeParams["search_path"] = pgx.Identifier{schema}.Sanitize()
 	sqlDB := stdlib.OpenDB(*cfg)
 	defer func() { err = errors.Join(err, sqlDB.Close()) }()
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, files,
-		goose.WithTableName(schema+"."+versionTable), goose.WithSlog(slog.Default()))
+	options = append(options, goose.WithTableName(schema+"."+versionTable), goose.WithSlog(slog.Default()))
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, files, options...)
 	if err != nil {
 		return fmt.Errorf("read migrations: %w", err)
 	}

@@ -59,6 +59,9 @@ func expected(t schema.ContentType) map[string]table {
 			case schema.Relation:
 				tb.constraints = append(tb.constraints, object+"fk f "+f.Name+" documents")
 				tb.indexes = append(tb.indexes, object+"idx plain "+f.Name)
+			case schema.Media:
+				tb.constraints = append(tb.constraints, object+"fk f "+f.Name+" assets")
+				tb.indexes = append(tb.indexes, object+"idx plain "+f.Name)
 			}
 			if f.Kind == schema.Slug || f.Kind == schema.Text && f.Settings.Unique {
 				on := "state," + f.Name
@@ -178,7 +181,7 @@ func Check(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 
-	// Links belong to a relation with many targets, and have a language only
+	// Links belong to a field with many targets, and have a language only
 	// for a translated field. A published entry has a language.
 	for _, t := range types {
 		if _, err := ReadEntries(ctx, tx, t); err != nil {

@@ -67,6 +67,34 @@ func TestSettingsOfOtherKindsGoAway(t *testing.T) {
 	}
 }
 
+func TestMediaSettings(t *testing.T) {
+	got := stored(t, ContentType{Kind: Single, Name: "s", Label: "S", Fields: []Field{{
+		Name: "file", Label: "File", Kind: Media,
+		Settings: Settings{Kinds: []AssetKind{AssetFile, AssetImage}, Target: uuid.NewV7(), MaxLength: 3},
+	}}})
+	// The order of the kinds is fixed.
+	s := got.Fields[0].Settings
+	if !slices.Equal(s.Kinds, []AssetKind{AssetImage, AssetFile}) || s.Target != uuid.Nil() || s.MaxLength != 0 {
+		t.Errorf("settings = %+v", s)
+	}
+	for _, field := range []Field{
+		{Kind: Media, Settings: Settings{Kinds: []AssetKind{"text"}}},
+		{Kind: Media, Name: "title"},
+	} {
+		if field.Name == "" {
+			field.Name = "file"
+		}
+		field.Label = "File"
+		change := Change{Type: ContentType{Kind: Single, Name: "s", Label: "S", Fields: []Field{field}}}
+		if field.Name == "title" {
+			change.Type.TitleName = "title"
+		}
+		if _, _, err := validate(change, nil, limits); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%+v: %v", field, err)
+		}
+	}
+}
+
 // Each column follows from the kind, and "no value" is always NULL.
 func TestColumns(t *testing.T) {
 	for _, c := range []struct {
@@ -85,6 +113,8 @@ func TestColumns(t *testing.T) {
 		{Field{Kind: Select, Settings: Settings{Multiple: true}}, "text[]", "'{}'", true, false},
 		{Field{Kind: Relation}, "uuid", "", true, false},
 		{Field{Kind: Relation, Settings: Settings{Multiple: true}}, "", "", false, false},
+		{Field{Kind: Media}, "uuid", "", true, false},
+		{Field{Kind: Media, Settings: Settings{Multiple: true}}, "", "", false, false},
 	} {
 		got, ok := columnOf(c.field)
 		if ok != c.column || got.sqlType != c.sqlType || got.empty != c.empty || got.unique != c.index {

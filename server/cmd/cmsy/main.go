@@ -93,12 +93,17 @@ func migrate(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	pool, err := db.Open(ctx, databaseURL)
+	database, err := db.Open(ctx, databaseURL)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
-	return db.Migrate(ctx, pool)
+	defer database.Close()
+	if err := database.Migrate(ctx); err != nil {
+		return err
+	}
+	// The server also starts with an offline tenant, but a deploy script must
+	// see the problem.
+	return database.CheckTenants(ctx)
 }
 
 // healthURL builds the local address of /healthz from CMSY_LISTEN.

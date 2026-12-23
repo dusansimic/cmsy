@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/dusansimic/cmsy/server/internal/config"
 	"github.com/dusansimic/cmsy/server/internal/db"
 	"github.com/dusansimic/cmsy/server/internal/storage"
@@ -23,7 +21,7 @@ const shutdownTimeout = 8 * time.Second
 
 // Server holds the connections and the HTTP handler.
 type Server struct {
-	pool    *pgxpool.Pool
+	db      *db.DB
 	handler http.Handler
 }
 
@@ -34,12 +32,12 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 	if err != nil {
 		return nil, err
 	}
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	database, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{pool: pool}
-	if err := db.Migrate(ctx, pool); err != nil {
+	s := &Server{db: database}
+	if err := database.Migrate(ctx); err != nil {
 		s.Close()
 		return nil, err
 	}
@@ -53,7 +51,7 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		publicURL: cfg.PublicURL,
 		web:       web,
 		checks: map[string]check{
-			"postgres": pool.Ping,
+			"postgres": database.Ping,
 			"s3":       store.Check,
 		},
 	})
@@ -66,7 +64,7 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 
 // Close releases the connections.
 func (s *Server) Close() {
-	s.pool.Close()
+	s.db.Close()
 }
 
 // Serve handles requests on the listener until ctx is done. Then it lets the

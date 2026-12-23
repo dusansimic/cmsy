@@ -9,6 +9,7 @@ go = "1.27.5"
 node = "26"
 pnpm = "12"
 buf = "1.76.0"
+sqlc = "1.31.1"
 "protoc-gen-go" = "1.36.12"
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.2.0"
 golangci-lint = "2.16.0"
@@ -112,9 +113,10 @@ env = { PORT = "{{ env.WEB_PORT }}", CMSY_SERVER_URL = "http://127.0.0.1:{{ env.
 run = "exec pnpm --dir web dev"
 
 [tasks.gen]
-description = "Generate code from the proto files"
+description = "Generate code from the proto files and the SQL queries"
 depends = ["install"]
-run = "buf generate"
+# buf first: it removes server/internal/gen, which also has the code of sqlc.
+run = ["buf generate", "cd server && sqlc generate"]
 
 [tasks."check:gen"]
 description = "Fail if the generated code is not current"

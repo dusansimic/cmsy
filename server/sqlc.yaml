@@ -1,0 +1,34 @@
+# Code for the fixed queries. Run "mise run gen". The output is next to the code
+# of buf, which removes the folder first, so no old file stays.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations/platform
+    queries: internal/db/queries/platform.sql
+    gen:
+      go:
+        package: platformdb
+        out: internal/gen/platformdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations/tenant
+    queries: internal/db/queries/tenant.sql
+    gen:
+      go:
+        package: tenantdb
+        out: internal/gen/tenantdb
+        sql_package: pgx/v5
+        omit_unused_structs: true
+overrides:
+  go:
+    overrides:
+      - db_type: uuid
+        go_type: { import: uuid, type: UUID }
+      - db_type: uuid
+        nullable: true
+        go_type: { import: uuid, type: UUID, pointer: true }
+      - db_type: pg_catalog.timestamptz
+        go_type: { import: time, type: Time }
+      - db_type: timestamptz
+        go_type: { import: time, type: Time }

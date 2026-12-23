@@ -51,7 +51,7 @@ jobs:
         with:
           cache: false
           install_args: >-
-            go node pnpm buf protoc-gen-go
+            go node pnpm buf protoc-gen-go sqlc
             go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go
             go:github.com/google/go-licenses/v2
             golangci-lint actionlint zizmor hadolint

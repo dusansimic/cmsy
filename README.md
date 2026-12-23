@@ -16,6 +16,24 @@ languages, content and media. Websites read the content through a REST API.
 - REST API with OpenAPI, webhooks, and a loader package for Astro
 - One Docker image, with Postgres and S3 storage
 
+## Development
+
+You need [mise](https://mise.jdx.dev) and Docker. mise installs all other tools.
+
+```sh
+mise trust                   # let mise read mise.toml
+mise install                 # install the tools
+mise run dev                 # start Postgres, S3, the server and the web app
+mise run test                # run the unit tests
+mise run test:integration    # run the integration tests (needs Docker)
+mise run image               # build the image cmsy:dev
+mise run test:e2e            # run the end-to-end tests against cmsy:dev
+mise run ci                  # run the same checks as CI
+```
+
+`mise run dev` shows the addresses of the web app and the server. Each git
+worktree gets its own ports. To stop the services, run `mise daemons stop`.
+
 ## Licence
 
 [BSD 2-Clause](LICENSE)

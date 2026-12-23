@@ -12,6 +12,13 @@ export default mergeConfig(
     test: {
       // Leave two CPU cores free.
       maxWorkers: Math.max(1, availableParallelism() - 2),
+      // CI shows the coverage. There is no minimum.
+      coverage: {
+        enabled: Boolean(process.env.CI),
+        include: ["src/**/*.{ts,tsx}"],
+        exclude: ["src/gen/**", "src/test/**", "**/*.test.{ts,tsx}"],
+        reporter: [["text-summary", { file: "summary.txt" }]],
+      },
       projects: [
         {
           extends: true,

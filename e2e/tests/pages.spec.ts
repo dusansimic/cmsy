@@ -3,6 +3,8 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import {
   asAdmin,
+  asTenant,
+  createType,
   createUser,
   expect,
   expectNoViolations,
@@ -144,6 +146,33 @@ for (const [name, make] of Object.entries(ofAdmin)) {
   });
 }
 
+/** Opens a dialog in both themes and checks it with axe, then its width. */
+async function expectDialog(
+  page: Page,
+  path: string,
+  dialog: Locator,
+  open: () => Promise<unknown>,
+) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    // A new load closes the dialog of the theme before.
+    await page.goto("about:blank");
+    await page.goto(path);
+    await open();
+    await expect(dialog).toBeVisible();
+    await expectNoViolations(page);
+  }
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await settle(page);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+}
+
+const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+
 const dialogs: [name: string, open: string, path: (tenant: Tenant) => string][] = [
   ["Create a tenant", "New tenant", () => "/admin"],
   ["Invite a user", "Invite user", (t) => `/admin/tenants/${t.slug}/users`],
@@ -152,19 +181,124 @@ const dialogs: [name: string, open: string, path: (tenant: Tenant) => string][] 
 for (const [name, open, path] of dialogs) {
   test(`the dialog "${name}" is accessible`, async ({ adminPage: page, tenant }) => {
     const dialog = page.getByRole("dialog", { name });
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      await page.goto(path(tenant));
-      await page.getByRole("button", { name: open }).click();
-      await expect(dialog).toBeVisible();
-      await expectNoViolations(page);
-    }
+    await expectDialog(page, path(tenant), dialog, () => click(page, open));
+  });
+}
 
-    await page.setViewportSize({ width: 320, height: 720 });
-    await settle(page);
-    const box = await dialog.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+/**
+ * Content types and languages with all states of their rows: a hidden field, a
+ * hidden type and a hidden language. It signs the page in as an administrator.
+ */
+async function fillContent(page: Page, api: APIRequestContext, tenant: Tenant) {
+  await signIn(page, tenant, await createUser(api, tenant, "ROLE_ADMIN"));
+  const type = await createType(page.request, tenant, {
+    name: "product",
+    label: "Product",
+    titleField: "name",
+    previewUrl: "https://example.com/{locale}/products/{slug}",
+    public: true,
+    fields: [
+      { name: "name", label: "Name", required: true, translated: true, text: {} },
+      { name: "address", label: "Address", slug: { sourceField: "name" } },
+      { name: "price", label: "Price", hidden: true, decimal: {} },
+    ],
+  });
+  await createType(page.request, tenant, { name: "archive", label: "Archive", hidden: true });
+  const locale = { code: "sr", name: "Serbian" };
+  await rpc(page.request, "LocaleService/AddLocale", locale, asTenant(tenant));
+  await rpc(
+    page.request,
+    "LocaleService/UpdateLocale",
+    { ...locale, hidden: true },
+    asTenant(tenant),
+  );
+  return type;
+}
+
+const contentPages: Record<string, [path: string, ready: Ready]> = {
+  types: ["types", (page) => page.getByRole("link", { name: "Archive" })],
+  "new type": ["types/new", button("Review changes")],
+  type: ["types/product", button("Delete permanently: Price")],
+  "hidden type": ["types/archive", button("Delete permanently")],
+  "unknown type": ["types/nothing", title("Unknown content type")],
+  languages: ["languages", button("Actions for Serbian")],
+};
+
+for (const [name, [path, ready]] of Object.entries(contentPages)) {
+  test(`the ${name} page of the content is accessible`, async ({ page, api, tenant }) => {
+    await fillContent(page, api, tenant);
+    await expectPage(page, `/t/${tenant.slug}/${path}`, ready(page));
+  });
+}
+
+test("the page for editors only is accessible", async ({ page, api, tenant }) => {
+  await signIn(page, tenant, await createUser(api, tenant));
+
+  await expectPage(page, `/t/${tenant.slug}/types`, heading(page, "Editors only"));
+});
+
+type ContentDialog = {
+  path: string;
+  role?: "alertdialog";
+  name: string;
+  open: (page: Page) => Promise<unknown>;
+};
+
+const contentDialogs: ContentDialog[] = [
+  { path: "types/product", name: "Add field", open: (page) => click(page, "Add field") },
+  {
+    path: "types/product",
+    name: "Add field",
+    open: async (page) => {
+      await click(page, "Add field");
+      await page.getByRole("button", { name: "Select", exact: true }).click();
+      // With the errors of the empty inputs.
+      await page.getByRole("dialog").getByRole("button", { name: "Add field" }).click();
+    },
+  },
+  { path: "types/product", name: "Edit field Name", open: (page) => click(page, "Edit Name") },
+  {
+    path: "types/product",
+    name: "Review changes",
+    open: async (page) => {
+      await page.getByLabel("API name").fill("item");
+      await click(page, "Delete permanently: Price");
+      await click(page, "Review changes");
+    },
+  },
+  {
+    path: "types/archive",
+    name: "Delete Archive permanently?",
+    open: (page) => click(page, "Delete permanently"),
+  },
+  {
+    path: "types/product",
+    role: "alertdialog",
+    name: "Leave without saving?",
+    open: async (page) => {
+      await page.getByLabel("Label", { exact: true }).fill("Goods");
+      await page.getByRole("link", { name: "All content types" }).click();
+    },
+  },
+  { path: "languages", name: "Add a language", open: (page) => click(page, "Add language") },
+  {
+    path: "languages",
+    name: "Delete Serbian permanently?",
+    open: async (page) => {
+      await click(page, "Actions for Serbian");
+      await page.getByRole("menuitem", { name: "Delete permanently" }).click();
+    },
+  },
+];
+
+for (const [index, { path, role = "dialog", name, open }] of contentDialogs.entries()) {
+  test(`the content dialog ${index + 1}, "${name}", is accessible`, async ({
+    page,
+    api,
+    tenant,
+  }) => {
+    await fillContent(page, api, tenant);
+    const dialog = page.getByRole(role, { name });
+    await expectDialog(page, `/t/${tenant.slug}/${path}`, dialog, () => open(page));
   });
 }

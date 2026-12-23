@@ -150,6 +150,36 @@ export async function fillLogin(page: Page, email: string, secret: string = pass
 export const heading = (page: Page, name: string | RegExp) =>
   page.getByRole("heading", { level: 1, name, exact: typeof name === "string" });
 
+/** The parts of a content type that the tests change. The server gives the rest. */
+export interface ContentType {
+  id: string;
+  name: string;
+  hidden?: boolean;
+  fields: { id: string; name: string; hidden?: boolean }[];
+}
+
+/** Makes a content type with the rights of the signed-in user of the request. */
+export async function createType(
+  request: APIRequestContext,
+  tenant: Tenant,
+  type: { name: string; label: string; [setting: string]: unknown },
+): Promise<ContentType> {
+  const change = { type: { kind: "CONTENT_TYPE_KIND_COLLECTION", ...type } };
+  const { plan } = await rpc<{ plan: { hash: string } }>(
+    request,
+    "SchemaService/PlanChange",
+    { change },
+    asTenant(tenant),
+  );
+  const made = await rpc<{ type: ContentType }>(
+    request,
+    "SchemaService/ApplyChange",
+    { change, planHash: plan.hash },
+    asTenant(tenant),
+  );
+  return made.type;
+}
+
 /** The client of the test login provider. */
 export const oidcClient = { id: "cmsy-test", secret: "cmsy-test-secret" };
 

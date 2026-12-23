@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+
+// ProviderService sets the login provider of one tenant. Only the deployment
+// admin can use it, with Cmsy-Actor and Cmsy-Tenant.
+//
+// The methods for users are AuthService.StartProviderLogin and the provider
+// methods of ProfileService.
+service ProviderService {
+  rpc GetProvider(GetProviderRequest) returns (GetProviderResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  rpc SaveProvider(SaveProviderRequest) returns (SaveProviderResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  rpc DeleteProvider(DeleteProviderRequest) returns (DeleteProviderResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  // StartProviderTest starts a real login with the saved settings. It makes no
+  // user.
+  rpc StartProviderTest(StartProviderTestRequest) returns (StartProviderTestResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  rpc GetProviderTest(GetProviderTestRequest) returns (GetProviderTestResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+}
+
+enum ProviderPreset {
+  PROVIDER_PRESET_UNSPECIFIED = 0;
+  PROVIDER_PRESET_AUTHENTIK = 1;
+  PROVIDER_PRESET_KEYCLOAK = 2;
+  PROVIDER_PRESET_GOOGLE = 3;
+  PROVIDER_PRESET_OIDC = 4;
+}
+
+// ProviderSettings never has the client secret.
+message ProviderSettings {
+  ProviderPreset preset = 1;
+  // The address of authentik or Keycloak.
+  string address = 2;
+  // The application slug of authentik, or the realm of Keycloak.
+  string application = 3;
+  // The server makes it from the preset. For "other OIDC" the admin enters it.
+  string issuer = 4;
+  string client_id = 5;
+  bool client_secret_set = 6;
+  string button_label = 7;
+  // Use emails that the provider did not verify.
+  bool trust_emails = 8;
+  repeated string allowed_domains = 9;
+  bool enabled = 10;
+}
+
+message GetProviderRequest {}
+
+message GetProviderResponse {
+  // Not set if the tenant has no provider.
+  ProviderSettings settings = 1;
+  // The admin copies it to the provider.
+  string callback_url = 2;
+}
+
+message SaveProviderRequest {
+  ProviderPreset preset = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string address = 2 [(buf.validate.field).string.max_len = 500];
+  string application = 3 [(buf.validate.field).string.max_len = 200];
+  // Only for "other OIDC".
+  string issuer = 4 [(buf.validate.field).string.max_len = 500];
+  string client_id = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+  // Empty keeps the saved secret.
+  string client_secret = 6 [(buf.validate.field).string.max_len = 2000];
+  string button_label = 7 [(buf.validate.field).string.max_len = 100];
+  bool trust_emails = 8;
+  repeated string allowed_domains = 9 [(buf.validate.field).repeated = {
+    max_items: 50
+    items: {
+      string: {max_len: 253}
+    }
+  }];
+  bool enabled = 10;
+}
+
+message SaveProviderResponse {
+  ProviderSettings settings = 1;
+  string callback_url = 2;
+}
+
+message DeleteProviderRequest {}
+
+message DeleteProviderResponse {}
+
+message StartProviderTestRequest {}
+
+message StartProviderTestResponse {
+  // The web app opens it in a new window.
+  string url = 1;
+  string test_id = 2;
+}
+
+message GetProviderTestRequest {
+  string test_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+}
+
+enum ProviderTestState {
+  PROVIDER_TEST_STATE_UNSPECIFIED = 0;
+  // The login in the other window is not complete.
+  PROVIDER_TEST_STATE_WAITING = 1;
+  PROVIDER_TEST_STATE_PASSED = 2;
+  PROVIDER_TEST_STATE_FAILED = 3;
+}
+
+enum ProviderProblem {
+  PROVIDER_PROBLEM_UNSPECIFIED = 0;
+  // The discovery document cannot be read.
+  PROVIDER_PROBLEM_DISCOVERY_FAILED = 1;
+  PROVIDER_PROBLEM_ISSUER_MISMATCH = 2;
+  // The provider signs with an algorithm that cmsy does not accept.
+  PROVIDER_PROBLEM_SIGNING_ALGORITHM = 3;
+  // The provider refused the login or the client secret.
+  PROVIDER_PROBLEM_LOGIN_FAILED = 4;
+  PROVIDER_PROBLEM_EMAIL_MISSING = 5;
+  PROVIDER_PROBLEM_EMAIL_NOT_VERIFIED = 6;
+  PROVIDER_PROBLEM_DOMAIN_NOT_ALLOWED = 7;
+}
+
+message GetProviderTestResponse {
+  ProviderTestState state = 1;
+  repeated ProviderProblem problems = 2;
+  // The claims that the provider sent.
+  map<string, string> claims = 3;
+}

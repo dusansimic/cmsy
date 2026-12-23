@@ -2,6 +2,10 @@ version: v2
 clean: true
 managed:
   enabled: true
+  disable:
+    # The Go code of this module comes from buf.build.
+    - file_option: go_package
+      module: buf.build/bufbuild/protovalidate
   override:
     - file_option: go_package_prefix
       value: github.com/dusansimic/cmsy/server/internal/gen
@@ -14,4 +18,6 @@ plugins:
     opt: paths=source_relative
   - local: [pnpm, --dir, web, exec, protoc-gen-es]
     out: web/src/gen
-    opt: [target=ts, import_extension=none]
+    opt: [target=ts, import_extension=none, erasable_syntax=true]
+    # For buf/validate/validate.proto, which has no npm package here.
+    include_imports: true

@@ -10,6 +10,45 @@ import (
 	"uuid"
 )
 
+type PlatformAuditLog struct {
+	ID          uuid.UUID
+	TenantID    *uuid.UUID
+	Action      string
+	Details     []byte
+	CreatedAt   time.Time
+	ActorKind   string
+	ActorUserID *uuid.UUID
+	ActorName   string
+}
+
+type PlatformInvite struct {
+	ID        uuid.UUID
+	Purpose   string
+	TenantID  *uuid.UUID
+	Scope     uuid.UUID
+	Email     *string
+	Name      string
+	Role      *string
+	UserID    *uuid.UUID
+	TokenHash []byte
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+type PlatformSession struct {
+	TokenHash  []byte
+	ID         uuid.UUID
+	TenantID   *uuid.UUID
+	Scope      uuid.UUID
+	UserID     uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	ExpiresAt  time.Time
+	UserAgent  string
+	Ip         string
+}
+
 type PlatformTenant struct {
 	ID               uuid.UUID
 	Key              string
@@ -17,4 +56,17 @@ type PlatformTenant struct {
 	Name             string
 	MigrationVersion int64
 	CreatedAt        time.Time
+}
+
+type PlatformUser struct {
+	ID           uuid.UUID
+	TenantID     *uuid.UUID
+	Scope        uuid.UUID
+	Email        string
+	Name         string
+	Role         string
+	Status       string
+	PasswordHash *string
+	CreatedAt    time.Time
+	LastLoginAt  *time.Time
 }

@@ -75,6 +75,24 @@ func (q *Queries) EnterTenant(ctx context.Context, arg EnterTenantParams) (Enter
 	return i, err
 }
 
+const getTenant = `-- name: GetTenant :one
+SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE id = $1
+`
+
+func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (PlatformTenant, error) {
+	row := q.db.QueryRow(ctx, getTenant, id)
+	var i PlatformTenant
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Slug,
+		&i.Name,
+		&i.MigrationVersion,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getTenantBySlug = `-- name: GetTenantBySlug :one
 SELECT id, key, slug, name, migration_version, created_at FROM platform.tenants WHERE slug = $1
 `
@@ -94,17 +112,28 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (PlatformTen
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
-INSERT INTO platform.audit_log (tenant_id, action, details) VALUES ($1, $2, $3)
+INSERT INTO platform.audit_log (tenant_id, action, details, actor_kind, actor_user_id, actor_name)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertAuditEventParams struct {
-	TenantID *uuid.UUID
-	Action   string
-	Details  []byte
+	TenantID    *uuid.UUID
+	Action      string
+	Details     []byte
+	ActorKind   string
+	ActorUserID *uuid.UUID
+	ActorName   string
 }
 
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
-	_, err := q.db.Exec(ctx, insertAuditEvent, arg.TenantID, arg.Action, arg.Details)
+	_, err := q.db.Exec(ctx, insertAuditEvent,
+		arg.TenantID,
+		arg.Action,
+		arg.Details,
+		arg.ActorKind,
+		arg.ActorUserID,
+		arg.ActorName,
+	)
 	return err
 }
 
@@ -130,6 +159,51 @@ func (q *Queries) InsertTenant(ctx context.Context, arg InsertTenantParams) (Pla
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listAuditEvents = `-- name: ListAuditEvents :many
+SELECT id, tenant_id, action, details, created_at, actor_kind, actor_user_id, actor_name FROM platform.audit_log
+WHERE tenant_id IS NOT DISTINCT FROM $1
+    AND ($2::uuid IS NULL OR id < $2::uuid)
+ORDER BY id DESC
+LIMIT $3
+`
+
+type ListAuditEventsParams struct {
+	TenantID *uuid.UUID
+	Before   *uuid.UUID
+	PageSize int32
+}
+
+// A NULL tenant_id gives the events of the deployment. A NULL before gives the
+// newest events.
+func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]PlatformAuditLog, error) {
+	rows, err := q.db.Query(ctx, listAuditEvents, arg.TenantID, arg.Before, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlatformAuditLog
+	for rows.Next() {
+		var i PlatformAuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Action,
+			&i.Details,
+			&i.CreatedAt,
+			&i.ActorKind,
+			&i.ActorUserID,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOutdatedTenants = `-- name: ListOutdatedTenants :many
@@ -235,4 +309,28 @@ type SetTenantMigrationVersionParams struct {
 func (q *Queries) SetTenantMigrationVersion(ctx context.Context, arg SetTenantMigrationVersionParams) error {
 	_, err := q.db.Exec(ctx, setTenantMigrationVersion, arg.ID, arg.MigrationVersion)
 	return err
+}
+
+const updateTenant = `-- name: UpdateTenant :one
+UPDATE platform.tenants SET slug = $1, name = $2 WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at
+`
+
+type UpdateTenantParams struct {
+	Slug string
+	Name string
+	ID   uuid.UUID
+}
+
+func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (PlatformTenant, error) {
+	row := q.db.QueryRow(ctx, updateTenant, arg.Slug, arg.Name, arg.ID)
+	var i PlatformTenant
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Slug,
+		&i.Name,
+		&i.MigrationVersion,
+		&i.CreatedAt,
+	)
+	return i, err
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/hex"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -123,5 +125,42 @@ func TestLoadDatabaseURL(t *testing.T) {
 	}
 	if _, err := LoadDatabaseURL(getenv(nil)); err == nil {
 		t.Fatal("want an error")
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	env := valid()
+	env["CMSY_TRUSTED_PROXIES"] = " 10.0.0.0/8, 127.0.0.1 ,::1,"
+	cfg, err := Load(getenv(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("127.0.0.1/32"),
+		netip.MustParsePrefix("::1/128"),
+	}
+	if !slices.Equal(cfg.TrustedProxies, want) {
+		t.Errorf("proxies = %v", cfg.TrustedProxies)
+	}
+
+	for _, value := range []string{"10.0.0.0/33", "proxy.example.com", "10.0.0.1:80"} {
+		env["CMSY_TRUSTED_PROXIES"] = value
+		if _, err := Load(getenv(env)); err == nil {
+			t.Errorf("%q was accepted", value)
+		}
+	}
+}
+
+func TestLoadAdmin(t *testing.T) {
+	cfg, err := LoadAdmin(getenv(map[string]string{
+		"DATABASE_URL":    "postgres://localhost/cmsy",
+		"CMSY_PUBLIC_URL": "https://cms.example.com",
+	}))
+	if err != nil || cfg.PublicURL.Host != "cms.example.com" {
+		t.Fatalf("got %+v, %v", cfg, err)
+	}
+	if _, err := LoadAdmin(getenv(nil)); err == nil {
+		t.Error("missing settings were accepted")
 	}
 }

@@ -34,5 +34,21 @@ DELETE FROM platform.tenants WHERE id = $1 RETURNING key, slug, name;
 -- name: DeleteUnfinishedTenant :one
 DELETE FROM platform.tenants WHERE id = $1 AND migration_version = 0 RETURNING key;
 
+-- name: GetTenant :one
+SELECT * FROM platform.tenants WHERE id = $1;
+
+-- name: UpdateTenant :one
+UPDATE platform.tenants SET slug = @slug, name = @name WHERE id = @id RETURNING *;
+
 -- name: InsertAuditEvent :exec
-INSERT INTO platform.audit_log (tenant_id, action, details) VALUES ($1, $2, $3);
+INSERT INTO platform.audit_log (tenant_id, action, details, actor_kind, actor_user_id, actor_name)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: ListAuditEvents :many
+-- A NULL tenant_id gives the events of the deployment. A NULL before gives the
+-- newest events.
+SELECT * FROM platform.audit_log
+WHERE tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
+    AND (sqlc.narg(before)::uuid IS NULL OR id < sqlc.narg(before)::uuid)
+ORDER BY id DESC
+LIMIT @page_size;

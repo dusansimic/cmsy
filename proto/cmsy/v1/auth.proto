@@ -1,0 +1,174 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "cmsy/v1/types.proto";
+
+// SetupService makes the first account of a new installation.
+service SetupService {
+  // GetSetupState tells if there is no deployment admin yet.
+  rpc GetSetupState(GetSetupStateRequest) returns (GetSetupStateResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {public: true};
+  }
+  // CompleteSetup makes the deployment admin and logs in. The token is in the
+  // setup link that the server writes to its log.
+  rpc CompleteSetup(CompleteSetupRequest) returns (CompleteSetupResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+}
+
+message GetSetupStateRequest {}
+
+message GetSetupStateResponse {
+  bool setup_required = 1;
+}
+
+message CompleteSetupRequest {
+  string token = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string email = 2 [(buf.validate.field).string = {
+    email: true
+    max_len: 254
+  }];
+  string name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+  string password = 4 [(buf.validate.field).string = {
+    min_len: 12
+    max_len: 128
+  }];
+}
+
+message CompleteSetupResponse {
+  User user = 1;
+}
+
+// AuthService logs users in and out. A call with Cmsy-Actor: deployment is for
+// the deployment admin. All other calls need Cmsy-Tenant.
+service AuthService {
+  // GetLoginPage gives what the login page of a tenant shows.
+  rpc GetLoginPage(GetLoginPageRequest) returns (GetLoginPageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {public: true};
+  }
+  rpc Login(LoginRequest) returns (LoginResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+  // Logout ends the session of this browser. It is not an error if there is
+  // none.
+  rpc Logout(LogoutRequest) returns (LogoutResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+  // GetInvite reads an invite link. It has side effects on purpose: a GET
+  // request would put the token in the URL.
+  rpc GetInvite(GetInviteRequest) returns (GetInviteResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+  // AcceptInvite makes the user and logs in. The link works one time.
+  rpc AcceptInvite(AcceptInviteRequest) returns (AcceptInviteResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+  // ResetPassword uses a password reset link. It ends all sessions of the user
+  // and then logs in.
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+  // StartProviderLogin gives the address of the login provider of the tenant.
+  // The browser opens it.
+  rpc StartProviderLogin(StartProviderLoginRequest) returns (StartProviderLoginResponse) {
+    option (cmsy.v1.access) = {public: true};
+  }
+}
+
+message GetLoginPageRequest {}
+
+message GetLoginPageResponse {
+  string tenant_name = 1;
+  string tenant_slug = 2;
+  bool password_login = 3;
+  // The label of the provider button. Empty if there is no provider.
+  string provider_label = 4;
+}
+
+message LoginRequest {
+  string email = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 254
+    pattern: "^[^\\x00]*$"
+  }];
+  string password = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+}
+
+message LoginResponse {
+  User user = 1;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message GetInviteRequest {
+  string token = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+}
+
+message GetInviteResponse {
+  string email = 1;
+  // The name that the admin entered. It can be empty.
+  string name = 2;
+  string tenant_name = 3;
+  Role role = 4;
+}
+
+message AcceptInviteRequest {
+  string token = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+  string password = 3 [(buf.validate.field).string = {
+    min_len: 12
+    max_len: 128
+  }];
+}
+
+message AcceptInviteResponse {
+  User user = 1;
+}
+
+message ResetPasswordRequest {
+  string token = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string password = 2 [(buf.validate.field).string = {
+    min_len: 12
+    max_len: 128
+  }];
+}
+
+message ResetPasswordResponse {
+  User user = 1;
+}
+
+message StartProviderLoginRequest {}
+
+message StartProviderLoginResponse {
+  string url = 1;
+}

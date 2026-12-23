@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -13,8 +14,12 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
+	"github.com/dusansimic/cmsy/server/internal/auth"
+	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
+	"github.com/dusansimic/cmsy/server/internal/tenants"
+	"github.com/dusansimic/cmsy/server/internal/users"
 	"github.com/dusansimic/cmsy/server/internal/webui"
 )
 
@@ -31,16 +36,29 @@ type handlerConfig struct {
 	publicURL *url.URL
 	web       fs.FS
 	checks    map[string]check
+	// db can be nil in tests that call no method which needs it.
+	db             *db.DB
+	trustedProxies []netip.Prefix
+}
+
+// newRPCServer registers all RPC services.
+func newRPCServer(cfg handlerConfig) *connect.Server {
+	authz := auth.New(cfg.db, cfg.publicURL, cfg.trustedProxies)
+	rpc := connect.NewServer(authz.Interceptor, validateRequests)
+	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
+	users.Register(rpc, cfg.db, authz, cfg.publicURL)
+	tenants.Register(rpc, cfg.db)
+	// The provider login is not there yet.
+	cmsyv1connect.RegisterProviderServiceHandler(rpc, cmsyv1connect.UnimplementedProviderServiceHandler{})
+	return rpc
 }
 
 func newHandler(cfg handlerConfig) (http.Handler, error) {
-	rpc := connect.NewServer()
-	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
 	rpcMux := http.NewServeMux()
-	connecthttp.Mount(rpcMux, rpc, connecthttp.WithReadMaxBytes(maxMessageBytes))
+	connecthttp.Mount(rpcMux, newRPCServer(cfg), connecthttp.WithReadMaxBytes(maxMessageBytes))
 
 	mux := http.NewServeMux()
-	mux.Handle("/rpc/", http.StripPrefix("/rpc", rpcMux))
+	mux.Handle("/rpc/", noStore(http.StripPrefix("/rpc", rpcMux)))
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", readiness(cfg.checks))

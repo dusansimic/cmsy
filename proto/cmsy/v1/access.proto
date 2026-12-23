@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "cmsy/v1/types.proto";
+import "google/protobuf/descriptor.proto";
+
+// How a client says who calls:
+//
+//   Cmsy-Tenant: {slug}        a call for a tenant. The server reads the
+//                              session cookie of that tenant.
+//   Cmsy-Actor: deployment     a call of the deployment admin. The server reads
+//                              only the cookie of the deployment admin.
+//
+// With both headers, the deployment admin acts on the users or the settings of
+// that tenant.
+
+// Access says who can call a method. Each method must have it. The server
+// refuses a method without it.
+message Access {
+  // Everybody can call the method, without a session.
+  bool public = 1;
+  // The lowest role of a signed-in user of the tenant. Each higher role can
+  // also call the method. Unspecified means that no tenant user can.
+  Role tenant_role = 2;
+  // The deployment admin can call the method.
+  bool deployment_admin = 3;
+}
+
+extend google.protobuf.MethodOptions {
+  Access access = 50001;
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -74,6 +75,73 @@ func TestTenantCannotUseAnotherPlatformRow(t *testing.T) {
 		"read goose":         "SELECT * FROM platform.goose_db_version",
 	} {
 		wantCode(t, what, refused, run(t, d, a, statement))
+	}
+}
+
+// The database keeps users, links and sessions apart, also if a query forgets
+// its tenant condition.
+func TestAccountTables(t *testing.T) {
+	ctx := t.Context()
+	d := open(t, testenv.Database(t))
+	a, b := create(t, d, "a", "en"), create(t, d, "b", "en")
+	deployment := func(statement string, args ...any) error {
+		return d.InDeployment(ctx, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, statement, args...)
+			return err
+		})
+	}
+	const insertUser = `INSERT INTO platform.users (id, tenant_id, email, name, role, status)
+		VALUES ($1, $2, $3, 'x', $4, 'active')`
+	userA, userB, root := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for _, args := range [][]any{
+		{userA, a.ID, "x@example.com", "admin"},
+		{userB, b.ID, "x@example.com", "writer"},
+		{root, nil, "x@example.com", "deployment_admin"},
+	} {
+		if err := deployment(insertUser, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const insertSession = `INSERT INTO platform.sessions
+		(token_hash, tenant_id, user_id, created_at, last_used_at, expires_at, user_agent, ip)
+		VALUES (sha256(uuidv7()::text::bytea), $1, $2, now(), now(), now(), '', '')`
+	const insertReset = `INSERT INTO platform.invites (purpose, tenant_id, user_id, token_hash, created_at, expires_at)
+		VALUES ('password_reset', $1, $2, sha256(uuidv7()::text::bytea), now(), now())`
+	if err := run(t, d, a, insertSession, a.ID, userA); err != nil {
+		t.Fatal(err)
+	}
+
+	// A row cannot point to a user of another tenant or of the deployment.
+	const foreignKey = "23503"
+	for what, err := range map[string]error{
+		"session of b's user":                 run(t, d, a, insertSession, a.ID, userB),
+		"reset of b's user":                   run(t, d, a, insertReset, a.ID, userB),
+		"deployment session of a tenant user": deployment(insertSession, nil, userA),
+		"deployment reset of a tenant user":   deployment(insertReset, nil, userA),
+		"tenant session of the admin":         deployment(insertSession, a.ID, root),
+	} {
+		wantCode(t, what, foreignKey, err)
+	}
+	wantCode(t, "a user in b", refused, run(t, d, a, insertUser, uuid.NewV7(), b.ID, "y@example.com", "writer"))
+	wantCode(t, "a deployment admin", refused,
+		run(t, d, a, insertUser, uuid.NewV7(), nil, "y@example.com", "deployment_admin"))
+	wantCode(t, "a session in b", refused, run(t, d, a, insertSession, b.ID, userB))
+	wantCode(t, "a second deployment admin", "23505",
+		deployment(insertUser, uuid.NewV7(), nil, "y@example.com", "deployment_admin"))
+	wantCode(t, "the same email", "23505", run(t, d, a, insertUser, uuid.NewV7(), a.ID, "x@example.com", "writer"))
+
+	if got := values(t, d, a, "SELECT id::text FROM platform.users"); !slices.Equal(got, []string{userA.String()}) {
+		t.Errorf("a sees the users %v", got)
+	}
+	for what, statement := range map[string]string{
+		"delete users":   "DELETE FROM platform.users",
+		"move a user":    "UPDATE platform.users SET tenant_id = NULL",
+		"change email":   "UPDATE platform.users SET email = 'y@example.com'",
+		"change session": "UPDATE platform.sessions SET expires_at = now()",
+	} {
+		wantCode(t, what, refused, run(t, d, a, statement))
+		wantCode(t, what+" as the deployment", refused, deployment(statement))
 	}
 }
 

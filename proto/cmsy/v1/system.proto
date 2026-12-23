@@ -2,11 +2,14 @@ syntax = "proto3";
 
 package cmsy.v1;
 
+import "cmsy/v1/access.proto";
+
 // SystemService gives facts about this installation. It needs no login.
 service SystemService {
   // GetInfo returns the version of the server.
   rpc GetInfo(GetInfoRequest) returns (GetInfoResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {public: true};
   }
 }
 

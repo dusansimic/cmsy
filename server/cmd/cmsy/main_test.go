@@ -22,7 +22,7 @@ func TestVersion(t *testing.T) {
 }
 
 func TestBadArguments(t *testing.T) {
-	for _, args := range [][]string{{"nope"}, {"version", "extra"}} {
+	for _, args := range [][]string{{"nope"}, {"version", "extra"}, {"admin"}, {"admin", "nope"}, {"admin", "reset-password", "extra"}} {
 		if err := run(t.Context(), args, env(nil), &strings.Builder{}); err == nil {
 			t.Errorf("%v was accepted", args)
 		}

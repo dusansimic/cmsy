@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "cmsy/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+// TenantService manages the tenants. Only the deployment admin can use it.
+service TenantService {
+  rpc ListTenants(ListTenantsRequest) returns (ListTenantsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  // UpdateTenant changes the name and the slug.
+  rpc UpdateTenant(UpdateTenantRequest) returns (UpdateTenantResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  // DeleteTenant removes the tenant and all its data.
+  rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse) {
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+  // ListWaitingUsers gives the pending users of all tenants.
+  rpc ListWaitingUsers(ListWaitingUsersRequest) returns (ListWaitingUsersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {deployment_admin: true};
+  }
+}
+
+message Tenant {
+  string id = 1;
+  string slug = 2;
+  string name = 3;
+  // False while a database migration of the tenant is not complete.
+  bool online = 4;
+  int64 user_count = 5;
+  int64 pending_count = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListTenantsRequest {}
+
+message ListTenantsResponse {
+  repeated Tenant tenants = 1;
+}
+
+message CreateTenantRequest {
+  string slug = 1 [(buf.validate.field).string = {
+    max_len: 63
+    pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+  }];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+  // A BCP 47 code, for example "en", "sr-Latn" or "de-CH".
+  string default_locale = 3 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 35
+  }];
+}
+
+message CreateTenantResponse {
+  Tenant tenant = 1;
+}
+
+message UpdateTenantRequest {
+  string tenant_id = 1 [(buf.validate.field).string.uuid = true];
+  string slug = 2 [(buf.validate.field).string = {
+    max_len: 63
+    pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+  }];
+  string name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+}
+
+message UpdateTenantResponse {
+  Tenant tenant = 1;
+}
+
+message DeleteTenantRequest {
+  string tenant_id = 1 [(buf.validate.field).string.uuid = true];
+  // Must be the slug of the tenant. The user types it to confirm.
+  string confirm_slug = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 63
+  }];
+}
+
+message DeleteTenantResponse {}
+
+message WaitingUser {
+  string tenant_slug = 1;
+  string tenant_name = 2;
+  User user = 3;
+}
+
+message ListWaitingUsersRequest {}
+
+message ListWaitingUsersResponse {
+  repeated WaitingUser users = 1;
+}

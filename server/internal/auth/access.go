@@ -1,0 +1,233 @@
+// Package auth has passwords, one-time tokens, sessions, the rate limit and the
+// access check of the RPC API.
+package auth
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/netip"
+	"net/url"
+	"sync"
+	"unicode/utf8"
+	"uuid"
+
+	"connectrpc.com/connect/v2"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"github.com/dusansimic/cmsy/server/internal/db"
+	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
+	"github.com/dusansimic/cmsy/server/internal/rpcerr"
+)
+
+const (
+	tenantHeader    = "Cmsy-Tenant"
+	actorHeader     = "Cmsy-Actor"
+	actorDeployment = "deployment"
+	maxSlugLength   = 63
+)
+
+// Auth checks each call and manages the sessions.
+type Auth struct {
+	db      *db.DB
+	secure  bool
+	trusted []netip.Prefix
+
+	proxyWarning sync.Once
+}
+
+// New makes an Auth. With an https public URL, the cookies work only over
+// https.
+func New(database *db.DB, publicURL *url.URL, trustedProxies []netip.Prefix) *Auth {
+	return &Auth{db: database, secure: publicURL.Scheme == "https", trusted: trustedProxies}
+}
+
+// Call is who calls and for which tenant.
+type Call struct {
+	// Tenant is the tenant of the header Cmsy-Tenant, or nil.
+	Tenant *db.Tenant
+	// Deployment is true with the header "Cmsy-Actor: deployment".
+	Deployment bool
+	// User is the signed-in user. It is nil for public methods.
+	User      *User
+	IP        netip.Addr
+	UserAgent string
+}
+
+// User is the signed-in user of a call.
+type User struct {
+	ID        uuid.UUID
+	Email     string
+	Name      string
+	Role      cmsyv1.Role
+	SessionID uuid.UUID
+}
+
+// Actor is the user in the audit log.
+func Actor(role cmsyv1.Role, id uuid.UUID, name, email string) db.Actor {
+	kind := db.ActorUser
+	if role == cmsyv1.Role_ROLE_DEPLOYMENT_ADMIN {
+		kind = db.ActorDeploymentAdmin
+	}
+	if name == "" {
+		name = email
+	}
+	return db.Actor{Kind: kind, UserID: id, Name: name}
+}
+
+type callKey struct{}
+
+// CallFrom returns the call of the context. The interceptor puts it there.
+func CallFrom(ctx context.Context) *Call {
+	call, ok := ctx.Value(callKey{}).(*Call)
+	if !ok {
+		// Without the access check nothing has a right.
+		return &Call{}
+	}
+	return call
+}
+
+// Scope refuses a call that names no tenant and not the deployment.
+func (c *Call) Scope() error {
+	if !c.Deployment && c.Tenant == nil {
+		return rpcerr.Invalid("the header " + tenantHeader + " is missing")
+	}
+	return nil
+}
+
+// TargetTenant is the tenant of a call that needs one.
+func (c *Call) TargetTenant() (db.Tenant, error) {
+	if c.Tenant == nil {
+		return db.Tenant{}, rpcerr.Invalid("the header " + tenantHeader + " is missing")
+	}
+	return *c.Tenant, nil
+}
+
+// SessionTenant is the tenant of the account of the caller. It is nil for the
+// deployment admin, also when the call is about a tenant.
+func (c *Call) SessionTenant() *uuid.UUID {
+	if c.Deployment || c.Tenant == nil {
+		return nil
+	}
+	return &c.Tenant.ID
+}
+
+// Tx runs fn with the rights of the caller: InDeployment for the deployment
+// admin, else InTenant.
+func (c *Call) Tx(ctx context.Context, database *db.DB, fn func(pgx.Tx) error) error {
+	if c.Deployment {
+		return database.InDeployment(ctx, fn)
+	}
+	if c.Tenant == nil {
+		return c.Scope()
+	}
+	return database.InTenant(ctx, *c.Tenant, fn)
+}
+
+// AccessOf returns the access rule of a method.
+func AccessOf(spec connect.Spec) (*cmsyv1.Access, bool) {
+	method, ok := spec.Schema.(protoreflect.MethodDescriptor)
+	if !ok || !proto.HasExtension(method.Options(), cmsyv1.E_Access) {
+		return nil, false
+	}
+	access, ok := proto.GetExtension(method.Options(), cmsyv1.E_Access).(*cmsyv1.Access)
+	return access, ok
+}
+
+// Interceptor checks the access rule of each method and puts the Call into the
+// context. A method without a rule is refused. It also hides unexpected errors
+// from the client and logs them.
+func (a *Auth) Interceptor(next connect.ServerFunc) connect.ServerFunc {
+	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+		access, ok := AccessOf(spec)
+		if !ok {
+			return connect.NewError(connect.CodePermissionDenied, "the method has no access rule")
+		}
+		call, err := a.authorize(ctx, access)
+		if err == nil {
+			ctx = context.WithValue(ctx, callKey{}, call)
+			if u := call.User; u != nil {
+				ctx = db.WithActor(ctx, Actor(u.Role, u.ID, u.Name, u.Email))
+			}
+			err = next(ctx, spec, stream)
+		}
+		return publicError(ctx, spec, err)
+	}
+}
+
+func (a *Auth) authorize(ctx context.Context, access *cmsyv1.Access) (*Call, error) {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return nil, errors.New("there is no call information")
+	}
+	header := info.RequestHeader()
+	call := &Call{
+		IP:        ClientIP(info.PeerAddr, header.Values("X-Forwarded-For"), a.trusted),
+		UserAgent: header.Get("User-Agent"),
+	}
+	if len(a.trusted) == 0 && header.Get("X-Forwarded-For") != "" && (call.IP.IsPrivate() || call.IP.IsLoopback()) {
+		a.proxyWarning.Do(func() {
+			slog.WarnContext(ctx, "requests come through a reverse proxy, but CMSY_TRUSTED_PROXIES is not set: "+
+				"all users have the same address, so they share one login limit", "proxy", call.IP)
+		})
+	}
+	switch header.Get(actorHeader) {
+	case "":
+	case actorDeployment:
+		call.Deployment = true
+	default:
+		return nil, rpcerr.Invalid("the header " + actorHeader + " is wrong")
+	}
+	if slug := header.Get(tenantHeader); slug != "" {
+		if len(slug) > maxSlugLength || !utf8.ValidString(slug) {
+			return nil, db.ErrTenantNotFound
+		}
+		tenant, err := a.db.TenantBySlug(ctx, slug)
+		if err != nil {
+			return nil, err
+		}
+		call.Tenant = &tenant
+	}
+	if access.GetPublic() {
+		return call, nil
+	}
+
+	signIn := connect.NewError(connect.CodeUnauthenticated, "sign in first")
+	if call.Scope() != nil {
+		return nil, signIn
+	}
+	user, err := a.signedInUser(ctx, call)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return nil, signIn
+	}
+	allowed := tenantRoleAllows(user.Role, access.GetTenantRole())
+	if call.Deployment {
+		allowed = access.GetDeploymentAdmin() && user.Role == cmsyv1.Role_ROLE_DEPLOYMENT_ADMIN
+	}
+	if !allowed {
+		return nil, connect.NewError(connect.CodePermissionDenied, "you cannot do this")
+	}
+	call.User = user
+	return call, nil
+}
+
+// publicError logs an unexpected error and gives the client no details.
+func publicError(ctx context.Context, spec connect.Spec, err error) error {
+	if err == nil {
+		return nil
+	}
+	err = rpcerr.Translate(err)
+	if _, ok := errors.AsType[*connect.Error](err); ok {
+		return err
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	slog.ErrorContext(ctx, "request failed", "procedure", spec.Procedure, "error", err)
+	return connect.NewError(connect.CodeInternal, "internal error")
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -26,6 +27,8 @@ type Config struct {
 	SecretKey   []byte
 	Listen      string
 	S3          S3
+	// TrustedProxies are the proxies whose X-Forwarded-For header counts.
+	TrustedProxies []netip.Prefix
 }
 
 // S3 holds the object storage settings.
@@ -53,6 +56,7 @@ func Load(getenv func(string) string) (Config, error) {
 			SecretKey: r.required("S3_SECRET_KEY"),
 			Region:    getenv("S3_REGION"),
 		},
+		TrustedProxies: r.trustedProxies(),
 	}
 	cfg.S3.Endpoint, cfg.S3.Secure = r.s3Endpoint()
 
@@ -70,6 +74,22 @@ func LoadDatabaseURL(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("invalid configuration:\n%w", err)
 	}
 	return databaseURL, nil
+}
+
+// Admin are the settings of the admin commands.
+type Admin struct {
+	DatabaseURL string
+	PublicURL   *url.URL
+}
+
+// LoadAdmin reads only DATABASE_URL and CMSY_PUBLIC_URL.
+func LoadAdmin(getenv func(string) string) (Admin, error) {
+	r := reader{getenv: getenv}
+	admin := Admin{DatabaseURL: r.databaseURL(), PublicURL: r.publicURL()}
+	if err := errors.Join(r.errs...); err != nil {
+		return Admin{}, fmt.Errorf("invalid configuration:\n%w", err)
+	}
+	return admin, nil
 }
 
 type reader struct {
@@ -145,6 +165,27 @@ func (r *reader) secretKey() []byte {
 	}
 	r.fail("CMSY_SECRET_KEY", "must be 32 bytes in base64 or hex, for example the output of: openssl rand -base64 32")
 	return nil
+}
+
+// trustedProxies reads a list of CIDRs or addresses, separated by commas.
+func (r *reader) trustedProxies() []netip.Prefix {
+	var prefixes []netip.Prefix
+	for entry := range strings.SplitSeq(r.getenv("CMSY_TRUSTED_PROXIES"), ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if addr, addrErr := netip.ParseAddr(entry); addrErr == nil {
+			prefix, err = addr.Prefix(addr.BitLen())
+		}
+		if err != nil {
+			r.fail("CMSY_TRUSTED_PROXIES", "must be a list of networks, for example 127.0.0.1/32,10.0.0.0/8")
+			return nil
+		}
+		prefixes = append(prefixes, prefix)
+	}
+	return prefixes
 }
 
 func (r *reader) listen() string {

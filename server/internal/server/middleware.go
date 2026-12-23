@@ -23,6 +23,15 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// noStore forbids caches to keep RPC answers. They have data of one user, and
+// some of them are answers to GET requests.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // logRequests writes one line for each request. It leaves out the query string,
 // which can contain tokens.
 func logRequests(next http.Handler) http.Handler {

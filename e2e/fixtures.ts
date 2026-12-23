@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import {
   type APIRequestContext,
+  type Browser,
   expect,
   type Locator,
   type Page,
@@ -154,6 +155,7 @@ export const heading = (page: Page, name: string | RegExp) =>
 export interface ContentType {
   id: string;
   name: string;
+  label: string;
   hidden?: boolean;
   fields: { id: string; name: string; hidden?: boolean }[];
 }
@@ -298,4 +300,176 @@ export async function tabTo(page: Page, target: Locator) {
     await page.keyboard.press("Tab");
   }
   await expect(target).toBeFocused();
+}
+
+/** A page in another browser session, with a new user of the tenant. */
+export async function session(
+  browser: Browser,
+  api: APIRequestContext,
+  tenant: Tenant,
+  role: Role = "ROLE_WRITER",
+) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const user = await createUser(api, tenant, role);
+  await signIn(page, tenant, user);
+  return { page, user };
+}
+
+/** A call that the server must refuse, with the reason of the error if it has one. */
+export async function refused(
+  request: APIRequestContext,
+  tenant: Tenant,
+  method: string,
+  data: object,
+) {
+  const response = await request.post(`/rpc/cmsy.v1.${method}`, {
+    data,
+    headers: asTenant(tenant),
+  });
+  const body: { code?: string; details?: { debug?: { reason?: string } }[] } =
+    await response.json();
+  return { code: body.code, reason: body.details?.[0]?.debug?.reason };
+}
+
+/** Values by the name of the field. */
+export type Values = Record<string, unknown>;
+
+export interface Entry {
+  id: string;
+  revision: string;
+  status: string;
+  ready?: boolean;
+  draft: { shared?: Values; locales?: { locale: string; values?: Values }[] };
+}
+
+const byId = (type: ContentType, values: Values) =>
+  Object.fromEntries(
+    Object.entries(values).map(([name, value]) => {
+      const field = type.fields.find((item) => item.name === name);
+      expect(field, `the field ${name}`).toBeDefined();
+      return [field!.id, value];
+    }),
+  );
+
+const byName = (type: ContentType, values: Values = {}) =>
+  Object.fromEntries(
+    Object.entries(values).map(([id, value]) => [
+      type.fields.find((item) => item.id === id)?.name ?? id,
+      value,
+    ]),
+  );
+
+const version = (type: ContentType, shared: Values, locales: Record<string, Values>) => ({
+  shared: byId(type, shared),
+  locales: Object.entries(locales).map(([locale, values]) => ({
+    locale,
+    values: byId(type, values),
+  })),
+});
+
+/** Makes an entry with the rights of the signed-in user of the request. */
+export async function createEntry(
+  request: APIRequestContext,
+  tenant: Tenant,
+  type: ContentType,
+  shared: Values = {},
+  locales: Record<string, Values> = {},
+): Promise<Entry> {
+  const { entry } = await rpc<{ entry: Entry }>(
+    request,
+    "EntryService/CreateEntry",
+    { typeId: type.id, values: version(type, shared, locales) },
+    asTenant(tenant),
+  );
+  return entry;
+}
+
+/** The draft of an entry, with the values by the names of the fields. */
+export async function getDraft(
+  request: APIRequestContext,
+  tenant: Tenant,
+  type: ContentType,
+  id: string,
+) {
+  const { entry } = await rpc<{ entry: Entry }>(
+    request,
+    "EntryService/GetEntry",
+    { id },
+    asTenant(tenant),
+  );
+  return {
+    entry,
+    shared: byName(type, entry.draft.shared),
+    locales: Object.fromEntries(
+      (entry.draft.locales ?? []).map(({ locale, values }) => [locale, byName(type, values)]),
+    ),
+  };
+}
+
+/** Saves a change of the draft, as another user does it. */
+export async function saveEntry(
+  request: APIRequestContext,
+  tenant: Tenant,
+  type: ContentType,
+  id: string,
+  shared: Values = {},
+  locales: Record<string, Values> = {},
+): Promise<Entry> {
+  const { entry } = await getDraft(request, tenant, type, id);
+  const saved = await rpc<{ entry: Entry }>(
+    request,
+    "EntryService/SaveEntry",
+    { id, revision: entry.revision, changes: version(type, shared, locales) },
+    asTenant(tenant),
+  );
+  return saved.entry;
+}
+
+export async function addLanguage(
+  request: APIRequestContext,
+  tenant: Tenant,
+  code: string,
+  name: string,
+) {
+  await rpc(request, "LocaleService/AddLocale", { code, name }, asTenant(tenant));
+}
+
+/** The state of the automatic save of an entry form. */
+export const saveState = (page: Page) => page.getByTestId("save-state");
+
+/** Waits until all edits of the entry form are saved. */
+export async function expectSaved(page: Page) {
+  await expect(saveState(page)).toHaveText(/^(Saved \d.*|All changes are saved\.)$/);
+}
+
+/** The ID of the entry, from the address of its form. */
+export async function entryId(page: Page) {
+  await expect(page).toHaveURL(/\/content\/[^/]+\/[0-9a-f-]{36}/);
+  return new URL(page.url()).pathname.split("/").at(-1)!;
+}
+
+/** Opens a dialog in both themes and checks it with axe, then its width. */
+export async function expectDialog(
+  page: Page,
+  path: string | (() => Promise<string>),
+  dialog: Locator,
+  open: () => Promise<unknown>,
+) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    // A new load closes the dialog of the theme before.
+    await page.goto("about:blank");
+    await page.goto(typeof path === "string" ? path : await path());
+    await open();
+    await expect(dialog).toBeVisible();
+    await expectNoViolations(page);
+  }
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await settle(page);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
 }

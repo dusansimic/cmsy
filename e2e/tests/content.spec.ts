@@ -1,14 +1,14 @@
 // Content types and languages.
-import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   asTenant,
   createType,
   createUser,
   expect,
   heading,
-  type Role,
+  refused,
+  session,
   signIn,
-  type Tenant,
   test,
   unique,
 } from "../fixtures.ts";
@@ -49,25 +49,6 @@ async function addField(
   await settings?.(dialog);
   await button(dialog, "Add field").click();
   await expect(dialog).toBeHidden();
-}
-
-/** A page in another browser session, with a new user of the tenant. */
-async function session(browser: Browser, api: APIRequestContext, tenant: Tenant, role: Role) {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await signIn(page, tenant, await createUser(api, tenant, role));
-  return page;
-}
-
-/** A call that the server must refuse, with the reason of the error if it has one. */
-async function refused(request: APIRequestContext, tenant: Tenant, method: string, data: object) {
-  const response = await request.post(`/rpc/cmsy.v1.${method}`, {
-    data,
-    headers: asTenant(tenant),
-  });
-  const body: { code?: string; details?: { debug?: { reason?: string } }[] } =
-    await response.json();
-  return { code: body.code, reason: body.details?.[0]?.debug?.reason };
 }
 
 test("creates a type with a field of each kind, and keeps each setting", async ({
@@ -334,7 +315,7 @@ test("only an administrator deletes permanently", async ({ page, api, tenant, br
     await refused(page.request, tenant, "SchemaService/PlanTypeDeletion", { typeId: archive.id }),
   ).toMatchObject({ code: "permission_denied" });
 
-  const boss = await session(browser, api, tenant, "ROLE_ADMIN");
+  const { page: boss } = await session(browser, api, tenant, "ROLE_ADMIN");
   await boss.goto(`${types}/product`);
   await button(boss, "Delete permanently: Price").click();
   await expect(boss.getByText("Will be deleted")).toBeVisible();
@@ -377,7 +358,7 @@ test("tells the second editor that somebody changed the type", async ({
 }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
   await createType(page.request, tenant, product);
-  const other = await session(browser, api, tenant, "ROLE_EDITOR");
+  const { page: other } = await session(browser, api, tenant, "ROLE_EDITOR");
   const path = `/t/${tenant.slug}/types/product`;
   await page.goto(path);
   await other.goto(path);
@@ -452,7 +433,7 @@ test("adds, hides and deletes a language", async ({ page, api, tenant, browser }
     await refused(page.request, tenant, "LocaleService/PlanLocaleDeletion", { code: "en" }),
   ).toMatchObject({ code: "permission_denied" });
 
-  const boss = await session(browser, api, tenant, "ROLE_ADMIN");
+  const { page: boss } = await session(browser, api, tenant, "ROLE_ADMIN");
   await boss.goto(`/t/${tenant.slug}/languages`);
   await languageAction(boss, "en", "Delete permanently");
   const remove = boss.getByRole("dialog", { name: "Delete en permanently?" });

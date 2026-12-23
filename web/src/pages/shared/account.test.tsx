@@ -9,9 +9,12 @@ const tenantOf = (slug: string) => ({
 });
 
 test.each([
-  [Role.ADMIN, ["Start", "Content types", "Languages", "Users", "Audit log", "My profile"]],
-  [Role.EDITOR, ["Start", "Content types", "Languages", "My profile"]],
-  [Role.WRITER, ["Start", "My profile"]],
+  [
+    Role.ADMIN,
+    ["Content", "Review", "Content types", "Languages", "Users", "Audit log", "My profile"],
+  ],
+  [Role.EDITOR, ["Content", "Review", "Content types", "Languages", "My profile"]],
+  [Role.WRITER, ["Content", "My profile"]],
 ])("shows the navigation of the role %s", async (role, names) => {
   const screen = await renderApp({
     path: "/t/bakery",

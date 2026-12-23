@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export interface NavItem {
@@ -9,6 +9,8 @@ export interface NavItem {
   label: string;
   /** Current only on this exact address. */
   end?: boolean;
+  /** Also current on each address that starts with this. */
+  section?: string;
 }
 
 interface Props {
@@ -25,6 +27,7 @@ export const navLinkClass =
 
 export function PageFrame({ home = "/", nav, actions, wide, children }: Props) {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const width = wide ? "max-w-5xl" : "max-w-3xl";
 
   return (
@@ -42,11 +45,17 @@ export function PageFrame({ home = "/", nav, actions, wide, children }: Props) {
               {nav && (
                 <nav aria-label={t("nav.main")}>
                   <ul className="-ml-2 flex flex-wrap gap-1">
-                    {nav.map(({ to, label, end }) => (
+                    {nav.map(({ to, label, end, section }) => (
                       <li key={to}>
-                        <NavLink to={to} end={end} className={navLinkClass}>
-                          {label}
-                        </NavLink>
+                        {section && pathname.startsWith(section) ? (
+                          <Link to={to} aria-current="page" className={navLinkClass}>
+                            {label}
+                          </Link>
+                        ) : (
+                          <NavLink to={to} end={end} className={navLinkClass}>
+                            {label}
+                          </NavLink>
+                        )}
                       </li>
                     ))}
                   </ul>

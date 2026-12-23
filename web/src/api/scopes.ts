@@ -67,7 +67,13 @@ export function createScopes(
       client = {
         transport: makeTransport([scopeHeaders(scope)]),
         queryClient: new QueryClient({
-          defaultOptions: options,
+          defaultOptions: {
+            ...options,
+            // Without a network, a request must fail and not wait, so that the
+            // page can say so. Queries still load again when it is back.
+            queries: { ...options.queries, networkMode: "always", refetchOnReconnect: true },
+            mutations: { ...options.mutations, networkMode: "always" },
+          },
           queryCache: new QueryCache({ onError: check }),
           mutationCache: new MutationCache({ onError: check }),
         }),

@@ -30,6 +30,10 @@ export function useErrorText() {
       // Some texts name the content type, field or language with the problem.
       return t(key, { subject: detail.subject });
     }
+    // The request got no answer, for example because there is no network.
+    if (error instanceof ConnectError && error.cause instanceof TypeError) {
+      return t("errors.network");
+    }
     if (violationField(error) !== undefined) {
       return t("errors.invalidValue");
     }

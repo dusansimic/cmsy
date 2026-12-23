@@ -5,6 +5,7 @@ import { createScopes } from "@/api/scopes";
 import { App } from "@/app";
 import { AuditService } from "@/gen/cmsy/v1/audit_pb";
 import { AuthService, SetupService } from "@/gen/cmsy/v1/auth_pb";
+import { EntryService } from "@/gen/cmsy/v1/entries_pb";
 import { LocaleService } from "@/gen/cmsy/v1/locales_pb";
 import { ProfileService } from "@/gen/cmsy/v1/profile_pb";
 import { ProviderService } from "@/gen/cmsy/v1/providers_pb";
@@ -17,6 +18,7 @@ import { routes as appRoutes } from "@/routes";
 interface Services {
   audit?: Partial<ServiceImpl<typeof AuditService>>;
   auth?: Partial<ServiceImpl<typeof AuthService>>;
+  entries?: Partial<ServiceImpl<typeof EntryService>>;
   locales?: Partial<ServiceImpl<typeof LocaleService>>;
   profile?: Partial<ServiceImpl<typeof ProfileService>>;
   provider?: Partial<ServiceImpl<typeof ProviderService>>;
@@ -40,6 +42,7 @@ export async function renderApp({ path = "/", routes = appRoutes, ...services }:
         ({ service }) => {
           service(AuditService, services.audit ?? {});
           service(AuthService, services.auth ?? {});
+          service(EntryService, services.entries ?? {});
           service(LocaleService, services.locales ?? {});
           service(ProfileService, services.profile ?? {});
           service(ProviderService, services.provider ?? {});

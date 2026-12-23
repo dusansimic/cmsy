@@ -33,6 +33,7 @@ type Tenant struct {
 	UserCount     int64                  `protobuf:"varint,5,opt,name=user_count,json=userCount,proto3" json:"user_count,omitempty"`
 	PendingCount  int64                  `protobuf:"varint,6,opt,name=pending_count,json=pendingCount,proto3" json:"pending_count,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Limits        *TenantLimits          `protobuf:"bytes,8,opt,name=limits,proto3" json:"limits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -116,6 +117,66 @@ func (x *Tenant) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Tenant) GetLimits() *TenantLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+type TenantLimits struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	MaxContentTypes int32                  `protobuf:"varint,1,opt,name=max_content_types,json=maxContentTypes,proto3" json:"max_content_types,omitempty"`
+	// For each content type. A Postgres row cannot hold many more.
+	MaxFields     int32 `protobuf:"varint,2,opt,name=max_fields,json=maxFields,proto3" json:"max_fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TenantLimits) Reset() {
+	*x = TenantLimits{}
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TenantLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TenantLimits) ProtoMessage() {}
+
+func (x *TenantLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TenantLimits.ProtoReflect.Descriptor instead.
+func (*TenantLimits) Descriptor() ([]byte, []int) {
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TenantLimits) GetMaxContentTypes() int32 {
+	if x != nil {
+		return x.MaxContentTypes
+	}
+	return 0
+}
+
+func (x *TenantLimits) GetMaxFields() int32 {
+	if x != nil {
+		return x.MaxFields
+	}
+	return 0
+}
+
 type ListTenantsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -124,7 +185,7 @@ type ListTenantsRequest struct {
 
 func (x *ListTenantsRequest) Reset() {
 	*x = ListTenantsRequest{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[1]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -136,7 +197,7 @@ func (x *ListTenantsRequest) String() string {
 func (*ListTenantsRequest) ProtoMessage() {}
 
 func (x *ListTenantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[1]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -149,19 +210,21 @@ func (x *ListTenantsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTenantsRequest.ProtoReflect.Descriptor instead.
 func (*ListTenantsRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{1}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{2}
 }
 
 type ListTenantsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tenants       []*Tenant              `protobuf:"bytes,1,rep,name=tenants,proto3" json:"tenants,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Tenants []*Tenant              `protobuf:"bytes,1,rep,name=tenants,proto3" json:"tenants,omitempty"`
+	// The tables of all tenants together. Many tables make backups slow.
+	TableCount    int64 `protobuf:"varint,2,opt,name=table_count,json=tableCount,proto3" json:"table_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTenantsResponse) Reset() {
 	*x = ListTenantsResponse{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[2]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -173,7 +236,7 @@ func (x *ListTenantsResponse) String() string {
 func (*ListTenantsResponse) ProtoMessage() {}
 
 func (x *ListTenantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[2]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -186,7 +249,7 @@ func (x *ListTenantsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTenantsResponse.ProtoReflect.Descriptor instead.
 func (*ListTenantsResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{2}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListTenantsResponse) GetTenants() []*Tenant {
@@ -196,19 +259,28 @@ func (x *ListTenantsResponse) GetTenants() []*Tenant {
 	return nil
 }
 
+func (x *ListTenantsResponse) GetTableCount() int64 {
+	if x != nil {
+		return x.TableCount
+	}
+	return 0
+}
+
 type CreateTenantRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Slug  string                 `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
 	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// A BCP 47 code, for example "en", "sr-Latn" or "de-CH".
 	DefaultLocale string `protobuf:"bytes,3,opt,name=default_locale,json=defaultLocale,proto3" json:"default_locale,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The name of that language. Empty means that the code is the name.
+	DefaultLocaleName string `protobuf:"bytes,4,opt,name=default_locale_name,json=defaultLocaleName,proto3" json:"default_locale_name,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CreateTenantRequest) Reset() {
 	*x = CreateTenantRequest{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[3]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -220,7 +292,7 @@ func (x *CreateTenantRequest) String() string {
 func (*CreateTenantRequest) ProtoMessage() {}
 
 func (x *CreateTenantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[3]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -233,7 +305,7 @@ func (x *CreateTenantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTenantRequest.ProtoReflect.Descriptor instead.
 func (*CreateTenantRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{3}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateTenantRequest) GetSlug() string {
@@ -257,6 +329,13 @@ func (x *CreateTenantRequest) GetDefaultLocale() string {
 	return ""
 }
 
+func (x *CreateTenantRequest) GetDefaultLocaleName() string {
+	if x != nil {
+		return x.DefaultLocaleName
+	}
+	return ""
+}
+
 type CreateTenantResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tenant        *Tenant                `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
@@ -266,7 +345,7 @@ type CreateTenantResponse struct {
 
 func (x *CreateTenantResponse) Reset() {
 	*x = CreateTenantResponse{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[4]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -278,7 +357,7 @@ func (x *CreateTenantResponse) String() string {
 func (*CreateTenantResponse) ProtoMessage() {}
 
 func (x *CreateTenantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[4]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -291,7 +370,7 @@ func (x *CreateTenantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTenantResponse.ProtoReflect.Descriptor instead.
 func (*CreateTenantResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{4}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateTenantResponse) GetTenant() *Tenant {
@@ -312,7 +391,7 @@ type UpdateTenantRequest struct {
 
 func (x *UpdateTenantRequest) Reset() {
 	*x = UpdateTenantRequest{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[5]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -324,7 +403,7 @@ func (x *UpdateTenantRequest) String() string {
 func (*UpdateTenantRequest) ProtoMessage() {}
 
 func (x *UpdateTenantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[5]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -337,7 +416,7 @@ func (x *UpdateTenantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTenantRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTenantRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{5}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateTenantRequest) GetTenantId() string {
@@ -370,7 +449,7 @@ type UpdateTenantResponse struct {
 
 func (x *UpdateTenantResponse) Reset() {
 	*x = UpdateTenantResponse{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[6]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -382,7 +461,7 @@ func (x *UpdateTenantResponse) String() string {
 func (*UpdateTenantResponse) ProtoMessage() {}
 
 func (x *UpdateTenantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[6]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -395,10 +474,106 @@ func (x *UpdateTenantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTenantResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTenantResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{6}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpdateTenantResponse) GetTenant() *Tenant {
+	if x != nil {
+		return x.Tenant
+	}
+	return nil
+}
+
+type SetTenantLimitsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	Limits        *TenantLimits          `protobuf:"bytes,2,opt,name=limits,proto3" json:"limits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTenantLimitsRequest) Reset() {
+	*x = SetTenantLimitsRequest{}
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTenantLimitsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTenantLimitsRequest) ProtoMessage() {}
+
+func (x *SetTenantLimitsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTenantLimitsRequest.ProtoReflect.Descriptor instead.
+func (*SetTenantLimitsRequest) Descriptor() ([]byte, []int) {
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SetTenantLimitsRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *SetTenantLimitsRequest) GetLimits() *TenantLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+type SetTenantLimitsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tenant        *Tenant                `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTenantLimitsResponse) Reset() {
+	*x = SetTenantLimitsResponse{}
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTenantLimitsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTenantLimitsResponse) ProtoMessage() {}
+
+func (x *SetTenantLimitsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTenantLimitsResponse.ProtoReflect.Descriptor instead.
+func (*SetTenantLimitsResponse) Descriptor() ([]byte, []int) {
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SetTenantLimitsResponse) GetTenant() *Tenant {
 	if x != nil {
 		return x.Tenant
 	}
@@ -416,7 +591,7 @@ type DeleteTenantRequest struct {
 
 func (x *DeleteTenantRequest) Reset() {
 	*x = DeleteTenantRequest{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[7]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +603,7 @@ func (x *DeleteTenantRequest) String() string {
 func (*DeleteTenantRequest) ProtoMessage() {}
 
 func (x *DeleteTenantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[7]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +616,7 @@ func (x *DeleteTenantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTenantRequest.ProtoReflect.Descriptor instead.
 func (*DeleteTenantRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{7}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteTenantRequest) GetTenantId() string {
@@ -466,7 +641,7 @@ type DeleteTenantResponse struct {
 
 func (x *DeleteTenantResponse) Reset() {
 	*x = DeleteTenantResponse{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[8]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -478,7 +653,7 @@ func (x *DeleteTenantResponse) String() string {
 func (*DeleteTenantResponse) ProtoMessage() {}
 
 func (x *DeleteTenantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[8]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -491,7 +666,7 @@ func (x *DeleteTenantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTenantResponse.ProtoReflect.Descriptor instead.
 func (*DeleteTenantResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{8}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{11}
 }
 
 type WaitingUser struct {
@@ -505,7 +680,7 @@ type WaitingUser struct {
 
 func (x *WaitingUser) Reset() {
 	*x = WaitingUser{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[9]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -517,7 +692,7 @@ func (x *WaitingUser) String() string {
 func (*WaitingUser) ProtoMessage() {}
 
 func (x *WaitingUser) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[9]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -530,7 +705,7 @@ func (x *WaitingUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitingUser.ProtoReflect.Descriptor instead.
 func (*WaitingUser) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{9}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WaitingUser) GetTenantSlug() string {
@@ -562,7 +737,7 @@ type ListWaitingUsersRequest struct {
 
 func (x *ListWaitingUsersRequest) Reset() {
 	*x = ListWaitingUsersRequest{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[10]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +749,7 @@ func (x *ListWaitingUsersRequest) String() string {
 func (*ListWaitingUsersRequest) ProtoMessage() {}
 
 func (x *ListWaitingUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[10]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +762,7 @@ func (x *ListWaitingUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWaitingUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListWaitingUsersRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{10}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{13}
 }
 
 type ListWaitingUsersResponse struct {
@@ -599,7 +774,7 @@ type ListWaitingUsersResponse struct {
 
 func (x *ListWaitingUsersResponse) Reset() {
 	*x = ListWaitingUsersResponse{}
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[11]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +786,7 @@ func (x *ListWaitingUsersResponse) String() string {
 func (*ListWaitingUsersResponse) ProtoMessage() {}
 
 func (x *ListWaitingUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_tenants_proto_msgTypes[11]
+	mi := &file_cmsy_v1_tenants_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +799,7 @@ func (x *ListWaitingUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWaitingUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListWaitingUsersResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{11}
+	return file_cmsy_v1_tenants_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListWaitingUsersResponse) GetUsers() []*WaitingUser {
@@ -638,7 +813,7 @@ var File_cmsy_v1_tenants_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_tenants_proto_rawDesc = "" +
 	"\n" +
-	"\x15cmsy/v1/tenants.proto\x12\acmsy.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14cmsy/v1/access.proto\x1a\x13cmsy/v1/types.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd7\x01\n" +
+	"\x15cmsy/v1/tenants.proto\x12\acmsy.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14cmsy/v1/access.proto\x1a\x13cmsy/v1/types.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x86\x02\n" +
 	"\x06Tenant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
@@ -648,15 +823,26 @@ const file_cmsy_v1_tenants_proto_rawDesc = "" +
 	"user_count\x18\x05 \x01(\x03R\tuserCount\x12#\n" +
 	"\rpending_count\x18\x06 \x01(\x03R\fpendingCount\x129\n" +
 	"\n" +
-	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x14\n" +
-	"\x12ListTenantsRequest\"@\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12-\n" +
+	"\x06limits\x18\b \x01(\v2\x15.cmsy.v1.TenantLimitsR\x06limits\"q\n" +
+	"\fTenantLimits\x126\n" +
+	"\x11max_content_types\x18\x01 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xf4\x03(\x01R\x0fmaxContentTypes\x12)\n" +
+	"\n" +
+	"max_fields\x18\x02 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xac\x02(\x01R\tmaxFields\"\x14\n" +
+	"\x12ListTenantsRequest\"a\n" +
 	"\x13ListTenantsResponse\x12)\n" +
-	"\atenants\x18\x01 \x03(\v2\x0f.cmsy.v1.TenantR\atenants\"\xaa\x01\n" +
+	"\atenants\x18\x01 \x03(\v2\x0f.cmsy.v1.TenantR\atenants\x12\x1f\n" +
+	"\vtable_count\x18\x02 \x01(\x03R\n" +
+	"tableCount\"\xef\x01\n" +
 	"\x13CreateTenantRequest\x125\n" +
 	"\x04slug\x18\x01 \x01(\tB!\xbaH\x1er\x1c\x18?2\x18^[a-z0-9]+(-[a-z0-9]+)*$R\x04slug\x12*\n" +
 	"\x04name\x18\x02 \x01(\tB\x16\xbaH\x13r\x11\x10\x01\x18\xc8\x012\n" +
 	"^[^\\x00]*$R\x04name\x120\n" +
-	"\x0edefault_locale\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x02\x18#R\rdefaultLocale\"?\n" +
+	"\x0edefault_locale\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x02\x18#R\rdefaultLocale\x12C\n" +
+	"\x13default_locale_name\x18\x04 \x01(\tB\x13\xbaH\x10r\x0e\x18d2\n" +
+	"^[^\\x00]*$R\x11defaultLocaleName\"?\n" +
 	"\x14CreateTenantResponse\x12'\n" +
 	"\x06tenant\x18\x01 \x01(\v2\x0f.cmsy.v1.TenantR\x06tenant\"\x9f\x01\n" +
 	"\x13UpdateTenantRequest\x12%\n" +
@@ -665,6 +851,11 @@ const file_cmsy_v1_tenants_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tB\x16\xbaH\x13r\x11\x10\x01\x18\xc8\x012\n" +
 	"^[^\\x00]*$R\x04name\"?\n" +
 	"\x14UpdateTenantResponse\x12'\n" +
+	"\x06tenant\x18\x01 \x01(\v2\x0f.cmsy.v1.TenantR\x06tenant\"v\n" +
+	"\x16SetTenantLimitsRequest\x12%\n" +
+	"\ttenant_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\btenantId\x125\n" +
+	"\x06limits\x18\x02 \x01(\v2\x15.cmsy.v1.TenantLimitsB\x06\xbaH\x03\xc8\x01\x01R\x06limits\"B\n" +
+	"\x17SetTenantLimitsResponse\x12'\n" +
 	"\x06tenant\x18\x01 \x01(\v2\x0f.cmsy.v1.TenantR\x06tenant\"j\n" +
 	"\x13DeleteTenantRequest\x12%\n" +
 	"\ttenant_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\btenantId\x12,\n" +
@@ -678,11 +869,12 @@ const file_cmsy_v1_tenants_proto_rawDesc = "" +
 	"\x04user\x18\x03 \x01(\v2\r.cmsy.v1.UserR\x04user\"\x19\n" +
 	"\x17ListWaitingUsersRequest\"F\n" +
 	"\x18ListWaitingUsersResponse\x12*\n" +
-	"\x05users\x18\x01 \x03(\v2\x14.cmsy.v1.WaitingUserR\x05users2\xc7\x03\n" +
+	"\x05users\x18\x01 \x03(\v2\x14.cmsy.v1.WaitingUserR\x05users2\xa5\x04\n" +
 	"\rTenantService\x12S\n" +
 	"\vListTenants\x12\x1b.cmsy.v1.ListTenantsRequest\x1a\x1c.cmsy.v1.ListTenantsResponse\"\t\x8a\xb5\x18\x02\x18\x01\x90\x02\x01\x12S\n" +
 	"\fCreateTenant\x12\x1c.cmsy.v1.CreateTenantRequest\x1a\x1d.cmsy.v1.CreateTenantResponse\"\x06\x8a\xb5\x18\x02\x18\x01\x12S\n" +
-	"\fUpdateTenant\x12\x1c.cmsy.v1.UpdateTenantRequest\x1a\x1d.cmsy.v1.UpdateTenantResponse\"\x06\x8a\xb5\x18\x02\x18\x01\x12S\n" +
+	"\fUpdateTenant\x12\x1c.cmsy.v1.UpdateTenantRequest\x1a\x1d.cmsy.v1.UpdateTenantResponse\"\x06\x8a\xb5\x18\x02\x18\x01\x12\\\n" +
+	"\x0fSetTenantLimits\x12\x1f.cmsy.v1.SetTenantLimitsRequest\x1a .cmsy.v1.SetTenantLimitsResponse\"\x06\x8a\xb5\x18\x02\x18\x01\x12S\n" +
 	"\fDeleteTenant\x12\x1c.cmsy.v1.DeleteTenantRequest\x1a\x1d.cmsy.v1.DeleteTenantResponse\"\x06\x8a\xb5\x18\x02\x18\x01\x12b\n" +
 	"\x10ListWaitingUsers\x12 .cmsy.v1.ListWaitingUsersRequest\x1a!.cmsy.v1.ListWaitingUsersResponse\"\t\x8a\xb5\x18\x02\x18\x01\x90\x02\x01B\x97\x01\n" +
 	"\vcom.cmsy.v1B\fTenantsProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
@@ -699,45 +891,53 @@ func file_cmsy_v1_tenants_proto_rawDescGZIP() []byte {
 	return file_cmsy_v1_tenants_proto_rawDescData
 }
 
-var file_cmsy_v1_tenants_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_cmsy_v1_tenants_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_cmsy_v1_tenants_proto_goTypes = []any{
 	(*Tenant)(nil),                   // 0: cmsy.v1.Tenant
-	(*ListTenantsRequest)(nil),       // 1: cmsy.v1.ListTenantsRequest
-	(*ListTenantsResponse)(nil),      // 2: cmsy.v1.ListTenantsResponse
-	(*CreateTenantRequest)(nil),      // 3: cmsy.v1.CreateTenantRequest
-	(*CreateTenantResponse)(nil),     // 4: cmsy.v1.CreateTenantResponse
-	(*UpdateTenantRequest)(nil),      // 5: cmsy.v1.UpdateTenantRequest
-	(*UpdateTenantResponse)(nil),     // 6: cmsy.v1.UpdateTenantResponse
-	(*DeleteTenantRequest)(nil),      // 7: cmsy.v1.DeleteTenantRequest
-	(*DeleteTenantResponse)(nil),     // 8: cmsy.v1.DeleteTenantResponse
-	(*WaitingUser)(nil),              // 9: cmsy.v1.WaitingUser
-	(*ListWaitingUsersRequest)(nil),  // 10: cmsy.v1.ListWaitingUsersRequest
-	(*ListWaitingUsersResponse)(nil), // 11: cmsy.v1.ListWaitingUsersResponse
-	(*timestamppb.Timestamp)(nil),    // 12: google.protobuf.Timestamp
-	(*User)(nil),                     // 13: cmsy.v1.User
+	(*TenantLimits)(nil),             // 1: cmsy.v1.TenantLimits
+	(*ListTenantsRequest)(nil),       // 2: cmsy.v1.ListTenantsRequest
+	(*ListTenantsResponse)(nil),      // 3: cmsy.v1.ListTenantsResponse
+	(*CreateTenantRequest)(nil),      // 4: cmsy.v1.CreateTenantRequest
+	(*CreateTenantResponse)(nil),     // 5: cmsy.v1.CreateTenantResponse
+	(*UpdateTenantRequest)(nil),      // 6: cmsy.v1.UpdateTenantRequest
+	(*UpdateTenantResponse)(nil),     // 7: cmsy.v1.UpdateTenantResponse
+	(*SetTenantLimitsRequest)(nil),   // 8: cmsy.v1.SetTenantLimitsRequest
+	(*SetTenantLimitsResponse)(nil),  // 9: cmsy.v1.SetTenantLimitsResponse
+	(*DeleteTenantRequest)(nil),      // 10: cmsy.v1.DeleteTenantRequest
+	(*DeleteTenantResponse)(nil),     // 11: cmsy.v1.DeleteTenantResponse
+	(*WaitingUser)(nil),              // 12: cmsy.v1.WaitingUser
+	(*ListWaitingUsersRequest)(nil),  // 13: cmsy.v1.ListWaitingUsersRequest
+	(*ListWaitingUsersResponse)(nil), // 14: cmsy.v1.ListWaitingUsersResponse
+	(*timestamppb.Timestamp)(nil),    // 15: google.protobuf.Timestamp
+	(*User)(nil),                     // 16: cmsy.v1.User
 }
 var file_cmsy_v1_tenants_proto_depIdxs = []int32{
-	12, // 0: cmsy.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 1: cmsy.v1.ListTenantsResponse.tenants:type_name -> cmsy.v1.Tenant
-	0,  // 2: cmsy.v1.CreateTenantResponse.tenant:type_name -> cmsy.v1.Tenant
-	0,  // 3: cmsy.v1.UpdateTenantResponse.tenant:type_name -> cmsy.v1.Tenant
-	13, // 4: cmsy.v1.WaitingUser.user:type_name -> cmsy.v1.User
-	9,  // 5: cmsy.v1.ListWaitingUsersResponse.users:type_name -> cmsy.v1.WaitingUser
-	1,  // 6: cmsy.v1.TenantService.ListTenants:input_type -> cmsy.v1.ListTenantsRequest
-	3,  // 7: cmsy.v1.TenantService.CreateTenant:input_type -> cmsy.v1.CreateTenantRequest
-	5,  // 8: cmsy.v1.TenantService.UpdateTenant:input_type -> cmsy.v1.UpdateTenantRequest
-	7,  // 9: cmsy.v1.TenantService.DeleteTenant:input_type -> cmsy.v1.DeleteTenantRequest
-	10, // 10: cmsy.v1.TenantService.ListWaitingUsers:input_type -> cmsy.v1.ListWaitingUsersRequest
-	2,  // 11: cmsy.v1.TenantService.ListTenants:output_type -> cmsy.v1.ListTenantsResponse
-	4,  // 12: cmsy.v1.TenantService.CreateTenant:output_type -> cmsy.v1.CreateTenantResponse
-	6,  // 13: cmsy.v1.TenantService.UpdateTenant:output_type -> cmsy.v1.UpdateTenantResponse
-	8,  // 14: cmsy.v1.TenantService.DeleteTenant:output_type -> cmsy.v1.DeleteTenantResponse
-	11, // 15: cmsy.v1.TenantService.ListWaitingUsers:output_type -> cmsy.v1.ListWaitingUsersResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	15, // 0: cmsy.v1.Tenant.created_at:type_name -> google.protobuf.Timestamp
+	1,  // 1: cmsy.v1.Tenant.limits:type_name -> cmsy.v1.TenantLimits
+	0,  // 2: cmsy.v1.ListTenantsResponse.tenants:type_name -> cmsy.v1.Tenant
+	0,  // 3: cmsy.v1.CreateTenantResponse.tenant:type_name -> cmsy.v1.Tenant
+	0,  // 4: cmsy.v1.UpdateTenantResponse.tenant:type_name -> cmsy.v1.Tenant
+	1,  // 5: cmsy.v1.SetTenantLimitsRequest.limits:type_name -> cmsy.v1.TenantLimits
+	0,  // 6: cmsy.v1.SetTenantLimitsResponse.tenant:type_name -> cmsy.v1.Tenant
+	16, // 7: cmsy.v1.WaitingUser.user:type_name -> cmsy.v1.User
+	12, // 8: cmsy.v1.ListWaitingUsersResponse.users:type_name -> cmsy.v1.WaitingUser
+	2,  // 9: cmsy.v1.TenantService.ListTenants:input_type -> cmsy.v1.ListTenantsRequest
+	4,  // 10: cmsy.v1.TenantService.CreateTenant:input_type -> cmsy.v1.CreateTenantRequest
+	6,  // 11: cmsy.v1.TenantService.UpdateTenant:input_type -> cmsy.v1.UpdateTenantRequest
+	8,  // 12: cmsy.v1.TenantService.SetTenantLimits:input_type -> cmsy.v1.SetTenantLimitsRequest
+	10, // 13: cmsy.v1.TenantService.DeleteTenant:input_type -> cmsy.v1.DeleteTenantRequest
+	13, // 14: cmsy.v1.TenantService.ListWaitingUsers:input_type -> cmsy.v1.ListWaitingUsersRequest
+	3,  // 15: cmsy.v1.TenantService.ListTenants:output_type -> cmsy.v1.ListTenantsResponse
+	5,  // 16: cmsy.v1.TenantService.CreateTenant:output_type -> cmsy.v1.CreateTenantResponse
+	7,  // 17: cmsy.v1.TenantService.UpdateTenant:output_type -> cmsy.v1.UpdateTenantResponse
+	9,  // 18: cmsy.v1.TenantService.SetTenantLimits:output_type -> cmsy.v1.SetTenantLimitsResponse
+	11, // 19: cmsy.v1.TenantService.DeleteTenant:output_type -> cmsy.v1.DeleteTenantResponse
+	14, // 20: cmsy.v1.TenantService.ListWaitingUsers:output_type -> cmsy.v1.ListWaitingUsersResponse
+	15, // [15:21] is the sub-list for method output_type
+	9,  // [9:15] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_cmsy_v1_tenants_proto_init() }
@@ -753,7 +953,7 @@ func file_cmsy_v1_tenants_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cmsy_v1_tenants_proto_rawDesc), len(file_cmsy_v1_tenants_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

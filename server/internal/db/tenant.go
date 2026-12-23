@@ -37,6 +37,14 @@ type Tenant struct {
 	// Online is false while the schema of the tenant does not have all
 	// migrations.
 	Online bool
+	Limits Limits
+}
+
+// Limits is how much the tenant can make.
+type Limits struct {
+	ContentTypes int32
+	// Fields is the limit for each content type.
+	Fields int32
 }
 
 func (d *DB) tenant(row platformdb.PlatformTenant) Tenant {
@@ -47,6 +55,7 @@ func (d *DB) tenant(row platformdb.PlatformTenant) Tenant {
 		Name:      row.Name,
 		CreatedAt: row.CreatedAt,
 		Online:    row.MigrationVersion >= d.tenantVersion,
+		Limits:    Limits{ContentTypes: row.MaxContentTypes, Fields: row.MaxFields},
 	}
 }
 

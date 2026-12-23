@@ -193,6 +193,21 @@ func (d *DB) migrateTenant(ctx context.Context, id uuid.UUID, key string) error 
 	if err != nil {
 		return err
 	}
+	// Another server can run already. It must not change this schema at the
+	// same time. The lock is on its own connection, because the pool is small.
+	conn, err := pgx.ConnectConfig(ctx, d.owner.Config().ConnConfig)
+	if err != nil {
+		return fmt.Errorf("connect for the schema lock: %w", err)
+	}
+	// The close also releases the lock.
+	defer func() {
+		if err := conn.Close(context.WithoutCancel(ctx)); err != nil {
+			slog.WarnContext(ctx, "close the connection of the schema lock", "tenant", key, "error", err)
+		}
+	}()
+	if _, err := conn.Exec(ctx, schemaLockSession, schemaLockName(key)); err != nil {
+		return fmt.Errorf("lock the schema: %w", err)
+	}
 	if err := d.migrateSchema(ctx, schema); err != nil {
 		return err
 	}

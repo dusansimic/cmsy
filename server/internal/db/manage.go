@@ -1,10 +1,12 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"uuid"
 
@@ -20,6 +22,8 @@ type NewTenant struct {
 	Slug          string
 	Name          string
 	DefaultLocale string
+	// DefaultLocaleName is the name of that language. Empty means the code.
+	DefaultLocaleName string
 }
 
 // CreateTenant makes the row, the role and the schema of a new tenant. The
@@ -35,7 +39,7 @@ func (d *DB) CreateTenant(ctx context.Context, in NewTenant) (Tenant, error) {
 		if err != nil {
 			return err
 		}
-		tenant, err = d.finishTenant(ctx, row, in.DefaultLocale)
+		tenant, err = d.finishTenant(ctx, row, in.DefaultLocale, in.DefaultLocaleName)
 		if err != nil {
 			return errors.Join(err, d.removeUnfinished(context.WithoutCancel(ctx), row.ID))
 		}
@@ -83,7 +87,9 @@ func (d *DB) startTenant(ctx context.Context, in NewTenant) (platformdb.Platform
 }
 
 // finishTenant migrates the schema and puts the tenant online.
-func (d *DB) finishTenant(ctx context.Context, row platformdb.PlatformTenant, locale string) (Tenant, error) {
+func (d *DB) finishTenant(
+	ctx context.Context, row platformdb.PlatformTenant, locale, localeName string,
+) (Tenant, error) {
 	schema, err := schemaName(row.Key)
 	if err != nil {
 		return Tenant{}, err
@@ -97,7 +103,7 @@ func (d *DB) finishTenant(ctx context.Context, row platformdb.PlatformTenant, lo
 		}
 		err := tenantdb.New(tx).InsertLocale(ctx, tenantdb.InsertLocaleParams{
 			Code:      locale,
-			Name:      locale,
+			Name:      cmp.Or(localeName, locale),
 			IsDefault: true,
 		})
 		if err != nil {
@@ -154,29 +160,60 @@ func (d *DB) UpdateTenant(ctx context.Context, id uuid.UUID, slug, name string) 
 	return tenant, nil
 }
 
-// DeleteTenant removes the schema, the role and all rows of a tenant. It changes
-// nothing and returns ErrTenantBusy if other work uses the schema.
+// SetTenantLimits changes the limits of a tenant. A limit below the current
+// number only stops new things.
+func (d *DB) SetTenantLimits(ctx context.Context, id uuid.UUID, limits Limits) (Tenant, error) {
+	var tenant Tenant
+	err := d.InDeployment(ctx, func(tx pgx.Tx) error {
+		row, err := platformdb.New(tx).SetTenantLimits(ctx, platformdb.SetTenantLimitsParams{
+			ID:              id,
+			MaxContentTypes: limits.ContentTypes,
+			MaxFields:       limits.Fields,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrTenantNotFound
+		}
+		if err != nil {
+			return err
+		}
+		tenant = d.tenant(row)
+		return AddAuditEvent(ctx, tx, &row.ID, "tenant.limits_changed", map[string]string{
+			"max_content_types": strconv.Itoa(int(limits.ContentTypes)),
+			"max_fields":        strconv.Itoa(int(limits.Fields)),
+		})
+	})
+	if err != nil {
+		return Tenant{}, fmt.Errorf("set the limits: %w", err)
+	}
+	return tenant, nil
+}
+
+// CountTenantTables counts the tables in the schemas of all tenants.
+func (d *DB) CountTenantTables(ctx context.Context) (int64, error) {
+	var count int64
+	err := d.InDeployment(ctx, func(tx pgx.Tx) error {
+		var err error
+		count, err = platformdb.New(tx).CountTenantTables(ctx)
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count the tables: %w", err)
+	}
+	return count, nil
+}
+
+// DeleteTenant removes the schema, the role and all rows of a tenant. It first
+// takes the tenant offline, and then removes it in parts. It returns
+// ErrTenantBusy if other work uses the schema. If the first step did not
+// commit, nothing changed. After it the tenant stays offline, and the next call
+// or the next start removes the rest.
 func (d *DB) DeleteTenant(ctx context.Context, id uuid.UUID) error {
 	err := d.withLock(ctx, func() error {
-		return pgx.BeginFunc(ctx, d.owner, func(tx pgx.Tx) error {
-			if err := setLockTimeout(ctx, tx); err != nil {
-				return err
-			}
-			row, err := platformdb.New(tx).DeleteTenant(ctx, id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrTenantNotFound
-			}
-			if err != nil {
-				return err
-			}
-			if err := dropSchema(ctx, tx, row.Key); err != nil {
-				return err
-			}
-			// The rows of the tenant are gone, so this is an event of the deployment.
-			return addDeploymentEvent(ctx, tx, nil, "tenant.deleted", map[string]string{
-				"key": row.Key, "slug": row.Slug, "name": row.Name,
-			})
-		})
+		if err := d.takeOffline(ctx, id); err != nil {
+			return err
+		}
+		// The deletion is decided. A client that goes away does not stop it.
+		return d.removeUnfinished(context.WithoutCancel(ctx), id)
 	})
 	if isLockError(err) {
 		err = fmt.Errorf("%w: %w", ErrTenantBusy, err)
@@ -187,24 +224,97 @@ func (d *DB) DeleteTenant(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// removeUnfinished removes a tenant that was never online. It does nothing for
-// other tenants.
-func (d *DB) removeUnfinished(ctx context.Context, id uuid.UUID) error {
-	err := pgx.BeginFunc(ctx, d.owner, func(tx pgx.Tx) error {
+// takeOffline sets the migration version of the tenant to 0, when no work with
+// its content types and entries runs. From then on no request of the tenant
+// works, and the tenant is like one that was never complete.
+func (d *DB) takeOffline(ctx context.Context, id uuid.UUID) error {
+	return pgx.BeginFunc(ctx, d.owner, func(tx pgx.Tx) error {
 		if err := setLockTimeout(ctx, tx); err != nil {
 			return err
 		}
-		key, err := platformdb.New(tx).DeleteUnfinishedTenant(ctx, id)
+		q := platformdb.New(tx)
+		row, err := q.GetTenant(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+			return ErrTenantNotFound
 		}
 		if err != nil {
 			return err
 		}
-		return dropSchema(ctx, tx, key)
+		if _, err := tx.Exec(ctx, schemaLock, schemaLockName(row.Key)); err != nil {
+			return fmt.Errorf("lock the schema: %w", err)
+		}
+		if err := q.SetTenantMigrationVersion(ctx, platformdb.SetTenantMigrationVersionParams{ID: id}); err != nil {
+			return err
+		}
+		// The rows of the tenant go away, so this is an event of the deployment.
+		return addDeploymentEvent(ctx, tx, nil, "tenant.deleted", map[string]string{
+			"key": row.Key, "slug": row.Slug, "name": row.Name,
+		})
 	})
+}
+
+// removeUnfinished removes a tenant with the migration version 0: it was never
+// complete, or its deletion started. It does nothing for other tenants.
+func (d *DB) removeUnfinished(ctx context.Context, id uuid.UUID) error {
+	err := d.dropTypeTables(ctx, id)
+	if err == nil {
+		err = pgx.BeginFunc(ctx, d.owner, func(tx pgx.Tx) error {
+			if err := setLockTimeout(ctx, tx); err != nil {
+				return err
+			}
+			key, err := platformdb.New(tx).DeleteUnfinishedTenant(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			return dropSchema(ctx, tx, key)
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("remove the unfinished tenant: %w", err)
+	}
+	return nil
+}
+
+// dropTypeTables removes the tables of the content types of an unfinished
+// tenant. One transaction for all of them can need more locks than Postgres
+// has. A table with many relation fields needs thousands, so each table has its
+// own transaction.
+func (d *DB) dropTypeTables(ctx context.Context, id uuid.UUID) error {
+	key, err := platformdb.New(d.owner).GetUnfinishedTenant(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	schema, err := schemaName(key)
+	if err != nil {
+		return err
+	}
+	// The language tables first, because they point to the other tables.
+	rows, err := d.owner.Query(ctx,
+		"SELECT tablename::text FROM pg_tables WHERE schemaname = $1 AND tablename ~ '^[cl]_' ORDER BY 1 DESC", schema)
+	if err != nil {
+		return fmt.Errorf("find the tables: %w", err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("find the tables: %w", err)
+	}
+	for _, table := range tables {
+		err := pgx.BeginFunc(ctx, d.owner, func(tx pgx.Tx) error {
+			if err := setLockTimeout(ctx, tx); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, "DROP TABLE IF EXISTS "+pgx.Identifier{schema, table}.Sanitize()+" CASCADE")
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("drop the table %s: %w", table, err)
+		}
 	}
 	return nil
 }

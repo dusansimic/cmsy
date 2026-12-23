@@ -50,6 +50,7 @@ func tenantMessage(t db.Tenant, c userCounts) *cmsyv1.Tenant {
 		UserCount:    c.active,
 		PendingCount: c.pending,
 		CreatedAt:    timestamppb.New(t.CreatedAt),
+		Limits:       &cmsyv1.TenantLimits{MaxContentTypes: t.Limits.ContentTypes, MaxFields: t.Limits.Fields},
 	}
 }
 
@@ -62,7 +63,11 @@ func (s tenantService) ListTenants(ctx context.Context, _ *cmsyv1.ListTenantsReq
 	if err != nil {
 		return nil, err
 	}
-	res := &cmsyv1.ListTenantsResponse{}
+	tables, err := s.db.CountTenantTables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := &cmsyv1.ListTenantsResponse{TableCount: tables}
 	for _, t := range all {
 		res.Tenants = append(res.Tenants, tenantMessage(t, counts[t.ID]))
 	}
@@ -72,6 +77,7 @@ func (s tenantService) ListTenants(ctx context.Context, _ *cmsyv1.ListTenantsReq
 func (s tenantService) CreateTenant(ctx context.Context, req *cmsyv1.CreateTenantRequest) (*cmsyv1.CreateTenantResponse, error) {
 	tenant, err := s.db.CreateTenant(ctx, db.NewTenant{
 		Slug: req.GetSlug(), Name: req.GetName(), DefaultLocale: req.GetDefaultLocale(),
+		DefaultLocaleName: req.GetDefaultLocaleName(),
 	})
 	if err != nil {
 		return nil, invalidTenant(err)
@@ -93,6 +99,25 @@ func (s tenantService) UpdateTenant(ctx context.Context, req *cmsyv1.UpdateTenan
 		return nil, err
 	}
 	return &cmsyv1.UpdateTenantResponse{Tenant: tenantMessage(tenant, counts[tenant.ID])}, nil
+}
+
+func (s tenantService) SetTenantLimits(ctx context.Context, req *cmsyv1.SetTenantLimitsRequest) (*cmsyv1.SetTenantLimitsResponse, error) {
+	id, err := uuid.Parse(req.GetTenantId())
+	if err != nil {
+		return nil, rpcerr.Invalid("the ID is wrong")
+	}
+	tenant, err := s.db.SetTenantLimits(ctx, id, db.Limits{
+		ContentTypes: req.GetLimits().GetMaxContentTypes(),
+		Fields:       req.GetLimits().GetMaxFields(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	counts, err := s.counts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &cmsyv1.SetTenantLimitsResponse{Tenant: tenantMessage(tenant, counts[tenant.ID])}, nil
 }
 
 func (s tenantService) DeleteTenant(ctx context.Context, req *cmsyv1.DeleteTenantRequest) (*cmsyv1.DeleteTenantResponse, error) {

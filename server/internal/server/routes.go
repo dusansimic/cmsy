@@ -18,6 +18,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/db"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 	"github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1/cmsyv1connect"
+	"github.com/dusansimic/cmsy/server/internal/schema"
 	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/tenants"
 	"github.com/dusansimic/cmsy/server/internal/users"
@@ -52,6 +53,7 @@ func newRPCServer(cfg handlerConfig) (*connect.Server, http.Handler) {
 	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
 	callback := users.Register(rpc, cfg.db, authz, cfg.publicURL, cfg.secrets)
 	tenants.Register(rpc, cfg.db)
+	schema.Register(rpc, cfg.db)
 	return rpc, callback
 }
 

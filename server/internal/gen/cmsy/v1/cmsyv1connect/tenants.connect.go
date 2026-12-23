@@ -30,6 +30,9 @@ const (
 	TenantServiceCreateTenantProcedure = "/cmsy.v1.TenantService/CreateTenant"
 	// TenantServiceUpdateTenantProcedure is the procedure name of the TenantService's UpdateTenant RPC.
 	TenantServiceUpdateTenantProcedure = "/cmsy.v1.TenantService/UpdateTenant"
+	// TenantServiceSetTenantLimitsProcedure is the procedure name of the TenantService's
+	// SetTenantLimits RPC.
+	TenantServiceSetTenantLimitsProcedure = "/cmsy.v1.TenantService/SetTenantLimits"
 	// TenantServiceDeleteTenantProcedure is the procedure name of the TenantService's DeleteTenant RPC.
 	TenantServiceDeleteTenantProcedure = "/cmsy.v1.TenantService/DeleteTenant"
 	// TenantServiceListWaitingUsersProcedure is the procedure name of the TenantService's
@@ -60,6 +63,13 @@ var (
 			Procedure:  TenantServiceUpdateTenantProcedure,
 		}
 	})
+	tenantServiceSetTenantLimitsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_cmsy_v1_tenants_proto.Services().ByName("TenantService").Methods().ByName("SetTenantLimits"),
+			Procedure:  TenantServiceSetTenantLimitsProcedure,
+		}
+	})
 	tenantServiceDeleteTenantSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -83,6 +93,9 @@ type TenantServiceClient interface {
 	CreateTenant(context.Context, *v1.CreateTenantRequest) (*v1.CreateTenantResponse, error)
 	// UpdateTenant changes the name and the slug.
 	UpdateTenant(context.Context, *v1.UpdateTenantRequest) (*v1.UpdateTenantResponse, error)
+	// SetTenantLimits changes how much the tenant can make. A limit below the
+	// current number only stops new things.
+	SetTenantLimits(context.Context, *v1.SetTenantLimitsRequest) (*v1.SetTenantLimitsResponse, error)
 	// DeleteTenant removes the tenant and all its data.
 	DeleteTenant(context.Context, *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error)
 	// ListWaitingUsers gives the pending users of all tenants.
@@ -101,6 +114,9 @@ type TenantServiceHandler interface {
 	CreateTenant(context.Context, *v1.CreateTenantRequest) (*v1.CreateTenantResponse, error)
 	// UpdateTenant changes the name and the slug.
 	UpdateTenant(context.Context, *v1.UpdateTenantRequest) (*v1.UpdateTenantResponse, error)
+	// SetTenantLimits changes how much the tenant can make. A limit below the
+	// current number only stops new things.
+	SetTenantLimits(context.Context, *v1.SetTenantLimitsRequest) (*v1.SetTenantLimitsResponse, error)
 	// DeleteTenant removes the tenant and all its data.
 	DeleteTenant(context.Context, *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error)
 	// ListWaitingUsers gives the pending users of all tenants.
@@ -114,6 +130,7 @@ func RegisterTenantServiceHandler(server *connect.Server, svc TenantServiceHandl
 		connect.Method{Spec: tenantServiceListTenantsSpec(), Handler: adapter.listTenants},
 		connect.Method{Spec: tenantServiceCreateTenantSpec(), Handler: adapter.createTenant},
 		connect.Method{Spec: tenantServiceUpdateTenantSpec(), Handler: adapter.updateTenant},
+		connect.Method{Spec: tenantServiceSetTenantLimitsSpec(), Handler: adapter.setTenantLimits},
 		connect.Method{Spec: tenantServiceDeleteTenantSpec(), Handler: adapter.deleteTenant},
 		connect.Method{Spec: tenantServiceListWaitingUsersSpec(), Handler: adapter.listWaitingUsers},
 	)
@@ -132,6 +149,10 @@ func (UnimplementedTenantServiceHandler) CreateTenant(context.Context, *v1.Creat
 
 func (UnimplementedTenantServiceHandler) UpdateTenant(context.Context, *v1.UpdateTenantRequest) (*v1.UpdateTenantResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "cmsy.v1.TenantService.UpdateTenant is not implemented")
+}
+
+func (UnimplementedTenantServiceHandler) SetTenantLimits(context.Context, *v1.SetTenantLimitsRequest) (*v1.SetTenantLimitsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "cmsy.v1.TenantService.SetTenantLimits is not implemented")
 }
 
 func (UnimplementedTenantServiceHandler) DeleteTenant(context.Context, *v1.DeleteTenantRequest) (*v1.DeleteTenantResponse, error) {
@@ -165,6 +186,14 @@ func (c *tenantServiceClient) CreateTenant(ctx context.Context, req *v1.CreateTe
 func (c *tenantServiceClient) UpdateTenant(ctx context.Context, req *v1.UpdateTenantRequest) (*v1.UpdateTenantResponse, error) {
 	var res v1.UpdateTenantResponse
 	if err := c.client.CallUnary(ctx, tenantServiceUpdateTenantSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *tenantServiceClient) SetTenantLimits(ctx context.Context, req *v1.SetTenantLimitsRequest) (*v1.SetTenantLimitsResponse, error) {
+	var res v1.SetTenantLimitsResponse
+	if err := c.client.CallUnary(ctx, tenantServiceSetTenantLimitsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -218,6 +247,18 @@ func (h tenantServiceHandler) updateTenant(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.UpdateTenant(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h tenantServiceHandler) setTenantLimits(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetTenantLimitsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SetTenantLimits(ctx, &req)
 	if err != nil {
 		return err
 	}

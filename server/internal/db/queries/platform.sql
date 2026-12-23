@@ -28,8 +28,8 @@ ORDER BY key;
 -- name: ListUnfinishedTenants :many
 SELECT id, key FROM platform.tenants WHERE migration_version = 0 ORDER BY key;
 
--- name: DeleteTenant :one
-DELETE FROM platform.tenants WHERE id = $1 RETURNING key, slug, name;
+-- name: GetUnfinishedTenant :one
+SELECT key FROM platform.tenants WHERE id = $1 AND migration_version = 0;
 
 -- name: DeleteUnfinishedTenant :one
 DELETE FROM platform.tenants WHERE id = $1 AND migration_version = 0 RETURNING key;
@@ -57,3 +57,24 @@ LIMIT @page_size;
 
 -- name: GetTenantByKey :one
 SELECT * FROM platform.tenants WHERE key = $1;
+
+-- name: SetTenantLimits :one
+UPDATE platform.tenants SET max_content_types = @max_content_types, max_fields = @max_fields
+WHERE id = @id RETURNING *;
+
+-- name: LockTenantSchema :one
+-- Stops the deletion of the tenant and other changes of its row until the end of
+-- the transaction. It does not stop new rows that point to the tenant.
+SELECT * FROM platform.tenants WHERE id = $1 AND key = $2 FOR NO KEY UPDATE;
+
+-- name: NextSchemaVersion :exec
+UPDATE platform.tenants SET schema_version = schema_version + 1 WHERE id = $1;
+
+-- name: GetTenantLimits :one
+SELECT max_content_types, max_fields FROM platform.tenants WHERE id = $1;
+
+-- name: CountTenantTables :one
+SELECT count(*) FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+JOIN platform.tenants t ON n.nspname = 't_' || t.key
+WHERE c.relkind IN ('r', 'p');

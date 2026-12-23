@@ -1,0 +1,151 @@
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { BusyIcon } from "@/components/busy-icon";
+import { useServerError } from "@/components/form";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+/** The element that gets the focus when the dialog closes. */
+export type ReturnFocus = () => HTMLElement | null;
+
+/**
+ * Gives the focus back to the button that opened a dialog. If the button is
+ * gone, the fallback or the main content gets it.
+ */
+export function returnFocusTo(element: HTMLElement | null, fallback?: string): ReturnFocus {
+  return () =>
+    element?.isConnected
+      ? element
+      : ((fallback ? document.querySelector<HTMLElement>(fallback) : null) ??
+        document.getElementById("main"));
+}
+
+const contentClass = "max-h-[calc(100svh-2rem)] overflow-y-auto";
+
+interface Props {
+  title: string;
+  description?: ReactNode;
+  onClose: () => void;
+  returnFocus?: ReturnFocus;
+  children: ReactNode;
+}
+
+/** A dialog that is open while it is in the page. */
+export function ModalDialog({ title, description, onClose, returnFocus, children }: Props) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        finalFocus={returnFocus}
+        className={`${contentClass} sm:max-w-md`}
+      >
+        <DialogHeader>
+          <DialogTitle className="leading-snug wrap-anywhere">{title}</DialogTitle>
+          {description && (
+            <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
+          )}
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface ConfirmProps {
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  onConfirm: () => Promise<unknown>;
+  onClose: () => void;
+  returnFocus?: ReturnFocus;
+  /** False for an action that removes nothing. */
+  destructive?: boolean;
+}
+
+/** Asks before an action. It closes after the action succeeds. */
+export function ConfirmDialog({
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  onClose,
+  returnFocus,
+  destructive = true,
+}: ConfirmProps) {
+  const { t } = useTranslation();
+  const server = useServerError();
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async () => {
+    setBusy(true);
+    const done = await server.run(onConfirm);
+    setBusy(false);
+    if (done) {
+      onClose();
+    }
+  };
+
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <AlertDialogContent finalFocus={returnFocus} className={contentClass}>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {server.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{server.error.message}</AlertDescription>
+          </Alert>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{t("common.cancel")}</AlertDialogCancel>
+          <Button
+            variant={destructive ? "destructive" : "default"}
+            disabled={busy}
+            focusableWhenDisabled
+            onClick={() => void confirm()}
+          >
+            {busy && <BusyIcon />}
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** The buttons under the form of a dialog. */
+export function DialogButtons({
+  onCancel,
+  children,
+}: {
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <Button type="button" variant="outline" onClick={onCancel}>
+        {t("common.cancel")}
+      </Button>
+      {children}
+    </div>
+  );
+}

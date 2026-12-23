@@ -1,7 +1,7 @@
-import { QueryClient } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter } from "react-router";
+import { createScopes } from "@/api/scopes";
 import { createTransport } from "@/api/transport";
 import { App } from "@/app";
 import { routes } from "@/routes";
@@ -11,11 +11,10 @@ import "@/index.css";
 syncTheme();
 
 const router = createBrowserRouter(routes);
-const transport = createTransport();
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+const scopes = createScopes(createTransport);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App router={router} transport={transport} queryClient={queryClient} />
+    <App router={router} scopes={scopes} />
   </StrictMode>,
 );

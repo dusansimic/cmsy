@@ -1,18 +1,112 @@
+import type { ComponentType } from "react";
 import type { RouteObject } from "react-router";
 import { AppShell } from "@/components/app-shell";
+import { FirstLoad } from "@/components/first-load";
 import { NotFoundPage } from "@/pages/not-found-page";
 import { RouteError } from "@/pages/route-error";
 import { StartPage } from "@/pages/start-page";
 
+/** Loads the code of a page only when the user opens it. */
+function lazyPage<Name extends string>(
+  load: () => Promise<Record<Name, ComponentType>>,
+  name: Name,
+): RouteObject["lazy"] {
+  return async () => ({ Component: (await load())[name] });
+}
+
+const tenantRoot = () => import("@/pages/public/tenant-root");
+const login = () => import("@/pages/public/login-page");
+const reset = () => import("@/pages/public/reset-page");
+const profile = () => import("@/pages/shared/profile-page");
+const audit = () => import("@/pages/shared/audit-page");
+const tenant = () => import("@/pages/admin/tenant-page");
+
 export const routes: RouteObject[] = [
   {
     Component: AppShell,
+    HydrateFallback: FirstLoad,
     children: [
       {
-        // An error in a page keeps the header and the footer.
         ErrorBoundary: RouteError,
         children: [
           { index: true, Component: StartPage },
+          {
+            path: "setup",
+            lazy: lazyPage(() => import("@/pages/public/setup-page"), "SetupPage"),
+          },
+          { path: "admin/login", lazy: lazyPage(login, "AdminLoginPage") },
+          { path: "admin/reset", lazy: lazyPage(reset, "AdminResetPage") },
+          {
+            path: "admin/provider-test",
+            lazy: lazyPage(() => import("@/pages/admin/provider-test-page"), "ProviderTestPage"),
+          },
+          {
+            path: "admin",
+            lazy: lazyPage(() => import("@/pages/admin/admin-layout"), "AdminLayout"),
+            children: [
+              {
+                index: true,
+                lazy: lazyPage(() => import("@/pages/admin/tenants-page"), "TenantsPage"),
+              },
+              {
+                path: "tenants/:slug",
+                lazy: lazyPage(tenant, "TenantPage"),
+                children: [
+                  { index: true, lazy: lazyPage(tenant, "TenantGeneralPage") },
+                  {
+                    path: "provider",
+                    lazy: lazyPage(() => import("@/pages/admin/provider-page"), "ProviderPage"),
+                  },
+                  { path: "users", lazy: lazyPage(tenant, "TenantUsersPage") },
+                ],
+              },
+              {
+                path: "waiting",
+                lazy: lazyPage(
+                  () => import("@/pages/admin/waiting-users-page"),
+                  "WaitingUsersPage",
+                ),
+              },
+              { path: "audit", lazy: lazyPage(audit, "AuditPage") },
+              { path: "profile", lazy: lazyPage(profile, "ProfilePage") },
+            ],
+          },
+          {
+            path: "t/:slug",
+            lazy: lazyPage(tenantRoot, "TenantRoot"),
+            children: [
+              { path: "login", lazy: lazyPage(login, "TenantLoginPage") },
+              {
+                path: "waiting",
+                lazy: lazyPage(() => import("@/pages/public/waiting-page"), "WaitingPage"),
+              },
+              {
+                path: "invite",
+                lazy: lazyPage(() => import("@/pages/public/invite-page"), "InvitePage"),
+              },
+              { path: "reset", lazy: lazyPage(reset, "TenantResetPage") },
+              {
+                lazy: lazyPage(() => import("@/pages/tenant/tenant-layout"), "TenantLayout"),
+                children: [
+                  {
+                    index: true,
+                    lazy: lazyPage(() => import("@/pages/tenant/welcome-page"), "WelcomePage"),
+                  },
+                  {
+                    lazy: lazyPage(() => import("@/pages/tenant/admin-only"), "AdminOnly"),
+                    children: [
+                      {
+                        path: "users",
+                        lazy: lazyPage(() => import("@/pages/shared/users-page"), "UsersPage"),
+                      },
+                      { path: "audit", lazy: lazyPage(audit, "AuditPage") },
+                    ],
+                  },
+                  { path: "profile", lazy: lazyPage(profile, "ProfilePage") },
+                ],
+              },
+            ],
+          },
           { path: "*", Component: NotFoundPage },
         ],
       },

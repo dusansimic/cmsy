@@ -17,6 +17,7 @@ import {
   asTenant,
   type Tenant,
   test,
+  visit,
 } from "../fixtures.ts";
 
 const SAVE = "**/rpc/cmsy.v1.EntryService/SaveEntry";
@@ -83,7 +84,7 @@ const count = async (page: Page, tenant: Tenant, type: ContentType) =>
 
 test("saves what the user types while a save runs", async ({ page, api, tenant }) => {
   const { type } = await setup(page, api, tenant);
-  await page.goto(`/t/${tenant.slug}/content/note/new`);
+  await visit(page, `/t/${tenant.slug}/content/note/new`);
 
   // First while the entry is made.
   const create = await hold(page, CREATE);
@@ -120,7 +121,7 @@ test("saves what the user types while a save runs", async ({ page, api, tenant }
 test("keeps the edits while the network is off", async ({ page, context, api, tenant }) => {
   const { type } = await setup(page, api, tenant);
   const entry = await createEntry(page.request, tenant, type, { title: "Online" });
-  await page.goto(`/t/${tenant.slug}/content/note/${entry.id}`);
+  await visit(page, `/t/${tenant.slug}/content/note/${entry.id}`);
   await expect(input(page, "Title")).toHaveValue("Online");
 
   await context.setOffline(true);
@@ -148,7 +149,7 @@ test("saves before the user leaves, or asks", async ({ page, api, tenant }) => {
   const address = `/t/${tenant.slug}/content/note/${entry.id}`;
   const stored = async () => (await getDraft(page.request, tenant, type, entry.id)).shared.title;
   const list = page.getByRole("link", { name: "All entries: Note" });
-  await page.goto(address);
+  await visit(page, address);
 
   // The link is used before the automatic save runs.
   await input(page, "Title").fill("Second");
@@ -195,7 +196,7 @@ test("saves before the user leaves, or asks", async ({ page, api, tenant }) => {
   await page.unroute(SAVE);
   await fillLogin(page, writer.email);
   await expect(page.getByRole("link", { name: "Note" })).toBeVisible();
-  await page.goto(address);
+  await visit(page, address);
   await expect(input(page, "Title")).toHaveValue("Second");
   await expectSaved(page);
   expect(await stored()).toBe("Second");
@@ -203,7 +204,7 @@ test("saves before the user leaves, or asks", async ({ page, api, tenant }) => {
 
 test("a new entry keeps the focus and the cursor", async ({ page, api, tenant }) => {
   const { type } = await setup(page, api, tenant);
-  await page.goto(`/t/${tenant.slug}/content/note/new`);
+  await visit(page, `/t/${tenant.slug}/content/note/new`);
   const create = await hold(page, CREATE);
   const body = input(page, "Body");
   await body.pressSequentially("world");
@@ -224,7 +225,7 @@ test("does not make a second entry when an answer is lost", async ({ page, api, 
   // The form tries each save some times, with longer waits.
   test.slow();
   const { type } = await setup(page, api, tenant);
-  await page.goto(`/t/${tenant.slug}/content/note/new`);
+  await visit(page, `/t/${tenant.slug}/content/note/new`);
 
   // The server makes the entry, but no answer arrives, also not after a new try.
   let lost = true;

@@ -11,6 +11,8 @@ import {
   signIn,
   test,
   unique,
+  visit,
+  reload,
 } from "../fixtures.ts";
 
 const fieldItems = (page: Page) => page.getByRole("list", { name: "Fields" }).getByRole("listitem");
@@ -58,7 +60,7 @@ test("creates a type with a field of each kind, and keeps each setting", async (
 }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
   await createType(page.request, tenant, { name: "category", label: "Category" });
-  await page.goto(`/t/${tenant.slug}/types`);
+  await visit(page, `/t/${tenant.slug}/types`);
   await page.getByRole("link", { name: "New content type" }).click();
   await input(page, "Label").fill("Product");
   await expect(input(page, "API name")).toHaveValue("product");
@@ -114,7 +116,7 @@ test("creates a type with a field of each kind, and keeps each setting", async (
   await apply(page, "The content type Product is created.");
   await expect(page).toHaveURL(`/t/${tenant.slug}/types/product`);
 
-  await page.reload();
+  await reload(page);
   await expect(heading(page, "Product")).toBeVisible();
   await expect(input(page, "Label")).toHaveValue("Product");
   await expect(input(page, "API name")).toHaveValue("product");
@@ -214,7 +216,7 @@ test("renames a field and the type", async ({ page, api, tenant }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
   await createType(page.request, tenant, product);
   const types = `/t/${tenant.slug}/types`;
-  await page.goto(`${types}/product`);
+  await visit(page, `${types}/product`);
 
   await input(page, "API name").fill("item");
   await expect(
@@ -237,33 +239,33 @@ test("renames a field and the type", async ({ page, api, tenant }) => {
   await apply(page, "The content type Product is saved.");
   await expect(page).toHaveURL(`${types}/item`);
 
-  await page.reload();
+  await reload(page);
   await expect(input(page, "API name")).toHaveValue("item");
   await expect(fieldItem(page, "Name").getByText("title", { exact: true })).toBeVisible();
   await expect(selected(input(page, "Title field"))).toHaveText("Name");
 
-  await page.goto(`${types}/product`);
+  await visit(page, `${types}/product`);
   await expect(heading(page, "Unknown content type")).toBeVisible();
 });
 
 test("hides a field and shows it again", async ({ page, api, tenant }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
   await createType(page.request, tenant, product);
-  await page.goto(`/t/${tenant.slug}/types/product`);
+  await visit(page, `/t/${tenant.slug}/types/product`);
   const price = fieldItem(page, "Price");
 
   await button(page, "Hide Price").click();
   const hide = await review(page);
   await expect(hide.getByRole("listitem")).toHaveText(["Hide the field “price”. The data stays."]);
   await apply(page, "The content type Product is saved.");
-  await page.reload();
+  await reload(page);
   await expect(price.getByText("Hidden", { exact: true })).toBeVisible();
 
   await button(page, "Show Price").click();
   const show = await review(page);
   await expect(show.getByRole("listitem")).toHaveText(["Show the field “price” again."]);
   await apply(page, "The content type Product is saved.");
-  await page.reload();
+  await reload(page);
   await expect(button(page, "Hide Price")).toBeVisible();
   await expect(price.getByText("Hidden", { exact: true })).toBeHidden();
 });
@@ -282,10 +284,10 @@ test("only an administrator deletes permanently", async ({ page, api, tenant, br
   });
   const types = `/t/${tenant.slug}/types`;
 
-  await page.goto(`${types}/product`);
+  await visit(page, `${types}/product`);
   await expect(button(page, "Show Price")).toBeVisible();
   await expect(button(page, "Delete permanently: Price")).toBeHidden();
-  await page.goto(`${types}/archive`);
+  await visit(page, `${types}/archive`);
   await expect(input(page, "Hidden")).toBeChecked();
   await expect(button(page, "Delete permanently")).toBeHidden();
   await expect(page.getByRole("heading", { name: "Delete content type" })).toBeHidden();
@@ -316,7 +318,7 @@ test("only an administrator deletes permanently", async ({ page, api, tenant, br
   ).toMatchObject({ code: "permission_denied" });
 
   const { page: boss } = await session(browser, api, tenant, "ROLE_ADMIN");
-  await boss.goto(`${types}/product`);
+  await visit(boss, `${types}/product`);
   await button(boss, "Delete permanently: Price").click();
   await expect(boss.getByText("Will be deleted")).toBeVisible();
   const dialog = await review(boss);
@@ -330,11 +332,11 @@ test("only an administrator deletes permanently", async ({ page, api, tenant, br
   await expect(dialog.getByText("This is not the name.")).toBeVisible();
   await input(dialog, "Type “price” to confirm").fill("price");
   await apply(boss, "The content type Product is saved.");
-  await boss.reload();
+  await reload(boss);
   await expect(fieldItems(boss)).toContainText(["name"]);
   await expect(button(boss, "Edit Price")).toBeHidden();
 
-  await boss.goto(`${types}/archive`);
+  await visit(boss, `${types}/archive`);
   await button(boss, "Delete permanently").click();
   const remove = boss.getByRole("dialog", { name: "Delete Archive permanently?" });
   await expect(remove.getByText("0 entries are deleted with the type.")).toBeVisible();
@@ -360,8 +362,8 @@ test("tells the second editor that somebody changed the type", async ({
   await createType(page.request, tenant, product);
   const { page: other } = await session(browser, api, tenant, "ROLE_EDITOR");
   const path = `/t/${tenant.slug}/types/product`;
-  await page.goto(path);
-  await other.goto(path);
+  await visit(page, path);
+  await visit(other, path);
 
   // The other editor has the plan already.
   await input(other, "Label").fill("Goods");
@@ -400,7 +402,7 @@ const languageRow = (page: Page, name: string) =>
 
 test("adds, hides and deletes a language", async ({ page, api, tenant, browser }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
-  await page.goto(`/t/${tenant.slug}/languages`);
+  await visit(page, `/t/${tenant.slug}/languages`);
 
   await button(page, "Add language").click();
   const add = page.getByRole("dialog", { name: "Add a language" });
@@ -434,7 +436,7 @@ test("adds, hides and deletes a language", async ({ page, api, tenant, browser }
   ).toMatchObject({ code: "permission_denied" });
 
   const { page: boss } = await session(browser, api, tenant, "ROLE_ADMIN");
-  await boss.goto(`/t/${tenant.slug}/languages`);
+  await visit(boss, `/t/${tenant.slug}/languages`);
   await languageAction(boss, "en", "Delete permanently");
   const remove = boss.getByRole("dialog", { name: "Delete en permanently?" });
   await expect(remove.getByText("0 entries have a translation in this language.")).toBeVisible();
@@ -444,7 +446,7 @@ test("adds, hides and deletes a language", async ({ page, api, tenant, browser }
   await remove.getByLabel("Type the code “en” to confirm").fill("en");
   await button(remove, "Delete permanently").click();
   await expect(boss.getByText("The language en is deleted.")).toBeVisible();
-  await boss.reload();
+  await reload(boss);
   await expect(languageRow(boss, "Serbian")).toBeVisible();
   await expect(languageRow(boss, "en")).toBeHidden();
   await boss.context().close();
@@ -453,14 +455,14 @@ test("adds, hides and deletes a language", async ({ page, api, tenant, browser }
 test("a writer sees no content types and no languages", async ({ page, api, tenant }) => {
   const writer = await createUser(api, tenant);
   await signIn(page, tenant, writer);
-  await page.goto(`/t/${tenant.slug}`);
+  await visit(page, `/t/${tenant.slug}`);
   const navigation = page.getByRole("navigation", { name: "Main" });
   await expect(navigation.getByRole("link", { name: "My profile" })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Content types" })).toBeHidden();
   await expect(navigation.getByRole("link", { name: "Languages" })).toBeHidden();
 
   for (const path of ["types", "types/new", "types/product", "languages"]) {
-    await page.goto(`/t/${tenant.slug}/${path}`);
+    await visit(page, `/t/${tenant.slug}/${path}`);
     await expect(heading(page, "Editors only")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   }
@@ -480,21 +482,21 @@ test("the deployment admin limits the number of content types", async ({
 }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
   await createType(page.request, tenant, product);
-  await adminPage.goto(`/admin/tenants/${tenant.slug}`);
+  await visit(adminPage, `/admin/tenants/${tenant.slug}`);
   await input(adminPage, "Maximum number of content types").fill("1");
   await button(adminPage, "Save limits").click();
   await expect(adminPage.getByText("The limits are saved.")).toBeVisible();
-  await adminPage.reload();
+  await reload(adminPage);
   await expect(input(adminPage, "Maximum number of content types")).toHaveValue("1");
 
   const types = `/t/${tenant.slug}/types`;
-  await page.goto(types);
+  await visit(page, types);
   await expect(button(page, "New content type")).toBeDisabled();
   await expect(button(page, "New content type")).toHaveAccessibleDescription(
     "This site has the maximum number of content types (1). Hidden types also count.",
   );
   // The server refuses the type also if the page is open already.
-  await page.goto(`${types}/new`);
+  await visit(page, `${types}/new`);
   await input(page, "Label").fill(`More ${unique()}`);
   await button(page, "Review changes").click();
   await expect(page.getByRole("alert")).toHaveText(

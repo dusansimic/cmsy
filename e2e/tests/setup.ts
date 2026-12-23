@@ -1,4 +1,4 @@
-import { admin, adminState, expect, expectPage, heading, test } from "../fixtures.ts";
+import { admin, adminState, expect, expectPage, heading, test, visit } from "../fixtures.ts";
 
 test("the deployment admin completes the setup with the link of the log", async ({ page }) => {
   const link = process.env.E2E_SETUP_LINK ?? "";
@@ -10,7 +10,7 @@ test("the deployment admin completes the setup with the link of the log", async 
   // Each check leaves the page narrow.
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("about:blank");
-  await page.goto(link);
+  await visit(page, link);
   await expect(heading(page, "Set up cmsy")).toBeVisible();
   // The secret does not stay in the address.
   await expect(page).toHaveURL("/setup");

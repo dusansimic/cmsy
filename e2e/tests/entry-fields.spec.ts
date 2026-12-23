@@ -18,6 +18,8 @@ import {
   tabTo,
   type Tenant,
   test,
+  visit,
+  reload,
 } from "../fixtures.ts";
 
 const button = (within: Page | Locator, name: string) =>
@@ -86,7 +88,7 @@ test("keeps the value of each kind of field", async ({ page, api, tenant }) => {
     ],
   });
   await signIn(page, tenant, await createUser(api, tenant));
-  await page.goto(`/t/${tenant.slug}/content/everything/new`);
+  await visit(page, `/t/${tenant.slug}/content/everything/new`);
 
   await input(page, "Title").fill("Every kind");
   await input(page, "Intro").fill("First line\nSecond line");
@@ -137,7 +139,7 @@ test("keeps the value of each kind of field", async ({ page, api, tenant }) => {
     others: [cleo.id, bob.id],
   });
 
-  await page.reload();
+  await reload(page);
   await expect(input(page, "Title")).toHaveValue("Every kind");
   await expect(input(page, "Intro")).toHaveValue("First line\nSecond line");
   await expect(input(page, "Address")).toHaveValue("every-kind");
@@ -162,7 +164,7 @@ test("keeps the value of each kind of field", async ({ page, api, tenant }) => {
   await input(page, "Color").selectOption("");
   await button(one, "Remove Bob").click();
   await expectSaved(page);
-  await page.reload();
+  await reload(page);
   await expect(input(page, "Title")).toHaveValue("");
   await expect(input(page, "Released")).toHaveValue("");
   await expect(input(page, "Color")).toHaveValue("");
@@ -183,7 +185,7 @@ test("writes rich text with each button by the keyboard only", async ({ page, ap
     fields: [{ name: "body", label: "Body", richText: {} }],
   });
   const entry = await createEntry(page.request, tenant, type);
-  await page.goto(`/t/${tenant.slug}/content/post/${entry.id}`);
+  await visit(page, `/t/${tenant.slug}/content/post/${entry.id}`);
   const editor = page.getByRole("textbox", { name: "Body" });
   const toolbar = page.getByRole("toolbar", { name: "Formatting of Body" });
   await tabTo(page, editor);
@@ -327,7 +329,7 @@ test("writes rich text with each button by the keyboard only", async ({ page, ap
   expect((await getDraft(page.request, tenant, type, entry.id)).shared.body).toEqual(expected);
   await expect(editor).toContainText("last");
 
-  await page.reload();
+  await reload(page);
   await expect(editor.locator("h2")).toHaveText("two");
   await expect(editor.locator("h3")).toHaveText("three");
   await expect(editor.locator("h4")).toHaveText("four");
@@ -360,7 +362,7 @@ test("removes a script and an image from a pasted text", async ({ page, api, ten
     fields: [{ name: "body", label: "Body", richText: {} }],
   });
   const entry = await createEntry(page.request, tenant, type);
-  await page.goto(`/t/${tenant.slug}/content/post/${entry.id}`);
+  await visit(page, `/t/${tenant.slug}/content/post/${entry.id}`);
   const editor = page.getByRole("textbox", { name: "Body" });
   await tabTo(page, editor);
 
@@ -430,7 +432,7 @@ test("goes from a publish problem to its field", async ({ page, api, tenant }) =
     {},
     { en: { name: "Bread" }, sr: {} },
   );
-  await page.goto(`/t/${tenant.slug}/content/product/${entry.id}`);
+  await visit(page, `/t/${tenant.slug}/content/product/${entry.id}`);
   const publish = page.getByRole("dialog", { name: "Publish" });
 
   await button(page, "Publish").click();
@@ -471,7 +473,7 @@ test("says that another entry uses a slug", async ({ page, api, tenant }) => {
     ],
   });
   const first = await createEntry(page.request, tenant, type, { title: "Rye", address: "rye" });
-  await page.goto(`/t/${tenant.slug}/content/page/new`);
+  await visit(page, `/t/${tenant.slug}/content/page/new`);
 
   await input(page, "Note").fill("kept");
   await input(page, "Address").fill("rye");
@@ -509,7 +511,7 @@ test("does not delete an entry that another one uses", async ({ page, api, tenan
     ],
   });
   const post = await createEntry(page.request, tenant, type, { title: "Bread", author: ann.id });
-  await page.goto(`/t/${tenant.slug}/content/author/${ann.id}`);
+  await visit(page, `/t/${tenant.slug}/content/author/${ann.id}`);
 
   await button(page, "Delete").click();
   const dialog = page.getByRole("dialog", { name: "Delete this entry?" });
@@ -523,10 +525,10 @@ test("does not delete an entry that another one uses", async ({ page, api, tenan
   );
 
   // Without the link, the entry can go.
-  await page.goto(`/t/${tenant.slug}/content/post/${post.id}`);
+  await visit(page, `/t/${tenant.slug}/content/post/${post.id}`);
   await button(page.getByRole("group", { name: "Author" }), "Remove Ann").click();
   await expectSaved(page);
-  await page.goto(`/t/${tenant.slug}/content/author/${ann.id}`);
+  await visit(page, `/t/${tenant.slug}/content/author/${ann.id}`);
   await button(page, "Delete").click();
   await button(dialog, "Delete entry").click();
   await expect(page.getByText("The entry is deleted.")).toBeVisible();
@@ -545,7 +547,7 @@ test("a single type has one entry", async ({ page, api, tenant }) => {
   });
   await signIn(page, tenant, await createUser(api, tenant));
   const home = `/t/${tenant.slug}`;
-  await page.goto(home);
+  await visit(page, home);
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(heading(page, "Settings")).toBeVisible();
   await expect(page).toHaveURL(`${home}/content/settings`);
@@ -554,7 +556,7 @@ test("a single type has one entry", async ({ page, api, tenant }) => {
   // The address of a single type does not change.
   await expect(page).toHaveURL(`${home}/content/settings`);
 
-  await page.reload();
+  await reload(page);
   await expect(input(page, "Site name")).toHaveValue("The Bakery");
   await input(page, "Site name").fill("The Mill");
   await expectSaved(page);
@@ -568,7 +570,7 @@ test("a single type has one entry", async ({ page, api, tenant }) => {
   expect((await getDraft(page.request, tenant, type, entry.id)).shared).toEqual({
     name: "The Mill",
   });
-  await page.goto(`${home}/content/settings/new`);
+  await visit(page, `${home}/content/settings/new`);
   await expect(page).toHaveURL(`${home}/content/settings`);
   await expect(input(page, "Site name")).toHaveValue("The Mill");
   expect(

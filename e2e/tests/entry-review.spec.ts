@@ -16,6 +16,7 @@ import {
   session,
   signIn,
   test,
+  visit,
 } from "../fixtures.ts";
 
 const navigation = (page: Page) => page.getByRole("navigation", { name: "Main" });
@@ -42,7 +43,7 @@ test("a writer writes, an editor sends back and publishes one language", async (
   await signIn(page, tenant, writer);
   const home = `/t/${tenant.slug}`;
 
-  await page.goto(home);
+  await visit(page, home);
   await page.getByRole("link", { name: "Article" }).click();
   await page.getByRole("link", { name: "New entry" }).click();
   await title(page).fill("Rye bread");
@@ -55,7 +56,7 @@ test("a writer writes, an editor sends back and publishes one language", async (
   await expect(page.getByText("The draft is marked as ready for review.")).toBeVisible();
   await expect(page.getByText("This draft is ready for review")).toBeVisible();
 
-  await editor.goto(home);
+  await visit(editor, home);
   await expect(navigation(editor).getByRole("link", { name: "Review (1)" })).toBeVisible();
   await editor.getByRole("link", { name: "1 draft is ready for review" }).click();
   const ready = editor.getByRole("list", { name: "Ready for review" }).getByRole("listitem");
@@ -69,7 +70,7 @@ test("a writer writes, an editor sends back and publishes one language", async (
   await expect(editor.getByText("The draft is sent back.")).toBeVisible();
   await expect(navigation(editor).getByRole("link", { name: "Review", exact: true })).toBeVisible();
 
-  await page.goto(home);
+  await visit(page, home);
   await expect(navigation(page).getByRole("link", { name: "Sent back (1)" })).toBeVisible();
   await page.getByRole("link", { name: "1 draft was sent back to you" }).click();
   const sent = page.getByRole("list", { name: "Sent back" }).getByRole("listitem");
@@ -134,8 +135,8 @@ test("two users edit the same entry and no edit is lost", async ({
   const entry = await createEntry(other.request, tenant, type, { title: "Start" });
   await signIn(page, tenant, await createUser(api, tenant));
   const path = `/t/${tenant.slug}/content/page/${entry.id}`;
-  await page.goto(path);
-  await other.goto(path);
+  await visit(page, path);
+  await visit(other, path);
   await expect(title(page)).toHaveValue("Start");
   await expect(title(other)).toHaveValue("Start");
 
@@ -208,7 +209,7 @@ test("a writer cannot publish, and cannot delete what was published", async ({
 
   // The entry was published at some time, also if it is not published now.
   for (const isPublished of [true, false]) {
-    await page.goto(path);
+    await visit(page, path);
     await expect(title(page)).toHaveValue("Bread");
     for (const name of ["Publish", "Unpublish", "Send back", "Delete"]) {
       await expect(button(page, name)).toHaveCount(0);
@@ -246,7 +247,7 @@ test("a writer cannot publish, and cannot delete what was published", async ({
     code: "permission_denied",
     reason: "ERROR_REASON_ENTRY_WAS_PUBLISHED",
   });
-  await page.goto(`/t/${tenant.slug}/review`);
+  await visit(page, `/t/${tenant.slug}/review`);
   await expect(heading(page, "Editors only")).toBeVisible();
   await editor.context().close();
 });
@@ -255,7 +256,7 @@ test("a writer deletes an entry that was never published", async ({ page, api, t
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
   await createType(page.request, tenant, article);
   await signIn(page, tenant, await createUser(api, tenant));
-  await page.goto(`/t/${tenant.slug}/content/article/new`);
+  await visit(page, `/t/${tenant.slug}/content/article/new`);
   await title(page).fill("Short life");
   const id = await entryId(page);
   await expectSaved(page);
@@ -266,6 +267,6 @@ test("a writer deletes an entry that was never published", async ({ page, api, t
   await expect(page.getByText("The entry is deleted.")).toBeVisible();
   await expect(page).toHaveURL(`/t/${tenant.slug}/content/article`);
   await expect(page.getByText("Add the first entry.")).toBeVisible();
-  await page.goto(`/t/${tenant.slug}/content/article/${id}`);
+  await visit(page, `/t/${tenant.slug}/content/article/${id}`);
   await expect(heading(page, "Unknown entry")).toBeVisible();
 });

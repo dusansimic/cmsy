@@ -74,6 +74,46 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
+/**
+ * Loads a page. WebKit on Linux sometimes gets no answer for a page although
+ * the server sent it: about one load in some hundred. Only then, and only if
+ * no answer came at all in 15 seconds, the page loads one more time. A wrong or
+ * slow page still fails.
+ */
+async function load(page: Page, what: string, start: () => Promise<unknown>) {
+  if (page.context().browser()?.browserType().name() !== "webkit") {
+    await start();
+    return;
+  }
+  const answered = page
+    .waitForResponse(
+      (response) =>
+        response.request().isNavigationRequest() && response.frame() === page.mainFrame(),
+      { timeout: 15_000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  const first = start();
+  // A load without a request, such as another fragment, ends first.
+  if (await Promise.race([answered, first.then(() => true)])) {
+    await first;
+    return;
+  }
+  // The new load stops the first one, which then fails.
+  first.catch(() => undefined);
+  test.info().annotations.push({
+    type: "page loaded again",
+    description: `no answer in 15 s for ${what}`,
+  });
+  await start();
+}
+
+export const visit = (page: Page, path: string) => load(page, path, () => page.goto(path));
+
+export const reload = (page: Page) => load(page, page.url(), () => page.reload());
+
 /** Calls a method of the RPC API, for example "TenantService/CreateTenant". */
 export async function rpc<Result = object>(
   request: APIRequestContext,
@@ -273,7 +313,7 @@ export async function expectPage(page: Page, path: string, ready: Locator) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     // A new load: an address with another fragment would not load the page again.
     await page.goto("about:blank");
-    await page.goto(path);
+    await visit(page, path);
     await expect(ready).toBeVisible();
     // The app follows the system theme. Make sure that this run tests that theme.
     await expect(page.locator("html")).toHaveCSS("color-scheme", colorScheme);
@@ -460,7 +500,7 @@ export async function expectDialog(
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     // A new load closes the dialog of the theme before.
     await page.goto("about:blank");
-    await page.goto(typeof path === "string" ? path : await path());
+    await visit(page, typeof path === "string" ? path : await path());
     await open();
     await expect(dialog).toBeVisible();
     await expectNoViolations(page);

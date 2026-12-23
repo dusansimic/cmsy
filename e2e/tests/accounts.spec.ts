@@ -9,6 +9,7 @@ import {
   signIn,
   test,
   unique,
+  visit,
 } from "../fixtures.ts";
 
 /** Invites on the users page and returns the link. */
@@ -33,13 +34,13 @@ async function userAction(page: Page, name: string, action: string) {
 test("invites a user who accepts, logs out and logs in", async ({ page, api, tenant, browser }) => {
   const boss = await createUser(api, tenant, "ROLE_ADMIN");
   await signIn(page, tenant, boss);
-  await page.goto(`/t/${tenant.slug}/users`);
+  await visit(page, `/t/${tenant.slug}/users`);
   const id = unique();
   const email = `new-${id}@example.com`;
   const link = await invite(page, email, "Editor");
 
   const guest = await (await browser.newContext()).newPage();
-  await guest.goto(link);
+  await visit(guest, link);
   await expect(heading(guest, `Join ${tenant.name}`)).toBeVisible();
   await guest.getByLabel("Name").fill(`New ${id}`);
   await guest.getByLabel("Password", { exact: true }).fill(password);
@@ -53,7 +54,7 @@ test("invites a user who accepts, logs out and logs in", async ({ page, api, ten
   await expect(heading(guest, `Welcome, New ${id}`)).toBeVisible();
 
   // The link works one time.
-  await guest.goto(link);
+  await visit(guest, link);
   await expect(heading(guest, "This invite does not work")).toBeVisible();
   await guest.context().close();
 });
@@ -62,13 +63,13 @@ test("sets a new password with a reset link", async ({ page, api, tenant, browse
   const boss = await createUser(api, tenant, "ROLE_ADMIN");
   const user = await createUser(api, tenant);
   await signIn(page, tenant, boss);
-  await page.goto(`/t/${tenant.slug}/users`);
+  await visit(page, `/t/${tenant.slug}/users`);
   await userAction(page, user.name, "Password reset link");
   await page.getByRole("button", { name: "Create link" }).click();
   const link = await page.getByLabel("Reset link", { exact: true }).inputValue();
 
   const guest = await (await browser.newContext()).newPage();
-  await guest.goto(link);
+  await visit(guest, link);
   await guest.getByLabel("New password").fill("another very long password");
   await guest.getByRole("button", { name: "Set password" }).click();
   await expect(heading(guest, `Welcome, ${user.name}`)).toBeVisible();
@@ -88,7 +89,7 @@ test("does not let the last administrator disable or demote themselves", async (
 }) => {
   const boss = await createUser(api, tenant, "ROLE_ADMIN");
   await signIn(page, tenant, boss);
-  await page.goto(`/t/${tenant.slug}/users`);
+  await visit(page, `/t/${tenant.slug}/users`);
   const refusal = "This is the last active administrator.";
 
   await userAction(page, boss.name, "Disable");
@@ -114,7 +115,7 @@ test("stops a client after five wrong passwords", async ({ page, request, api, t
     expect(response.status()).toBe(401);
   }
 
-  await page.goto(`/t/${tenant.slug}/login`);
+  await visit(page, `/t/${tenant.slug}/login`);
   await fillLogin(page, user.email);
 
   await expect(page.getByRole("alert")).toContainText("Too many attempts.");

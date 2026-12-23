@@ -11,6 +11,8 @@ import {
   session,
   signIn,
   test,
+  visit,
+  reload,
 } from "../fixtures.ts";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -60,9 +62,9 @@ test("an editor changes the type and the writer keeps the edits", async ({
   });
   await addLanguage(editor.request, tenant, "sr", "Serbian");
   const entry = await createEntry(editor.request, tenant, type, { title: "Bread", note: "Old" });
-  await editor.goto(`/t/${tenant.slug}/types/recipe`);
+  await visit(editor, `/t/${tenant.slug}/types/recipe`);
   await signIn(page, tenant, await createUser(api, tenant));
-  await page.goto(`/t/${tenant.slug}/content/recipe/${entry.id}`);
+  await visit(page, `/t/${tenant.slug}/content/recipe/${entry.id}`);
   const input = (label: string) => page.getByRole("textbox", { name: label, exact: true });
   await expect(input("Title")).toHaveValue("Bread");
 
@@ -92,7 +94,7 @@ test("an editor changes the type and the writer keeps the edits", async ({
   // It is visible again, with the value from before.
   await button(editor, "Show Note").click();
   await apply(editor);
-  await page.reload();
+  await reload(page);
   await expect(input("Note")).toHaveValue("Old");
 
   // Translation is turned on for a field with a value.

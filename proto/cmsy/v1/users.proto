@@ -1,0 +1,250 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "cmsy/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+// UserService manages the users of one tenant. A tenant admin uses it for the
+// own tenant. The deployment admin sends Cmsy-Actor and Cmsy-Tenant.
+//
+// A tenant admin cannot disable, reject or demote the last active admin of the
+// tenant. The deployment admin can.
+service UserService {
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // InviteUser makes an invite link. It is valid for 7 days. A new invite for
+  // the same email replaces the old one. A user who is pending or rejected and
+  // never logged in does not take the email: AcceptInvite removes this user.
+  rpc InviteUser(InviteUserRequest) returns (InviteUserResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  rpc ListInvites(ListInvitesRequest) returns (ListInvitesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // ApproveUser makes a pending or rejected user active.
+  rpc ApproveUser(ApproveUserRequest) returns (ApproveUserResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // RejectUser rejects a pending or active user and ends all sessions.
+  rpc RejectUser(RejectUserRequest) returns (RejectUserResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // DisableUser disables an active user and ends all sessions.
+  rpc DisableUser(DisableUserRequest) returns (DisableUserResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // EnableUser makes a disabled user active again.
+  rpc EnableUser(EnableUserRequest) returns (EnableUserResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  rpc ChangeUserRole(ChangeUserRoleRequest) returns (ChangeUserRoleResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // CreatePasswordReset makes a password reset link for an active user. It is
+  // valid for 24 hours. A tenant admin cannot make one for the own account.
+  rpc CreatePasswordReset(CreatePasswordResetRequest) returns (CreatePasswordResetResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  rpc ListUserSessions(ListUserSessionsRequest) returns (ListUserSessionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  rpc EndUserSession(EndUserSessionRequest) returns (EndUserSessionResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+  // EndUserSessions ends all sessions of a user.
+  rpc EndUserSessions(EndUserSessionsRequest) returns (EndUserSessionsResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+}
+
+// Invite is an invite that nobody used yet.
+message Invite {
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  Role role = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message ListUsersRequest {
+  // Unspecified gives all users.
+  UserStatus status = 1 [(buf.validate.field).enum.defined_only = true];
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+}
+
+message InviteUserRequest {
+  string email = 1 [(buf.validate.field).string = {
+    email: true
+    max_len: 254
+  }];
+  // Optional. The user can change it.
+  string name = 2 [(buf.validate.field).string = {
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+  Role role = 3 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2,
+      3
+    ]
+  }];
+}
+
+message InviteUserResponse {
+  Invite invite = 1;
+  // The server shows the link only this one time.
+  string link = 2;
+}
+
+message ListInvitesRequest {}
+
+message ListInvitesResponse {
+  repeated Invite invites = 1;
+}
+
+message RevokeInviteRequest {
+  string invite_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message RevokeInviteResponse {}
+
+message ApproveUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  // Unspecified means writer.
+  Role role = 2 [(buf.validate.field).enum = {
+    in: [
+      0,
+      1,
+      2,
+      3
+    ]
+  }];
+}
+
+message ApproveUserResponse {
+  User user = 1;
+}
+
+message RejectUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message RejectUserResponse {
+  User user = 1;
+}
+
+message DisableUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message DisableUserResponse {
+  User user = 1;
+}
+
+message EnableUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message EnableUserResponse {
+  User user = 1;
+}
+
+message ChangeUserRoleRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  Role role = 2 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2,
+      3
+    ]
+  }];
+}
+
+message ChangeUserRoleResponse {
+  User user = 1;
+}
+
+message CreatePasswordResetRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message CreatePasswordResetResponse {
+  // The server shows the link only this one time.
+  string link = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message ListUserSessionsRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ListUserSessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message EndUserSessionRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string session_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message EndUserSessionResponse {}
+
+message EndUserSessionsRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message EndUserSessionsResponse {}

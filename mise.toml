@@ -17,6 +17,7 @@ pitchfork = "2.40.0"
 actionlint = "1.7.12"
 zizmor = "1.33.1"
 hadolint = "2.17.0"
+grype = "0.124.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 "go:github.com/google/go-licenses/v2" = "2.0.1"
 
@@ -78,7 +79,7 @@ run = 'pnpm --dir web exec playwright install ${CI:+--with-deps} chromium'
 [tasks."browsers:e2e"]
 description = "Install the browser for the end-to-end tests"
 depends = ["install"]
-run = 'pnpm --dir e2e exec playwright install ${CI:+--with-deps} chromium'
+run = 'pnpm --dir e2e exec playwright install ${CI:+--with-deps} "${E2E_BROWSER:-chromium}"'
 
 [tasks.dev]
 description = "Start Postgres, S3, the server and the web dev server"
@@ -170,6 +171,14 @@ description = "Look for known vulnerabilities in the Go code"
 dir = "server"
 run = "govulncheck ./..."
 
+[tasks.audit]
+description = "Look for known vulnerabilities in the Node.js production dependencies"
+run = "pnpm audit --prod"
+
+[tasks.scan]
+description = "Scan the image for vulnerabilities that have a fix (CMSY_IMAGE, by default cmsy:dev)"
+run = 'grype "docker:${CMSY_IMAGE:-cmsy:dev}" --only-fixed --fail-on high'
+
 [tasks.test]
 description = "Run the unit tests (no Docker)"
 depends = ["browsers"]
@@ -183,11 +192,23 @@ description = "Run the Go integration tests (needs Docker)"
 dir = "server"
 run = "sh scripts/go-test.sh -tags integration -count=1 ./..."
 
+[tasks."build:oidctest"]
+description = "Build the test login provider for the end-to-end tests"
+dir = "server"
+env = { CGO_ENABLED = "0", GOOS = "linux" }
+run = "go build -trimpath -o bin/oidctest ./cmd/oidctest"
+
+# The tests use the image CMSY_IMAGE, by default cmsy:dev. E2E_BROWSER can be
+# chromium (default), firefox or webkit.
 [tasks."test:e2e"]
-description = "Run the end-to-end tests against the image cmsy:dev"
-depends = ["browsers:e2e"]
-env = { CMSY_IMAGE = "cmsy:dev" }
+description = "Run the end-to-end tests against the image"
+depends = ["browsers:e2e", "build:oidctest"]
 run = "pnpm --dir e2e test"
+
+[tasks."test:idp"]
+description = "Test the login with real Keycloak and authentik containers (needs 3 GB of memory)"
+depends = ["browsers:e2e"]
+run = "pnpm --dir e2e test:idp"
 
 [tasks.build]
 description = "Build the web app and the server binary server/bin/cmsy"
@@ -200,8 +221,8 @@ run = [
 ]
 
 [tasks.image]
-description = "Build the Docker image cmsy:dev"
-run = 'docker build --file deploy/Dockerfile --build-arg VERSION="${VERSION:-dev}" --tag cmsy:dev .'
+description = "Build the Docker image (CMSY_IMAGE, by default cmsy:dev)"
+run = 'docker build --file deploy/Dockerfile --build-arg VERSION="${VERSION:-dev}" --tag "${CMSY_IMAGE:-cmsy:dev}" .'
 
 [tasks.ci]
 description = "Run the same checks as CI"

@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Role of a user. Writer, editor and admin belong to a tenant, and each has all
+// rights of the role before it.
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_WRITER = 1;
+  ROLE_EDITOR = 2;
+  ROLE_ADMIN = 3;
+  // The person who manages the installation. It is not a tenant role.
+  ROLE_DEPLOYMENT_ADMIN = 4;
+}
+
+enum UserStatus {
+  USER_STATUS_UNSPECIFIED = 0;
+  // Waits for the approval of an admin.
+  USER_STATUS_PENDING = 1;
+  USER_STATUS_ACTIVE = 2;
+  USER_STATUS_DISABLED = 3;
+  USER_STATUS_REJECTED = 4;
+}
+
+message User {
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  Role role = 4;
+  UserStatus status = 5;
+  // False for a user who logs in only with the provider of the tenant.
+  bool has_password = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // Not set if the user never logged in.
+  google.protobuf.Timestamp last_login_at = 8;
+  // True for a user from the provider whose email the provider did not verify.
+  bool email_unverified = 9;
+}
+
+// Session is one login in one browser.
+message Session {
+  // Not the token in the cookie.
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  google.protobuf.Timestamp last_used_at = 3;
+  // The session ends at this time, or earlier if it is not used.
+  google.protobuf.Timestamp expires_at = 4;
+  string user_agent = 5;
+  string ip = 6;
+  // True for the session of this request.
+  bool current = 7;
+}

@@ -29,6 +29,7 @@ func testConfig(databaseURL string, s3 config.S3) config.Config {
 	return config.Config{
 		DatabaseURL: databaseURL,
 		PublicURL:   &url.URL{Scheme: "http", Host: "cms.example.com"},
+		SecretKey:   []byte("0123456789abcdef0123456789abcdef"),
 		S3:          s3,
 	}
 }

@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "google/protobuf/timestamp.proto";
+
+// AuditService reads the audit log. With Cmsy-Tenant it gives the events of the
+// tenant. The deployment admin without Cmsy-Tenant gets the events of the
+// installation.
+service AuditService {
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_ADMIN
+      deployment_admin: true
+    };
+  }
+}
+
+enum ActorKind {
+  ACTOR_KIND_UNSPECIFIED = 0;
+  // The server itself, or a command on the server.
+  ACTOR_KIND_SYSTEM = 1;
+  ACTOR_KIND_USER = 2;
+  ACTOR_KIND_DEPLOYMENT_ADMIN = 3;
+}
+
+message AuditEvent {
+  string id = 1;
+  // For example "user.disabled" or "invite.created".
+  string action = 2;
+  ActorKind actor_kind = 3;
+  // Empty for the system.
+  string actor_user_id = 4;
+  // The name of the actor at the time of the event.
+  string actor_name = 5;
+  map<string, string> details = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message ListAuditEventsRequest {
+  // 0 means 50.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  // next_page_token of the last page. Empty gives the newest events.
+  string page_token = 2 [(buf.validate.field).string.max_len = 100];
+}
+
+message ListAuditEventsResponse {
+  // Newest first.
+  repeated AuditEvent events = 1;
+  // Empty if there are no older events.
+  string next_page_token = 2;
+}

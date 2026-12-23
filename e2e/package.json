@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:idp": "playwright test --config idp.config.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

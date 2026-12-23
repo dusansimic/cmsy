@@ -29,18 +29,26 @@ func schemaName(key string) (string, error) {
 }
 
 func (in NewTenant) validate() error {
+	if err := validateTenant(in.Slug, in.Name); err != nil {
+		return err
+	}
+	if !localePattern.MatchString(in.DefaultLocale) {
+		return fmt.Errorf("%w: %q is not a language code such as en, sr-Latn or de-CH", ErrInvalidTenant, in.DefaultLocale)
+	}
+	return nil
+}
+
+func validateTenant(slug, name string) error {
 	switch {
-	case len(in.Slug) > maxSlugLength || !slugPattern.MatchString(in.Slug):
+	case len(slug) > maxSlugLength || !slugPattern.MatchString(slug):
 		return fmt.Errorf("%w: the slug can have lower-case letters, digits and single hyphens, at most %d characters",
 			ErrInvalidTenant, maxSlugLength)
-	case strings.TrimSpace(in.Name) == "":
+	case strings.TrimSpace(name) == "":
 		return fmt.Errorf("%w: the name is empty", ErrInvalidTenant)
-	case !utf8.ValidString(in.Name) || strings.ContainsRune(in.Name, 0):
+	case !utf8.ValidString(name) || strings.ContainsRune(name, 0):
 		return fmt.Errorf("%w: the name is not valid text", ErrInvalidTenant)
-	case utf8.RuneCountInString(in.Name) > maxNameLength:
+	case utf8.RuneCountInString(name) > maxNameLength:
 		return fmt.Errorf("%w: the name can have at most %d characters", ErrInvalidTenant, maxNameLength)
-	case !localePattern.MatchString(in.DefaultLocale):
-		return fmt.Errorf("%w: %q is not a language code such as en, sr-Latn or de-CH", ErrInvalidTenant, in.DefaultLocale)
 	}
 	return nil
 }

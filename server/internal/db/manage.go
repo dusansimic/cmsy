@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -59,7 +58,7 @@ func (d *DB) startTenant(ctx context.Context, in NewTenant) (platformdb.Platform
 			Slug: in.Slug,
 			Name: in.Name,
 		})
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "tenants_slug_key" {
+		if isSlugTaken(err) {
 			return ErrSlugTaken
 		}
 		if err != nil {
@@ -122,6 +121,39 @@ func (d *DB) finishTenant(ctx context.Context, row platformdb.PlatformTenant, lo
 	return d.tenant(row), nil
 }
 
+// UpdateTenant changes the name and the slug of a tenant. The key does not
+// change, so the data and the sessions stay.
+func (d *DB) UpdateTenant(ctx context.Context, id uuid.UUID, slug, name string) (Tenant, error) {
+	if err := validateTenant(slug, name); err != nil {
+		return Tenant{}, err
+	}
+	var tenant Tenant
+	err := d.InDeployment(ctx, func(tx pgx.Tx) error {
+		row, err := platformdb.New(tx).UpdateTenant(ctx, platformdb.UpdateTenantParams{
+			ID:   id,
+			Slug: slug,
+			Name: name,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrTenantNotFound
+		}
+		if isSlugTaken(err) {
+			return ErrSlugTaken
+		}
+		if err != nil {
+			return err
+		}
+		tenant = d.tenant(row)
+		return AddAuditEvent(ctx, tx, &row.ID, "tenant.renamed", map[string]string{
+			"slug": row.Slug, "name": row.Name,
+		})
+	})
+	if err != nil {
+		return Tenant{}, fmt.Errorf("update the tenant: %w", err)
+	}
+	return tenant, nil
+}
+
 // DeleteTenant removes the schema, the role and all rows of a tenant. It changes
 // nothing and returns ErrTenantBusy if other work uses the schema.
 func (d *DB) DeleteTenant(ctx context.Context, id uuid.UUID) error {
@@ -177,6 +209,11 @@ func (d *DB) removeUnfinished(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func isSlugTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.ConstraintName == "tenants_slug_key"
+}
+
 // setLockTimeout limits the wait for objects that other work uses.
 func setLockTimeout(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '3s'")
@@ -206,22 +243,10 @@ func dropSchema(ctx context.Context, tx pgx.Tx, key string) error {
 // deployment role, because forced row-level security also stops the owner. So
 // call it last.
 func addDeploymentEvent(ctx context.Context, tx pgx.Tx, tenantID *uuid.UUID, action string, details map[string]string) error {
-	body, err := json.Marshal(details)
-	if err != nil {
-		return err
-	}
 	if err := setDeploymentRole(ctx, tx); err != nil {
 		return err
 	}
-	err = platformdb.New(tx).InsertAuditEvent(ctx, platformdb.InsertAuditEventParams{
-		TenantID: tenantID,
-		Action:   action,
-		Details:  body,
-	})
-	if err != nil {
-		return fmt.Errorf("write the audit log: %w", err)
-	}
-	return nil
+	return AddAuditEvent(ctx, tx, tenantID, action, details)
 }
 
 func execAll(ctx context.Context, tx pgx.Tx, statements ...string) error {

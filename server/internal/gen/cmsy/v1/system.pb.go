@@ -106,12 +106,12 @@ var File_cmsy_v1_system_proto protoreflect.FileDescriptor
 
 const file_cmsy_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x14cmsy/v1/system.proto\x12\acmsy.v1\"\x10\n" +
+	"\x14cmsy/v1/system.proto\x12\acmsy.v1\x1a\x14cmsy/v1/access.proto\"\x10\n" +
 	"\x0eGetInfoRequest\"+\n" +
 	"\x0fGetInfoResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\tR\aversion2R\n" +
-	"\rSystemService\x12A\n" +
-	"\aGetInfo\x12\x17.cmsy.v1.GetInfoRequest\x1a\x18.cmsy.v1.GetInfoResponse\"\x03\x90\x02\x01B\x96\x01\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion2X\n" +
+	"\rSystemService\x12G\n" +
+	"\aGetInfo\x12\x17.cmsy.v1.GetInfoRequest\x1a\x18.cmsy.v1.GetInfoResponse\"\t\x8a\xb5\x18\x02\b\x01\x90\x02\x01B\x96\x01\n" +
 	"\vcom.cmsy.v1B\vSystemProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
 
 var (
@@ -146,6 +146,7 @@ func file_cmsy_v1_system_proto_init() {
 	if File_cmsy_v1_system_proto != nil {
 		return
 	}
+	file_cmsy_v1_access_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

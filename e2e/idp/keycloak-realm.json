@@ -1,0 +1,28 @@
+{
+  "realm": "cmsy",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "cmsy",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "cmsy-idp-client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["${CMSY_PUBLIC_URL}/auth/callback/*"]
+    }
+  ],
+  "users": [
+    {
+      "username": "kim",
+      "email": "kim@example.com",
+      "emailVerified": true,
+      "firstName": "Kim",
+      "lastName": "Keycloak",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "the password of kim" }]
+    }
+  ]
+}

@@ -4,12 +4,16 @@ version: "2"
 sql:
   - engine: postgresql
     schema: migrations/platform
-    queries: internal/db/queries/platform.sql
+    queries:
+      - internal/db/queries/platform.sql
+      - internal/db/queries/users.sql
+      - internal/db/queries/providers.sql
     gen:
       go:
         package: platformdb
         out: internal/gen/platformdb
         sql_package: pgx/v5
+        emit_pointers_for_null_types: true
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations/tenant
@@ -32,3 +36,9 @@ overrides:
         go_type: { import: time, type: Time }
       - db_type: timestamptz
         go_type: { import: time, type: Time }
+      - db_type: pg_catalog.timestamptz
+        nullable: true
+        go_type: { import: time, type: Time, pointer: true }
+      - db_type: timestamptz
+        nullable: true
+        go_type: { import: time, type: Time, pointer: true }

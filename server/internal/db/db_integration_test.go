@@ -154,8 +154,17 @@ func TestMigrateTwice(t *testing.T) {
 		}
 	}
 
-	if applied := one[int](t, d, `SELECT count(*) FROM platform.goose_db_version WHERE version_id > 0`); applied != 2 {
-		t.Errorf("applied migrations = %d", applied)
+	files, err := migrations.Platform()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := fs.Glob(files, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied := one[int](t, d, `SELECT count(*) FROM platform.goose_db_version WHERE version_id > 0`)
+	if applied != len(names) {
+		t.Errorf("applied migrations = %d, want %d", applied, len(names))
 	}
 	locks := one[int](t, d, `SELECT count(*) FROM pg_locks
 		WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)

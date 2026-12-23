@@ -62,6 +62,34 @@ func (d *DB) TenantBySlug(ctx context.Context, slug string) (Tenant, error) {
 	return d.tenant(row), nil
 }
 
+// TenantByID returns the tenant with the ID.
+func (d *DB) TenantByID(ctx context.Context, id uuid.UUID) (Tenant, error) {
+	row, err := platformdb.New(d.app).GetTenant(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Tenant{}, ErrTenantNotFound
+	}
+	if err != nil {
+		return Tenant{}, fmt.Errorf("find the tenant: %w", err)
+	}
+	return d.tenant(row), nil
+}
+
+// TenantByKey returns the tenant with the key.
+func (d *DB) TenantByKey(ctx context.Context, key string) (Tenant, error) {
+	// The key can come from an address, with any bytes.
+	if !keyPattern.MatchString(key) {
+		return Tenant{}, ErrTenantNotFound
+	}
+	row, err := platformdb.New(d.app).GetTenantByKey(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Tenant{}, ErrTenantNotFound
+	}
+	if err != nil {
+		return Tenant{}, fmt.Errorf("find the tenant: %w", err)
+	}
+	return d.tenant(row), nil
+}
+
 // ListTenants returns all tenants, for the deployment admin.
 func (d *DB) ListTenants(ctx context.Context) ([]Tenant, error) {
 	var tenants []Tenant

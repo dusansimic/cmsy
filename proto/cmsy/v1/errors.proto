@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+// ErrorReason tells a client why a call failed. The client translates it.
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+  // A user with this email exists already.
+  ERROR_REASON_EMAIL_TAKEN = 1;
+  // The tenant would have no active admin.
+  ERROR_REASON_LAST_ADMIN = 2;
+  // A one-time link (setup, invite or password reset) is wrong, used or old.
+  ERROR_REASON_INVITE_INVALID = 3;
+  // Too many failed attempts. See retry_after_seconds.
+  ERROR_REASON_RATE_LIMITED = 4;
+  // Another tenant has this slug.
+  ERROR_REASON_SLUG_TAKEN = 5;
+  // The email or the password is wrong.
+  ERROR_REASON_INVALID_CREDENTIALS = 6;
+  // The account waits for approval.
+  ERROR_REASON_ACCOUNT_PENDING = 7;
+  ERROR_REASON_ACCOUNT_DISABLED = 8;
+  ERROR_REASON_ACCOUNT_REJECTED = 9;
+  // The deployment admin exists already.
+  ERROR_REASON_SETUP_DONE = 10;
+  // The current password is wrong.
+  ERROR_REASON_WRONG_PASSWORD = 11;
+  // The user has no password, because the user logs in with the provider.
+  ERROR_REASON_NO_PASSWORD = 12;
+  // The status of the user does not allow this change.
+  ERROR_REASON_INVALID_STATUS = 13;
+  // The slug in the request is not the slug of the tenant.
+  ERROR_REASON_SLUG_MISMATCH = 14;
+  // Other work uses the tenant. Try again later.
+  ERROR_REASON_TENANT_BUSY = 15;
+  // The tenant is offline, because a database migration failed.
+  ERROR_REASON_TENANT_OFFLINE = 16;
+  // The login provider of the tenant does not answer correctly.
+  ERROR_REASON_PROVIDER_UNAVAILABLE = 17;
+  // Too many requests wait already. Try again.
+  ERROR_REASON_SERVER_BUSY = 18;
+}
+
+// ErrorDetail is in the details of an error of this API.
+message ErrorDetail {
+  ErrorReason reason = 1;
+  // Only for ERROR_REASON_RATE_LIMITED.
+  int64 retry_after_seconds = 2;
+}

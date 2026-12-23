@@ -1,0 +1,134 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "cmsy/v1/types.proto";
+
+// ProfileService is about the signed-in user.
+service ProfileService {
+  rpc GetMe(GetMeRequest) returns (GetMeResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_WRITER
+      deployment_admin: true
+    };
+  }
+  rpc UpdateName(UpdateNameRequest) returns (UpdateNameResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_WRITER
+      deployment_admin: true
+    };
+  }
+  // ChangePassword needs the current password. It ends the other sessions and
+  // removes the connection with the login provider.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_WRITER
+      deployment_admin: true
+    };
+  }
+  rpc ListMySessions(ListMySessionsRequest) returns (ListMySessionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_WRITER
+      deployment_admin: true
+    };
+  }
+  rpc EndMySession(EndMySessionRequest) returns (EndMySessionResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_WRITER
+      deployment_admin: true
+    };
+  }
+  rpc EndMyOtherSessions(EndMyOtherSessionsRequest) returns (EndMyOtherSessionsResponse) {
+    option (cmsy.v1.access) = {
+      tenant_role: ROLE_WRITER
+      deployment_admin: true
+    };
+  }
+  // StartProviderLink gives the address of the login provider, to connect it
+  // with this account. It needs the current password: a connection is a second
+  // way to log in, so a stolen session alone must not add it.
+  rpc StartProviderLink(StartProviderLinkRequest) returns (StartProviderLinkResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+  // UnlinkProvider removes the connection with the login provider. It ends the
+  // other sessions.
+  rpc UnlinkProvider(UnlinkProviderRequest) returns (UnlinkProviderResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_WRITER};
+  }
+}
+
+// TenantInfo names a tenant.
+message TenantInfo {
+  string slug = 1;
+  string name = 2;
+}
+
+message GetMeRequest {}
+
+message GetMeResponse {
+  User user = 1;
+  // Not set for the deployment admin.
+  TenantInfo tenant = 2;
+  // True if the account is connected with the login provider of the tenant.
+  bool provider_linked = 3;
+}
+
+message UpdateNameRequest {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "^[^\\x00]*$"
+  }];
+}
+
+message UpdateNameResponse {
+  User user = 1;
+}
+
+message ChangePasswordRequest {
+  string current_password = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  string new_password = 2 [(buf.validate.field).string = {
+    min_len: 12
+    max_len: 128
+  }];
+}
+
+message ChangePasswordResponse {}
+
+message ListMySessionsRequest {}
+
+message ListMySessionsResponse {
+  repeated Session sessions = 1;
+}
+
+message EndMySessionRequest {
+  string session_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message EndMySessionResponse {}
+
+message EndMyOtherSessionsRequest {}
+
+message EndMyOtherSessionsResponse {}
+
+message StartProviderLinkRequest {
+  string current_password = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+}
+
+message StartProviderLinkResponse {
+  string url = 1;
+}
+
+message UnlinkProviderRequest {}
+
+message UnlinkProviderResponse {}

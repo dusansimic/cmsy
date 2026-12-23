@@ -1,17 +1,24 @@
 # For the end-to-end tests only. All passwords are public.
-# Give each run its own project name:
-#   docker compose --project-name NAME --file deploy/compose.e2e.yml up --detach --wait
-#   docker compose --project-name NAME --file deploy/compose.e2e.yml port cmsy 8080
-#   docker compose --project-name NAME --file deploy/compose.e2e.yml down --volumes
+# The tests add compose.oidctest.yml or compose.idp.yml for the login providers,
+# and give each run free ports and its own project name. By hand:
+#   docker compose --project-name cmsy-NAME --file deploy/compose.e2e.yml up --detach --wait
+#   # http://localhost:8080
+#   docker compose --project-name cmsy-NAME --file deploy/compose.e2e.yml down --volumes
 services:
   cmsy:
     image: ${CMSY_IMAGE:-cmsy:dev}
-    # A random port on the host.
-    ports: ["127.0.0.1::8080"]
+    # The port is the same inside and outside, so that one address works for the
+    # browser and for the login providers. They share the network of this service.
+    ports: ["127.0.0.1:${E2E_PORT:-8080}:${E2E_PORT:-8080}"]
     environment:
       DATABASE_URL: postgres://cmsy:cmsy-e2e@postgres:5432/cmsy?sslmode=disable
-      CMSY_PUBLIC_URL: http://localhost:8080
+      CMSY_LISTEN: ":${E2E_PORT:-8080}"
+      CMSY_PUBLIC_URL: http://localhost:${E2E_PORT:-8080}
       CMSY_SECRET_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      # Docker sends the requests of the host from a private address. So each
+      # test can give its own client address in X-Forwarded-For, and the login
+      # limit of one test does not stop another test.
+      CMSY_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       S3_ENDPOINT: http://s3:7070
       S3_BUCKET: cmsy
       S3_ACCESS_KEY: cmsy-e2e-key

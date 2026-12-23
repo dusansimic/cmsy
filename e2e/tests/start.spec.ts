@@ -1,7 +1,5 @@
-import { AxeBuilder } from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-
-const wcag22aa = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+import { expect, heading, test } from "../fixtures.ts";
+import type { Page } from "@playwright/test";
 
 declare global {
   interface Window {
@@ -19,23 +17,9 @@ test("shows the version of the server", async ({ page, request }) => {
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Welcome to cmsy" })).toBeVisible();
+  await expect(heading(page, "Welcome to cmsy")).toBeVisible();
   await expect(version(page)).toHaveText(info.version);
 });
-
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`has no accessibility violations with the ${colorScheme} theme`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/");
-    await expect(version(page)).toBeVisible();
-    // The app follows the system theme. Make sure that this run tests that theme.
-    await expect(page.locator("html")).toHaveCSS("color-scheme", colorScheme);
-
-    const { violations } = await new AxeBuilder({ page }).withTags(wcag22aa).analyze();
-
-    expect(violations).toEqual([]);
-  });
-}
 
 test("has no console errors and no CSP violations", async ({ page }) => {
   const errors: string[] = [];
@@ -62,10 +46,10 @@ test("has no console errors and no CSP violations", async ({ page }) => {
 
 test("shows the not-found page for an unknown address", async ({ page }) => {
   await page.goto("/there/is/no/page");
-  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await expect(heading(page, "Page not found")).toBeVisible();
 
   await page.getByRole("link", { name: "Go to the start page" }).click();
 
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Welcome to cmsy" })).toBeVisible();
+  await expect(heading(page, "Welcome to cmsy")).toBeVisible();
 });

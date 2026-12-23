@@ -8,11 +8,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/dusansimic/cmsy/server/internal/config"
 	"github.com/dusansimic/cmsy/server/internal/db"
+	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/storage"
+	"github.com/dusansimic/cmsy/server/internal/users"
 	"github.com/dusansimic/cmsy/server/internal/webui"
 )
 
@@ -32,6 +35,10 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 	if err != nil {
 		return nil, err
 	}
+	secrets, err := secret.New(cfg.SecretKey, users.SecretPurpose)
+	if err != nil {
+		return nil, err
+	}
 	database, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
@@ -46,10 +53,18 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		s.Close()
 		return nil, err
 	}
+	if err := logSetupLink(ctx, database, cfg.PublicURL); err != nil {
+		s.Close()
+		return nil, err
+	}
 	s.handler, err = newHandler(handlerConfig{
 		version:   version,
 		publicURL: cfg.PublicURL,
 		web:       web,
+		db:        database,
+		secrets:   secrets,
+		// The address of the client comes from these proxies.
+		trustedProxies: cfg.TrustedProxies,
 		checks: map[string]check{
 			"postgres": database.Ping,
 			"s3":       store.Check,
@@ -60,6 +75,18 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		return nil, err
 	}
 	return s, nil
+}
+
+// logSetupLink writes the setup link to the log while there is no deployment
+// admin. It is the only secret that cmsy logs, and only the person who reads
+// the log can make the first account.
+func logSetupLink(ctx context.Context, database *db.DB, publicURL *url.URL) error {
+	link, err := users.NewSetupLink(ctx, database, publicURL)
+	if err != nil || link == "" {
+		return err
+	}
+	slog.WarnContext(ctx, "setup is needed: open this link to make the deployment admin", "link", link)
+	return nil
 }
 
 // Close releases the connections.

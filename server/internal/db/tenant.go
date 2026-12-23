@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
 )
@@ -140,7 +142,7 @@ func (d *DB) InTenant(ctx context.Context, tenant Tenant, fn func(pgx.Tx) error)
 	if err != nil {
 		return ErrTenantNotFound
 	}
-	return pgx.BeginFunc(ctx, d.app, func(tx pgx.Tx) error {
+	return d.inEntered(ctx, schema, pgx.TxOptions{}, func(tx pgx.Tx) error {
 		// All settings are local to the transaction.
 		row, err := platformdb.New(tx).EnterTenant(ctx, platformdb.EnterTenantParams{
 			SchemaName: schema,
@@ -156,8 +158,49 @@ func (d *DB) InTenant(ctx context.Context, tenant Tenant, fn func(pgx.Tx) error)
 		if row.MigrationVersion < d.tenantVersion {
 			return ErrTenantOffline
 		}
-		return fn(tx)
-	})
+		return nil
+	}, fn)
+}
+
+// enterTries is how many connections can refuse the role of a tenant before the
+// error stays.
+const enterTries = 3
+
+// inEntered runs fn in one transaction of the app pool, after enter switched it
+// to the role of the tenant with the schema.
+//
+// If a role changes while Postgres builds the list of the roles that a
+// connection can use, Postgres keeps the old list (roles_is_member_of in
+// acl.c). That connection refuses a new tenant until the next change of a role.
+// So cmsy closes it and takes another one. fn did not run then.
+func (d *DB) inEntered(
+	ctx context.Context, schema string, options pgx.TxOptions, enter, fn func(pgx.Tx) error,
+) error {
+	for try := 1; ; try++ {
+		refused := false
+		err := pgx.BeginTxFunc(ctx, d.app, options, func(tx pgx.Tx) error {
+			if err := enter(tx); err != nil {
+				if refused = isRoleRefused(err, schema); refused {
+					// The pool removes a closed connection.
+					_ = tx.Conn().Close(ctx)
+				}
+				return err
+			}
+			return fn(tx)
+		})
+		if !refused || try == enterTries {
+			return err
+		}
+		slog.DebugContext(ctx, "a connection refused the role of the tenant, try another one", "schema", schema, "try", try)
+	}
+}
+
+// isRoleRefused tells if the error is "permission denied to set role". The
+// language of the message depends on Postgres, but the name is always in it.
+func isRoleRefused(err error, role string) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	// insufficient_privilege.
+	return ok && pgErr.Code == "42501" && strings.Contains(pgErr.Message, role)
 }
 
 // InDeployment runs fn in one transaction for the deployment admin. It can use

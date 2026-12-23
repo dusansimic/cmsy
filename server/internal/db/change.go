@@ -159,8 +159,9 @@ func (d *DB) InTenantSchema(ctx context.Context, tenant Tenant, fn func(tx pgx.T
 	}
 	defer release()
 	options := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
-	err = pgx.BeginTxFunc(ctx, d.app, options, func(tx pgx.Tx) error {
-		var migration, version int64
+	var version int64
+	err = d.inEntered(ctx, schema, options, func(tx pgx.Tx) error {
+		var migration int64
 		// One round trip, but each statement has its own snapshot. So the
 		// version is read after the lock is taken.
 		batch := &pgx.Batch{}
@@ -180,8 +181,8 @@ func (d *DB) InTenantSchema(ctx context.Context, tenant Tenant, fn func(tx pgx.T
 		if migration < d.tenantVersion {
 			return ErrTenantOffline
 		}
-		return fn(tx, version)
-	})
+		return nil
+	}, func(tx pgx.Tx) error { return fn(tx, version) })
 	if isLockError(err) {
 		err = fmt.Errorf("%w: %w", ErrTenantBusy, err)
 	}

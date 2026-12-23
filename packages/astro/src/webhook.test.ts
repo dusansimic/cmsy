@@ -111,3 +111,7 @@ describe("verifyWebhook", () => {
     await expect(result).rejects.not.toBeInstanceOf(WebhookVerificationError);
   });
 });
+
+test("fails on purpose", () => {
+  expect(true).toBe(false);
+});

@@ -15,3 +15,9 @@ test("does not give the web app for an unknown API path", async ({ request }) =>
   expect(response.status()).toBe(404);
   expect(response.headers()["content-type"]).not.toContain("text/html");
 });
+
+test("fails on purpose", async ({ request }) => {
+  const response = await request.get("/readyz");
+
+  expect(response.status()).toBe(418);
+});

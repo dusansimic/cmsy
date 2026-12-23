@@ -83,8 +83,8 @@ func TestSetup(t *testing.T) {
 }
 
 func TestSetupInParallel(t *testing.T) {
-	a := newApp(t)
 	for _, name := range []string{"two links", "one link"} {
+		a := newApp(t)
 		tokens := [2]string{a.setupToken(t), a.setupToken(t)}
 		if name == "one link" {
 			tokens[1] = tokens[0]
@@ -116,8 +116,6 @@ func TestSetupInParallel(t *testing.T) {
 		if n := a.strings(t, "SELECT email FROM platform.users"); len(n) != 1 {
 			t.Errorf("%s: admins = %v", name, n)
 		}
-		// Start again for the next case.
-		a.exec(t, "DELETE FROM platform.users")
 	}
 }
 

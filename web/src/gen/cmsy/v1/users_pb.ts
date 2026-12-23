@@ -629,7 +629,7 @@ export const UserService: GenService<{
   },
   /**
    * CreatePasswordReset makes a password reset link for an active user. It is
-   * valid for 24 hours.
+   * valid for 24 hours. A tenant admin cannot make one for the own account.
    *
    * @generated from rpc cmsy.v1.UserService.CreatePasswordReset
    */

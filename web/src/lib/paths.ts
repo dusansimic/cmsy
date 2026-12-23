@@ -17,11 +17,12 @@ export function loginPath(scope: Scope): string {
  */
 export function returnPath(next: string | null, scope: Scope): string {
   const home = homePath(scope);
-  if (!next || next.includes("\\")) {
-    return home;
-  }
   // Any base works: it only shows if the address stays on the same host.
   const base = "http://local.invalid";
+  // Some addresses, such as "//", cannot be read at all.
+  if (!next || next.includes("\\") || !URL.canParse(next, base)) {
+    return home;
+  }
   const { pathname, search, origin } = new URL(next, base);
   const local = next.startsWith("/") && origin === base;
   const inHome = pathname === home || pathname.startsWith(`${home}/`);

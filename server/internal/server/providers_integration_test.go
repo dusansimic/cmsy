@@ -530,47 +530,34 @@ func TestProviderDomainList(t *testing.T) {
 	people := []struct {
 		name    string
 		answers url.Values
-		// plain is the result of authentik, Keycloak and other; trusted with
-		// trust_emails; google for the preset Google.
-		plain, trusted, google string
+		// plain is the result without trust_emails, trusted with it. The rule of
+		// Google depends on its issuer, which the fake provider cannot have: the
+		// package idp tests it.
+		plain, trusted string
 	}{
-		{"listed domain", person("1", "a@example.com", "hd", "example.com"), waiting, waiting, waiting},
-		{"other domain", person("2", "a@other.org"), notAllowed, notAllowed, notAllowed},
-		{"subdomain", person("3", "a@sub.example.com", "hd", "sub.example.com"), notAllowed, notAllowed, notAllowed},
-		{"not verified", person("4", "b@example.com", "email_verified", ""), unverified, waiting, notAllowed},
-		{"hd only", person("5", "c@other.org", "hd", "example.com"), notAllowed, notAllowed, waiting},
-		{"gmail", person("6", "d@gmail.com"), waiting, waiting, waiting},
+		{"listed domain", person("1", "a@example.com", "hd", "example.com"), waiting, waiting},
+		{"other domain", person("2", "a@other.org"), notAllowed, notAllowed},
+		{"subdomain", person("3", "a@sub.example.com", "hd", "sub.example.com"), notAllowed, notAllowed},
+		{"not verified", person("4", "b@example.com", "email_verified", ""), unverified, waiting},
+		{"hd only", person("5", "c@other.org", "hd", "example.com"), notAllowed, notAllowed},
+		{"gmail", person("6", "d@gmail.com"), waiting, waiting},
 	}
 
 	for i, preset := range []cmsyv1.ProviderPreset{
 		cmsyv1.ProviderPreset_PROVIDER_PRESET_AUTHENTIK, cmsyv1.ProviderPreset_PROVIDER_PRESET_KEYCLOAK,
-		cmsyv1.ProviderPreset_PROVIDER_PRESET_OIDC, cmsyv1.ProviderPreset_PROVIDER_PRESET_GOOGLE,
+		cmsyv1.ProviderPreset_PROVIDER_PRESET_OIDC,
 	} {
-		google := preset == cmsyv1.ProviderPreset_PROVIDER_PRESET_GOOGLE
 		for _, trust := range []bool{false, true} {
-			if google && trust {
-				continue
-			}
 			slug := "t" + strconv.Itoa(i) + strconv.FormatBool(trust)
 			s.tenant(t, s.root, slug)
 			s.save(t, slug, func(r *cmsyv1.SaveProviderRequest) {
 				r.AllowedDomains, r.TrustEmails = []string{"example.com", "gmail.com"}, trust
 				r.Address, r.Application, r.Preset = s.issuer, "cms", preset
-				if google {
-					r.Preset = cmsyv1.ProviderPreset_PROVIDER_PRESET_OIDC
-				}
 			})
-			if google {
-				// The fake provider cannot have the issuer of Google.
-				s.exec(t, "UPDATE platform.idps SET preset = 'google' WHERE tenant_id = (SELECT id FROM platform.tenants WHERE slug = $1)", slug)
-			}
 			for _, p := range people {
 				expected := p.plain
 				if trust {
 					expected = p.trusted
-				}
-				if google {
-					expected = p.google
 				}
 				want(t, preset.String()+" "+p.name+" trust="+strconv.FormatBool(trust),
 					s.visitor(t, slug).providerLogin(t, p.answers), "/t/"+slug+expected)
@@ -689,10 +676,13 @@ func TestProviderAttempts(t *testing.T) {
 	moved.Path = "/auth/callback/" + s.key
 	want(t, "other tenant", c.land(t, &moved), expired)
 	want(t, "right tenant", c.land(t, foreign), "/t/b/waiting")
-	unknown := *callback
-	unknown.Path = "/auth/callback/0000000000"
-	if status, _, err := b.follow(&unknown); err != nil || status != http.StatusNotFound {
-		t.Errorf("unknown tenant: %d, %v", status, err)
+	// No tenant, and addresses that cannot be a key.
+	for _, key := range []string{"0000000000", "\x00", "\xff"} {
+		unknown := *callback
+		unknown.Path = "/auth/callback/" + key
+		if status, _, err := b.follow(&unknown); err != nil || status != http.StatusNotFound {
+			t.Errorf("unknown tenant %q: %d, %v", key, status, err)
+		}
 	}
 
 	// One state, two requests at once.

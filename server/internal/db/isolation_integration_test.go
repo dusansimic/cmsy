@@ -152,9 +152,8 @@ func TestAccountTables(t *testing.T) {
 		t.Errorf("emails of b = %v", got)
 	}
 
-	// A tenant can delete only a user who asked for access and never logged
-	// in. The deployment cannot delete users.
-	wantCode(t, "delete users as the deployment", refused, deployment("DELETE FROM platform.users"))
+	// A tenant and the deployment can delete only a user who asked for access
+	// and never logged in.
 	for i, c := range []struct {
 		status   string
 		loggedIn bool
@@ -180,6 +179,13 @@ func TestAccountTables(t *testing.T) {
 	}
 	if got := values(t, d, b, emails); len(got) != 6 {
 		t.Errorf("b keeps %v", got)
+	}
+	if err := deployment("DELETE FROM platform.users"); err != nil {
+		t.Fatal(err)
+	}
+	kept = []string{"2@example.com", "3@example.com", "4@example.com", "x@example.com"}
+	if got := values(t, d, b, emails); !slices.Equal(got, kept) {
+		t.Errorf("b keeps after the deployment %v", got)
 	}
 }
 

@@ -23,6 +23,8 @@ const (
 	sessionLifetime = 30 * 24 * time.Hour
 	// last_used_at changes at most this often.
 	touchInterval = 5 * time.Minute
+	// maxSessions is the most sessions of one user. A new one ends the oldest.
+	maxSessions = 50
 
 	maxUserAgent = 256
 	adminCookie  = "cmsy_admin"
@@ -137,7 +139,8 @@ func (a *Auth) LoginCookieValue(call *Call, attempt string) string {
 }
 
 // StartSession makes a session for the user with a new token. It also removes
-// the old session of this browser and the sessions that ended.
+// the old session of this browser, the sessions that ended and the oldest
+// sessions of a user who has too many.
 //
 // The transaction must hold the lock of the user row (LockUser or an update).
 // So a session cannot appear after a password reset or a disable.
@@ -168,6 +171,11 @@ func (a *Auth) StartSession(ctx context.Context, tx pgx.Tx, call *Call, userID u
 	})
 	if err != nil {
 		return "", fmt.Errorf("make the session: %w", err)
+	}
+	err = q.DeleteOldSessions(ctx,
+		platformdb.DeleteOldSessionsParams{UserID: userID, TenantID: tenantID, Keep: maxSessions})
+	if err != nil {
+		return "", fmt.Errorf("delete the oldest sessions: %w", err)
 	}
 	return token, nil
 }

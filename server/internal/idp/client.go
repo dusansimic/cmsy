@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -160,8 +162,16 @@ func (c *Client) discover(ctx context.Context, issuer string) (*Provider, error)
 	if document.UserinfoEndpoint != "" {
 		endpoints = append(endpoints, document.UserinfoEndpoint)
 	}
+	base, err := url.Parse(issuer)
+	if err != nil {
+		return nil, failed(cmsyv1.ProviderProblem_PROVIDER_PROBLEM_DISCOVERY_FAILED, "discovery: %v", err)
+	}
 	for _, endpoint := range endpoints {
-		if _, err := checkURL(endpoint); err != nil {
+		u, err := checkURL(endpoint)
+		if err == nil {
+			err = checkEndpoint(base, u)
+		}
+		if err != nil {
 			return nil, failed(cmsyv1.ProviderProblem_PROVIDER_PROBLEM_DISCOVERY_FAILED,
 				"discovery: the endpoint %q %v", endpoint, err)
 		}
@@ -178,6 +188,32 @@ func (c *Client) discover(ctx context.Context, issuer string) (*Provider, error)
 		style = oauth2.AuthStyleInParams
 	}
 	return &Provider{issuer: issuer, oidc: found, authStyle: style, http: c.http}, nil
+}
+
+// checkEndpoint stops a provider on the internet from making the server send
+// the client secret into the private network or without encryption.
+func checkEndpoint(issuer, endpoint *url.URL) error {
+	if issuer.Scheme != "https" {
+		return nil
+	}
+	if endpoint.Scheme != "https" {
+		return errors.New("must use https, as the issuer does")
+	}
+	if !privateHost(issuer.Hostname()) && internalHost(endpoint.Hostname()) {
+		return errors.New("must not be in a private network, because the issuer is not")
+	}
+	return nil
+}
+
+// internalHost is privateHost, and also true for each address that is not on
+// the internet, for example a link-local one.
+func internalHost(host string) bool {
+	host = strings.TrimSuffix(host, ".")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		return ip.IsPrivate() || !ip.IsGlobalUnicast()
+	}
+	return privateHost(host)
 }
 
 // Flow is one login.

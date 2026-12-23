@@ -12,6 +12,11 @@ const (
 	maxKeys = 10_000
 	// evictionSample is the number of keys that are compared to remove one.
 	evictionSample = 20
+	// knownFor is the time for which a successful login keeps an address free
+	// of the limit of the account.
+	knownFor = 30 * 24 * time.Hour
+	// accountCounter is the counter of the account in a login limiter.
+	accountCounter = 1
 )
 
 // Limiter counts attempts in a moving window of 15 minutes. It has one limit
@@ -19,6 +24,9 @@ const (
 type Limiter struct {
 	mu       sync.Mutex
 	counters []counter
+	// known has the time of the last success of each first key. Only a login
+	// limiter has it.
+	known map[string]time.Time
 }
 
 // NewLimiter makes a limiter with one counter for each limit.
@@ -32,8 +40,14 @@ func NewLimiter(limits ...int) *Limiter {
 
 // NewLoginLimiter limits failed logins for (account, address), for the account
 // and for the address. See LoginKeys.
+//
+// The limit of the account does not stop an address from which this account
+// had a successful login before. So others cannot lock the user out. The other
+// two limits stay.
 func NewLoginLimiter() *Limiter {
-	return NewLimiter(5, 50, 50)
+	l := NewLimiter(5, 50, 50)
+	l.known = map[string]time.Time{}
+	return l
 }
 
 // LoginKeys are the keys of a login limiter.
@@ -42,10 +56,10 @@ func LoginKeys(account string, ip netip.Addr) []string {
 	return []string{account + " " + address, account, address}
 }
 
-// AddressKey groups IPv6 addresses by /64, because one client has many of them.
+// AddressKey groups IPv6 addresses by /56, because one client has many of them.
 func AddressKey(ip netip.Addr) string {
 	if ip.Is6() {
-		prefix, err := ip.Prefix(64)
+		prefix, err := ip.Prefix(56)
 		if err == nil {
 			return prefix.String()
 		}
@@ -63,8 +77,11 @@ func (l *Limiter) Try(keys ...string) (wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
+	known := l.known != nil && now.Sub(l.known[keys[0]]) < knownFor
 	for i, key := range keys {
-		wait = max(wait, l.counters[i].wait(key, now))
+		if i != accountCounter || !known {
+			wait = max(wait, l.counters[i].wait(key, now))
+		}
 	}
 	if wait > 0 {
 		return wait
@@ -82,19 +99,60 @@ func (l *Limiter) Succeeded(keys ...string) {
 	defer l.mu.Unlock()
 	for i, key := range keys {
 		c := &l.counters[i]
-		events := c.events[key]
-		if len(events) <= 1 || (i == 0 && len(l.counters) > 1) {
+		if i == 0 && len(l.counters) > 1 {
 			delete(c.events, key)
 			continue
 		}
-		c.events[key] = events[:len(events)-1]
+		c.takeBack(key)
 	}
+	if l.known != nil {
+		l.remember(keys[0], time.Now())
+	}
+}
+
+// Cancel takes back the attempt of Try, if nothing was checked.
+func (l *Limiter) Cancel(keys ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, key := range keys {
+		l.counters[i].takeBack(key)
+	}
+}
+
+// remember adds a known key. A full map loses the oldest key of a random
+// sample.
+func (l *Limiter) remember(key string, now time.Time) {
+	if _, ok := l.known[key]; !ok && len(l.known) >= maxKeys {
+		var victim string
+		var oldest time.Time
+		seen := 0
+		for other, at := range l.known {
+			if seen == 0 || at.Before(oldest) {
+				victim, oldest = other, at
+			}
+			if seen++; seen == evictionSample {
+				break
+			}
+		}
+		delete(l.known, victim)
+	}
+	l.known[key] = now
 }
 
 type counter struct {
 	limit int
 	// events has the times of the attempts of each key, the oldest first.
 	events map[string][]time.Time
+}
+
+// takeBack removes the newest attempt of the key.
+func (c *counter) takeBack(key string) {
+	events := c.events[key]
+	if len(events) <= 1 {
+		delete(c.events, key)
+		return
+	}
+	c.events[key] = events[:len(events)-1]
 }
 
 func (c *counter) wait(key string, now time.Time) time.Duration {

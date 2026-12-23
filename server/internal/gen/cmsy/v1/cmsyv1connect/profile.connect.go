@@ -113,7 +113,8 @@ var (
 type ProfileServiceClient interface {
 	GetMe(context.Context, *v1.GetMeRequest) (*v1.GetMeResponse, error)
 	UpdateName(context.Context, *v1.UpdateNameRequest) (*v1.UpdateNameResponse, error)
-	// ChangePassword needs the current password. It ends the other sessions.
+	// ChangePassword needs the current password. It ends the other sessions and
+	// removes the connection with the login provider.
 	ChangePassword(context.Context, *v1.ChangePasswordRequest) (*v1.ChangePasswordResponse, error)
 	ListMySessions(context.Context, *v1.ListMySessionsRequest) (*v1.ListMySessionsResponse, error)
 	EndMySession(context.Context, *v1.EndMySessionRequest) (*v1.EndMySessionResponse, error)
@@ -122,7 +123,8 @@ type ProfileServiceClient interface {
 	// with this account. It needs the current password: a connection is a second
 	// way to log in, so a stolen session alone must not add it.
 	StartProviderLink(context.Context, *v1.StartProviderLinkRequest) (*v1.StartProviderLinkResponse, error)
-	// UnlinkProvider removes the connection with the login provider.
+	// UnlinkProvider removes the connection with the login provider. It ends the
+	// other sessions.
 	UnlinkProvider(context.Context, *v1.UnlinkProviderRequest) (*v1.UnlinkProviderResponse, error)
 }
 
@@ -136,7 +138,8 @@ func NewProfileServiceClient(client *connect.Client) ProfileServiceClient {
 type ProfileServiceHandler interface {
 	GetMe(context.Context, *v1.GetMeRequest) (*v1.GetMeResponse, error)
 	UpdateName(context.Context, *v1.UpdateNameRequest) (*v1.UpdateNameResponse, error)
-	// ChangePassword needs the current password. It ends the other sessions.
+	// ChangePassword needs the current password. It ends the other sessions and
+	// removes the connection with the login provider.
 	ChangePassword(context.Context, *v1.ChangePasswordRequest) (*v1.ChangePasswordResponse, error)
 	ListMySessions(context.Context, *v1.ListMySessionsRequest) (*v1.ListMySessionsResponse, error)
 	EndMySession(context.Context, *v1.EndMySessionRequest) (*v1.EndMySessionResponse, error)
@@ -145,7 +148,8 @@ type ProfileServiceHandler interface {
 	// with this account. It needs the current password: a connection is a second
 	// way to log in, so a stolen session alone must not add it.
 	StartProviderLink(context.Context, *v1.StartProviderLinkRequest) (*v1.StartProviderLinkResponse, error)
-	// UnlinkProvider removes the connection with the login provider.
+	// UnlinkProvider removes the connection with the login provider. It ends the
+	// other sessions.
 	UnlinkProvider(context.Context, *v1.UnlinkProviderRequest) (*v1.UnlinkProviderResponse, error)
 }
 

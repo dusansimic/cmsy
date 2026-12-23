@@ -9,7 +9,11 @@ import (
 	"fmt"
 	"strings"
 
+	"connectrpc.com/connect/v2"
 	"golang.org/x/crypto/argon2"
+
+	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
+	"github.com/dusansimic/cmsy/server/internal/rpcerr"
 )
 
 // The argon2id parameters of the OWASP Password Storage Cheat Sheet: 19 MiB,
@@ -23,11 +27,40 @@ const (
 
 	// parallelHashes limits the memory that logins can use at once.
 	parallelHashes = 4
+	// maxWaiting limits the logins that wait for a hash. A longer queue only
+	// makes each login slow.
+	maxWaiting = 64
 	// maxMemory refuses a damaged hash that would use too much memory.
 	maxMemory = 1 << 20 // KiB
 )
 
-var hashSlots = make(chan struct{}, parallelHashes)
+var (
+	hashSlots = make(chan struct{}, parallelHashes)
+	hashQueue = make(chan struct{}, maxWaiting)
+)
+
+// takeHashSlot waits for one of the hash slots. It refuses at once if too many
+// wait already.
+func takeHashSlot(ctx context.Context) error {
+	select {
+	case hashSlots <- struct{}{}:
+		return nil
+	default:
+	}
+	select {
+	case hashQueue <- struct{}{}:
+		defer func() { <-hashQueue }()
+	default:
+		return rpcerr.New(connect.CodeUnavailable, cmsyv1.ErrorReason_ERROR_REASON_SERVER_BUSY,
+			"the server is busy, try again later")
+	}
+	select {
+	case hashSlots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 type passwordHash struct {
 	memory, time uint32
@@ -69,10 +102,8 @@ func parseHash(encoded string) (passwordHash, error) {
 
 // derive computes the key of the password with the parameters of h.
 func (h passwordHash) derive(ctx context.Context, password string, length uint32) ([]byte, error) {
-	select {
-	case hashSlots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if err := takeHashSlot(ctx); err != nil {
+		return nil, err
 	}
 	defer func() { <-hashSlots }()
 	return argon2.IDKey([]byte(password), h.salt, h.time, h.memory, h.threads, length), nil

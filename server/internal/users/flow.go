@@ -216,6 +216,13 @@ func (s profileService) UnlinkProvider(ctx context.Context, _ *cmsyv1.UnlinkProv
 		if n == 0 {
 			return rpcerr.NotFound("provider connection")
 		}
+		// A login with the removed account can still have a session.
+		err = q.DeleteUserSessions(ctx, platformdb.DeleteUserSessionsParams{
+			UserID: user.ID, TenantID: &tenant.ID, Keep: call.User.SessionID,
+		})
+		if err != nil {
+			return err
+		}
 		return db.AddAuditEvent(ctx, tx, &tenant.ID, "user.provider_unlinked", userDetails(user))
 	})
 	if err != nil {

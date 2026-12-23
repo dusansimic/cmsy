@@ -36,6 +36,9 @@ const (
 	resetLifetime = 24 * time.Hour
 	// failedLinks is the limit of wrong one-time links of one address.
 	failedLinks = 20
+	// signInsPerUser limits the successful logins of a user from one address.
+	// Each one makes a session and an event in the audit log.
+	signInsPerUser = 60
 )
 
 type service struct {
@@ -45,8 +48,9 @@ type service struct {
 	// logins limits wrong passwords, links wrong one-time links.
 	logins *auth.Limiter
 	links  *auth.Limiter
-	// starts limits the logins at a provider.
-	starts *auth.Limiter
+	// starts limits the logins at a provider, signIns the successful logins.
+	starts  *auth.Limiter
+	signIns *auth.Limiter
 	// secrets encrypts the client secrets.
 	secrets   *secret.Box
 	providers *idp.Client
@@ -70,6 +74,7 @@ func Register(
 		logins:    auth.NewLoginLimiter(),
 		links:     auth.NewLimiter(failedLinks),
 		starts:    auth.NewLimiter(startsPerAddress),
+		signIns:   auth.NewLimiter(signInsPerUser),
 		secrets:   secrets,
 		providers: idp.NewClient(),
 	}

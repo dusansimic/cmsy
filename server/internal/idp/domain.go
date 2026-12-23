@@ -59,7 +59,7 @@ var (
 
 // DomainRule is the domain list of a provider.
 type DomainRule struct {
-	Preset  string
+	Issuer  string
 	Allowed []string
 	// TrustEmails accepts an email that the provider did not verify.
 	TrustEmails bool
@@ -77,7 +77,7 @@ func (r DomainRule) Check(c Claims) error {
 	}
 	_, domain, _ := strings.Cut(c.Email, "@")
 	trusted := c.EmailVerified || r.TrustEmails
-	if r.Preset == PresetGoogle {
+	if r.Issuer == googleIssuer {
 		switch {
 		case c.HostedDomain != "":
 			domain = strings.ToLower(c.HostedDomain)

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
 )
 
 func TestPassword(t *testing.T) {
@@ -66,6 +69,42 @@ func TestDamagedPasswordHash(t *testing.T) {
 		if ok, _, err := CheckPassword(t.Context(), hash, "password"); ok || err == nil {
 			t.Errorf("%q: ok %v, %v", hash, ok, err)
 		}
+	}
+}
+
+// A flood of logins must not make a long queue: it would make each login slow.
+func TestPasswordQueueIsLimited(t *testing.T) {
+	for range parallelHashes {
+		hashSlots <- struct{}{}
+	}
+	defer func() {
+		for range parallelHashes {
+			<-hashSlots
+		}
+	}()
+	const requests = 1000
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	results := make(chan error)
+	for range requests {
+		go func() {
+			_, _, err := CheckPassword(ctx, "", "password")
+			results <- err
+		}()
+	}
+	refused := 0
+	for i := range requests {
+		err := <-results
+		if connect.CodeOf(err) == connect.CodeUnavailable {
+			refused++
+		}
+		// The others wait until the requests end.
+		if i == requests-maxWaiting-1 {
+			cancel()
+		}
+	}
+	if refused != requests-maxWaiting {
+		t.Errorf("refused = %d, want %d", refused, requests-maxWaiting)
 	}
 }
 

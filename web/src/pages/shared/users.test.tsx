@@ -1,5 +1,6 @@
 import { Code } from "@connectrpc/connect";
 import { expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import { Role, UserStatus } from "@/gen/cmsy/v1/types_pb";
 import { anna, boris, loginPage, reasonError, scopeOf, wanda } from "@/test/fixtures";
@@ -250,4 +251,19 @@ test("warns before it approves a user with an unverified email", async () => {
   await expect
     .element(screen.getByRole("dialog", { name: "Approve Wanda?" }))
     .toMatchTextContent("The provider did not verify wanda@example.com.");
+});
+
+test("offers no reset link for the own account", async () => {
+  const screen = await open({ listUsers: () => ({ users: [anna, boris] }) });
+
+  await screen.getByRole("button", { name: "Actions for Boris" }).click();
+  await expect.element(screen.getByRole("menuitem", { name: "Password reset link" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("menu")).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Actions for Anna" }).click();
+  await expect.element(screen.getByRole("menuitem", { name: "Change role" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("menuitem", { name: "Password reset link" }))
+    .not.toBeInTheDocument();
 });

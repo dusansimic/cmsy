@@ -57,39 +57,44 @@ func TestWrongSettings(t *testing.T) {
 }
 
 func TestDomainList(t *testing.T) {
+	const (
+		authentik = "https://auth.example.com/application/o/cms/"
+		keycloak  = "https://id.example.com/realms/shop"
+		other     = "https://id.example.com"
+	)
 	allowed := []string{"example.com", "gmail.com"}
 	mail := func(email string, verified bool) Claims { return Claims{Email: email, EmailVerified: verified} }
 	hd := func(domain string) Claims {
 		return Claims{Email: "a@gmail.com", EmailVerified: true, HostedDomain: domain}
 	}
 	tests := map[string]struct {
-		preset string
+		issuer string
 		trust  bool
 		claims Claims
 		want   error
 	}{
-		"verified":                  {PresetAuthentik, false, mail("a@example.com", true), nil},
-		"not verified":              {PresetAuthentik, false, mail("a@example.com", false), ErrEmailNotVerified},
-		"trusted":                   {PresetAuthentik, true, mail("a@example.com", false), nil},
-		"keycloak":                  {PresetKeycloak, false, mail("a@example.com", true), nil},
-		"keycloak subdomain":        {PresetKeycloak, false, mail("a@sub.example.com", true), ErrDomain},
-		"other suffix":              {PresetOIDC, false, mail("a@notexample.com", true), ErrDomain},
-		"longer name":               {PresetOIDC, false, mail("a@example.com.evil.org", true), ErrDomain},
-		"no email":                  {PresetOIDC, true, Claims{}, ErrEmailMissing},
-		"hd ignored":                {PresetOIDC, false, Claims{Email: "a@other.org", EmailVerified: true, HostedDomain: "example.com"}, ErrDomain},
-		"google organization":       {PresetGoogle, false, hd("Example.com"), nil},
-		"google other organization": {PresetGoogle, false, hd("other.org"), ErrDomain},
-		"google gmail":              {PresetGoogle, false, mail("a@gmail.com", true), nil},
-		"google gmail unverified":   {PresetGoogle, false, mail("a@gmail.com", false), ErrEmailNotVerified},
-		"google without hd":         {PresetGoogle, true, mail("a@example.com", true), ErrDomain},
-		"google no email":           {PresetGoogle, false, Claims{}, ErrEmailMissing},
+		"verified":                  {authentik, false, mail("a@example.com", true), nil},
+		"not verified":              {authentik, false, mail("a@example.com", false), ErrEmailNotVerified},
+		"trusted":                   {authentik, true, mail("a@example.com", false), nil},
+		"keycloak":                  {keycloak, false, mail("a@example.com", true), nil},
+		"keycloak subdomain":        {keycloak, false, mail("a@sub.example.com", true), ErrDomain},
+		"other suffix":              {other, false, mail("a@notexample.com", true), ErrDomain},
+		"longer name":               {other, false, mail("a@example.com.evil.org", true), ErrDomain},
+		"no email":                  {other, true, Claims{}, ErrEmailMissing},
+		"hd ignored":                {other, false, Claims{Email: "a@other.org", EmailVerified: true, HostedDomain: "example.com"}, ErrDomain},
+		"google organization":       {googleIssuer, false, hd("Example.com"), nil},
+		"google other organization": {googleIssuer, false, hd("other.org"), ErrDomain},
+		"google gmail":              {googleIssuer, false, mail("a@gmail.com", true), nil},
+		"google gmail unverified":   {googleIssuer, false, mail("a@gmail.com", false), ErrEmailNotVerified},
+		"google without hd":         {googleIssuer, true, mail("a@example.com", true), ErrDomain},
+		"google no email":           {googleIssuer, false, Claims{}, ErrEmailMissing},
 	}
 	for name, tt := range tests {
-		rule := DomainRule{Preset: tt.preset, Allowed: allowed, TrustEmails: tt.trust}
+		rule := DomainRule{Issuer: tt.issuer, Allowed: allowed, TrustEmails: tt.trust}
 		if err := rule.Check(tt.claims); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", name, err, tt.want)
 		}
-		if err := (DomainRule{Preset: tt.preset}).Check(tt.claims); err != nil {
+		if err := (DomainRule{Issuer: tt.issuer}).Check(tt.claims); err != nil {
 			t.Errorf("%s without a list: %v", name, err)
 		}
 	}

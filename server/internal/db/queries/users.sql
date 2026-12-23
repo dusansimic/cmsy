@@ -68,6 +68,12 @@ WHERE tenant_id = @tenant_id AND email = @email
     AND status IN ('pending', 'rejected') AND last_login_at IS NULL
 RETURNING *;
 
+-- name: DeletePendingUsers :many
+-- Removes the users who wait for approval and never logged in.
+DELETE FROM platform.users
+WHERE tenant_id = @tenant_id AND status = 'pending' AND last_login_at IS NULL
+RETURNING *;
+
 -- name: ListTenantUserCounts :many
 SELECT tenant_id,
     count(*) FILTER (WHERE status = 'active') AS active,
@@ -176,6 +182,16 @@ WHERE token_hash = @token_hash AND tenant_id IS NOT DISTINCT FROM sqlc.narg(tena
 -- Keeps the session "keep". The nil UUID keeps none.
 DELETE FROM platform.sessions
 WHERE user_id = @user_id AND tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id) AND id <> @keep;
+
+-- name: DeleteOldSessions :exec
+-- Keeps the newest sessions of the user.
+DELETE FROM platform.sessions
+WHERE id IN (
+    SELECT old.id FROM platform.sessions AS old
+    WHERE old.user_id = @user_id AND old.tenant_id IS NOT DISTINCT FROM sqlc.narg(tenant_id)
+    ORDER BY old.created_at DESC, old.id DESC
+    OFFSET sqlc.arg(keep)::int
+);
 
 -- name: DeleteExpiredSessions :exec
 DELETE FROM platform.sessions

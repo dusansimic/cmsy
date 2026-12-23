@@ -114,14 +114,14 @@ CREATE POLICY deployment ON platform.sessions TO cmsy_deploy
     USING (true)
     WITH CHECK (true);
 
--- An accepted invite removes a user who only asked for access. The policy
--- limits the right to delete to such users. A tenant deletion removes all its
--- users.
-CREATE POLICY never_logged_in ON platform.users AS RESTRICTIVE FOR DELETE TO cmsy_rt
+-- An accepted invite, or a change of the login provider, removes a user who
+-- only asked for access. The policy limits the right to delete to such users. A
+-- tenant deletion removes all its users.
+CREATE POLICY never_logged_in ON platform.users AS RESTRICTIVE FOR DELETE TO cmsy_rt, cmsy_deploy
     USING (status IN ('pending', 'rejected') AND last_login_at IS NULL);
 
 GRANT SELECT, INSERT ON platform.users TO cmsy_rt, cmsy_deploy;
-GRANT DELETE ON platform.users TO cmsy_rt;
+GRANT DELETE ON platform.users TO cmsy_rt, cmsy_deploy;
 GRANT UPDATE (name, role, status, password_hash, last_login_at) ON platform.users TO cmsy_rt, cmsy_deploy;
 GRANT SELECT, INSERT, DELETE ON platform.invites TO cmsy_rt, cmsy_deploy;
 GRANT SELECT, INSERT, DELETE ON platform.sessions TO cmsy_rt, cmsy_deploy;

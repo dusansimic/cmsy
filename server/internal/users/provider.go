@@ -131,6 +131,9 @@ func (s providerService) SaveProvider(ctx context.Context, req *cmsyv1.SaveProvi
 		details := map[string]string{"changed": strings.Join(changed, ", ")}
 		if issuerChanged {
 			details["removed_connections"] = strconv.FormatInt(removed, 10)
+			if err := removeAccessRequests(ctx, tx, tenant.ID); err != nil {
+				return err
+			}
 		}
 		return db.AddAuditEvent(ctx, tx, &tenant.ID, "provider.saved", details)
 	})
@@ -142,6 +145,22 @@ func (s providerService) SaveProvider(ctx context.Context, req *cmsyv1.SaveProvi
 		CallbackUrl:        s.callbackURL(tenant),
 		RemovedConnections: int32(removed), //nolint:gosec // At most the number of users of a tenant.
 	}, nil
+}
+
+// removeAccessRequests deletes the users who wait for approval. Their only way
+// in was the old provider, and their email would block a new request.
+func removeAccessRequests(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID) error {
+	users, err := platformdb.New(tx).DeletePendingUsers(ctx, &tenantID)
+	if err != nil {
+		return err
+	}
+	for _, user := range users {
+		err := db.AddAuditEvent(ctx, tx, &tenantID, "user.access_request_removed", userDetails(user))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // changedSettings names what changed, never a value.
@@ -190,6 +209,9 @@ func (s providerService) DeleteProvider(ctx context.Context, _ *cmsyv1.DeletePro
 		}
 		if n == 0 {
 			return rpcerr.NotFound("provider")
+		}
+		if err := removeAccessRequests(ctx, tx, tenant.ID); err != nil {
+			return err
 		}
 		return db.AddAuditEvent(ctx, tx, &tenant.ID, "provider.deleted",
 			map[string]string{"removed_connections": strconv.FormatInt(removed, 10)})

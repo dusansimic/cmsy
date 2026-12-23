@@ -171,7 +171,7 @@ type UserServiceClient interface {
 	EnableUser(context.Context, *v1.EnableUserRequest) (*v1.EnableUserResponse, error)
 	ChangeUserRole(context.Context, *v1.ChangeUserRoleRequest) (*v1.ChangeUserRoleResponse, error)
 	// CreatePasswordReset makes a password reset link for an active user. It is
-	// valid for 24 hours.
+	// valid for 24 hours. A tenant admin cannot make one for the own account.
 	CreatePasswordReset(context.Context, *v1.CreatePasswordResetRequest) (*v1.CreatePasswordResetResponse, error)
 	ListUserSessions(context.Context, *v1.ListUserSessionsRequest) (*v1.ListUserSessionsResponse, error)
 	EndUserSession(context.Context, *v1.EndUserSessionRequest) (*v1.EndUserSessionResponse, error)
@@ -204,7 +204,7 @@ type UserServiceHandler interface {
 	EnableUser(context.Context, *v1.EnableUserRequest) (*v1.EnableUserResponse, error)
 	ChangeUserRole(context.Context, *v1.ChangeUserRoleRequest) (*v1.ChangeUserRoleResponse, error)
 	// CreatePasswordReset makes a password reset link for an active user. It is
-	// valid for 24 hours.
+	// valid for 24 hours. A tenant admin cannot make one for the own account.
 	CreatePasswordReset(context.Context, *v1.CreatePasswordResetRequest) (*v1.CreatePasswordResetResponse, error)
 	ListUserSessions(context.Context, *v1.ListUserSessionsRequest) (*v1.ListUserSessionsResponse, error)
 	EndUserSession(context.Context, *v1.EndUserSessionRequest) (*v1.EndUserSessionResponse, error)

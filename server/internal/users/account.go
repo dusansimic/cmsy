@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"strings"
 	"time"
 	"uuid"
@@ -152,6 +153,8 @@ func (s authService) Login(ctx context.Context, req *cmsyv1.LoginRequest) (*cmsy
 	}
 	ok, rehash, err := auth.CheckPassword(ctx, value(found.PasswordHash), req.GetPassword())
 	if err != nil {
+		// Nothing was checked, so this is no failed login.
+		s.logins.Cancel(keys...)
 		return nil, err
 	}
 	if !ok {
@@ -159,6 +162,9 @@ func (s authService) Login(ctx context.Context, req *cmsyv1.LoginRequest) (*cmsy
 			"the email or the password is wrong")
 	}
 	s.logins.Succeeded(keys...)
+	if wait := s.signIns.Try(signInKey(found.ID, call.IP)); wait > 0 {
+		return nil, rpcerr.RateLimited(wait)
+	}
 
 	hash := found.PasswordHash
 	if rehash {
@@ -443,6 +449,12 @@ func asTenant(call *auth.Call) (*auth.Call, db.Tenant, error) {
 	c := *call
 	c.Deployment = false
 	return &c, tenant, err
+}
+
+// signInKey names a user and an address in the limiter of successful logins.
+// It has the ID, because the provider can change the email.
+func signInKey(userID uuid.UUID, ip netip.Addr) string {
+	return userID.String() + " " + auth.AddressKey(ip)
 }
 
 // accountKey names an account in the rate limiter.

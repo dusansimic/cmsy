@@ -73,7 +73,7 @@ function NameForm() {
   );
 }
 
-function PasswordForm({ email }: { email: string }) {
+function PasswordForm({ email, linked }: { email: string; linked: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const validators = useValidators();
@@ -101,6 +101,7 @@ function PasswordForm({ email }: { email: string }) {
     <form.AppForm>
       <form.Form server={server}>
         <p className="text-sm text-muted-foreground">{t("profile.passwordLead")}</p>
+        {linked && <p className="text-sm text-muted-foreground">{t("profile.passwordUnlinks")}</p>}
         <form.FormError />
         {/* Password managers need the user name in the same form. */}
         <input type="text" autoComplete="username" value={email} readOnly hidden />
@@ -343,7 +344,7 @@ function MySessions() {
 
 export function ProfilePage() {
   const { t } = useTranslation();
-  const { user } = useMe();
+  const { user, providerLinked } = useMe();
 
   return (
     <div className="max-w-lg space-y-6">
@@ -355,7 +356,7 @@ export function ProfilePage() {
       </Section>
       <Section title={t("profile.passwordSection")}>
         {user?.hasPassword ? (
-          <PasswordForm email={user.email} />
+          <PasswordForm email={user.email} linked={providerLinked} />
         ) : (
           <p className="text-sm text-muted-foreground">{t("profile.noPassword")}</p>
         )}

@@ -22,6 +22,7 @@ import { UserService } from "@/gen/cmsy/v1/users_pb";
 import { formatAgo, toDate } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import { useNoticeStore } from "@/stores/notices";
+import { useMe } from "./me";
 import { UserName } from "./user-name";
 import { InviteButton, InviteList } from "./invites";
 import {
@@ -67,6 +68,7 @@ function RowActions({ user, onSelect }: { user: User; onSelect: (selected: Selec
   const errorText = useErrorText();
   const queryClient = useQueryClient();
   const show = useNoticeStore((state) => state.show);
+  const { user: me } = useMe();
   const enable = useMutation(UserService.method.enableUser);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const name = displayName(user);
@@ -125,7 +127,8 @@ function RowActions({ user, onSelect }: { user: User; onSelect: (selected: Selec
       <DropdownMenuContent align="end" className="w-auto min-w-48">
         {user.status === UserStatus.REJECTED && item("approve", t("users.approve"))}
         {(active || disabled) && item("role", t("users.changeRole"))}
-        {active && item("reset", t("users.resetLink"))}
+        {/* An own password changes on the profile page, with the old one. */}
+        {active && user.id !== me?.id && item("reset", t("users.resetLink"))}
         {(active || disabled) && item("sessions", t("users.sessions"))}
         {disabled && (
           <DropdownMenuItem onClick={() => void enableUser()}>{t("users.enable")}</DropdownMenuItem>

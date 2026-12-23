@@ -72,6 +72,13 @@ func (s profileService) ChangePassword(ctx context.Context, req *cmsyv1.ChangePa
 
 	err = call.Tx(ctx, s.db, func(tx pgx.Tx) error {
 		q := platformdb.New(tx)
+		// A login at the provider that runs now must not use the identity that
+		// this change removes. The deployment admin has no provider.
+		if tenantID != nil {
+			if err := q.LockProvider(ctx, *tenantID); err != nil {
+				return err
+			}
+		}
 		locked, err := q.LockUser(ctx, platformdb.LockUserParams{ID: user.ID, TenantID: tenantID})
 		if err != nil {
 			return err
@@ -96,7 +103,20 @@ func (s profileService) ChangePassword(ctx context.Context, req *cmsyv1.ChangePa
 		if err != nil {
 			return err
 		}
-		return db.AddAuditEvent(ctx, tx, tenantID, "user.password_changed", userDetails(locked))
+		// A thief with the old password can have connected an account.
+		var unlinked int64
+		if tenantID != nil {
+			unlinked, err = q.DeleteIdentity(ctx,
+				platformdb.DeleteIdentityParams{UserID: user.ID, TenantID: *tenantID})
+			if err != nil {
+				return err
+			}
+		}
+		err = db.AddAuditEvent(ctx, tx, tenantID, "user.password_changed", userDetails(locked))
+		if err != nil || unlinked == 0 {
+			return err
+		}
+		return db.AddAuditEvent(ctx, tx, tenantID, "user.provider_unlinked", userDetails(locked))
 	})
 	if err != nil {
 		return nil, err
@@ -125,12 +145,14 @@ func (s *service) checkCurrentPassword(
 		return user, err
 	}
 	if user.PasswordHash == nil {
-		s.logins.Succeeded(keys...)
+		s.logins.Cancel(keys...)
 		return user, rpcerr.New(connect.CodeFailedPrecondition, cmsyv1.ErrorReason_ERROR_REASON_NO_PASSWORD,
 			"this account has no password")
 	}
 	ok, _, err := auth.CheckPassword(ctx, *user.PasswordHash, password)
 	if err != nil {
+		// Nothing was checked, so this is no wrong password.
+		s.logins.Cancel(keys...)
 		return user, err
 	}
 	if !ok {

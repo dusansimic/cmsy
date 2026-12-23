@@ -259,8 +259,9 @@ func TestInviteWinsOverAccessRequest(t *testing.T) {
 			must(t, err)
 		}
 		wantReason(t, "invite "+name, invited(email), cmsyv1.ErrorReason_ERROR_REASON_EMAIL_TAKEN)
+		// The approval ended the invite.
 		_, _, err := s.acceptNew(t, old)
-		wantReason(t, "old invite "+name, err, cmsyv1.ErrorReason_ERROR_REASON_EMAIL_TAKEN)
+		wantReason(t, "old invite "+name, err, cmsyv1.ErrorReason_ERROR_REASON_INVITE_INVALID)
 		if got := s.user(t, email).GetId(); got != id {
 			t.Errorf("%s: the user changed", name)
 		}
@@ -303,7 +304,7 @@ func TestInviteAndOtherWorkAtTheSameTime(t *testing.T) {
 		if approveFirst {
 			s.race(t, email, approve, accept)
 			must(t, approveErr)
-			wantReason(t, "accept after the approval", acceptErr, cmsyv1.ErrorReason_ERROR_REASON_EMAIL_TAKEN)
+			wantReason(t, "accept after the approval", acceptErr, cmsyv1.ErrorReason_ERROR_REASON_INVITE_INVALID)
 			if got := ids(email); !slices.Equal(got, []string{id}) {
 				t.Errorf("users = %v", got)
 			}
@@ -335,4 +336,287 @@ func TestInviteAndOtherWorkAtTheSameTime(t *testing.T) {
 	)
 	must(t, errors.Join(acceptErr, loginErr))
 	want(t, "login during the accept", page, "/t/a/login?error=email_exists")
+}
+
+// ask is a person who asks for access with the provider.
+func (s *sso) ask(t testing.TB, sub, email string) {
+	t.Helper()
+	want(t, "request of "+email, s.visitor(t, "a").providerLogin(t, person(sub, email)), "/t/a/waiting")
+}
+
+// enter logs the person in with the provider in a new browser.
+func (s *sso) enter(t testing.TB, sub, email string) {
+	t.Helper()
+	want(t, "login of "+email, s.visitor(t, "a").providerLogin(t, person(sub, email)), "/t/a")
+}
+
+func TestOldInviteDoesNotBringAUserBack(t *testing.T) {
+	s := newSSO(t)
+	ctx := t.Context()
+	s.save(t, "a")
+	admin := s.root.on("a").users
+	refused := func(step, token string) {
+		t.Helper()
+		_, user, err := s.acceptNew(t, token)
+		wantReason(t, step, err, cmsyv1.ErrorReason_ERROR_REASON_INVITE_INVALID)
+		if err == nil {
+			t.Errorf("%s: a new account: %v", step, user)
+		}
+	}
+
+	// The approval ends the invite. Else it works again when the provider
+	// gives another email to the user.
+	early := invite(t, s.root, "a", "mal@example.com", cmsyv1.Role_ROLE_ADMIN)
+	s.ask(t, "mal", "mal@example.com")
+	s.approve(t, "mal@example.com")
+	s.enter(t, "mal", "mal@example.com")
+	s.enter(t, "mal", "mal2@example.com")
+	_, err := admin.DisableUser(ctx, &cmsyv1.DisableUserRequest{UserId: s.user(t, "mal2@example.com").GetId()})
+	must(t, err)
+	refused("disabled user", early)
+
+	// A user who never logged in, and is rejected after the approval.
+	early = invite(t, s.root, "a", "nia@example.com", cmsyv1.Role_ROLE_ADMIN)
+	s.ask(t, "nia", "nia@example.com")
+	s.approve(t, "nia@example.com")
+	_, err = admin.RejectUser(ctx, &cmsyv1.RejectUserRequest{UserId: s.user(t, "nia@example.com").GetId()})
+	must(t, err)
+	refused("rejected user", early)
+
+	// An invite that was made for an email before the user got it.
+	for name, change := range map[string]func(id string) error{
+		"disable": func(id string) error {
+			_, err := admin.DisableUser(ctx, &cmsyv1.DisableUserRequest{UserId: id})
+			return err
+		},
+		"role": func(id string) error {
+			_, err := admin.ChangeUserRole(ctx,
+				&cmsyv1.ChangeUserRoleRequest{UserId: id, Role: cmsyv1.Role_ROLE_EDITOR})
+			return err
+		},
+		"reject": func(id string) error {
+			_, err := admin.RejectUser(ctx, &cmsyv1.RejectUserRequest{UserId: id})
+			return err
+		},
+	} {
+		first, next := name+"@example.com", name+"2@example.com"
+		s.ask(t, name, first)
+		s.approve(t, first)
+		late := invite(t, s.root, "a", next, cmsyv1.Role_ROLE_ADMIN)
+		s.enter(t, name, next)
+		must(t, change(s.user(t, next).GetId()))
+		if n := s.strings(t, "SELECT email FROM platform.invites WHERE email = $1", next); len(n) != 0 {
+			t.Errorf("%s: the invite stays", name)
+			continue
+		}
+		refused(name, late)
+	}
+}
+
+func TestPasswordChangeEndsTheProvider(t *testing.T) {
+	s := newSSO(t)
+	ctx := t.Context()
+	s.save(t, "a")
+	ana := s.member(t, s.root, "a", cmsyv1.Role_ROLE_WRITER)
+	change := func(b *browser, current, next string) error {
+		_, err := b.profile.ChangePassword(ctx,
+			&cmsyv1.ChangePasswordRequest{CurrentPassword: current, NewPassword: next})
+		return err
+	}
+	unlinked := func() int { return len(s.events(t, "user.provider_unlinked")) }
+
+	// A thief with the password connects an own account of the provider.
+	thief := person("thief", "thief@example.net")
+	s.newAddress(ana.browser)
+	want(t, "link", ana.link(t, thief), "/t/a/profile?linked=1")
+	other := s.visitor(t, "a")
+	want(t, "provider login", other.providerLogin(t, thief), "/t/a")
+	// The provider never changes the email of a user with a password.
+	want(t, "email", ana.me(t).GetUser().GetEmail(), ana.email)
+
+	const second = "another long password"
+	must(t, change(ana.browser, testPassword, second))
+	must(t, ana.signedIn())
+	wantCode(t, "session of the thief", other.signedIn(), connect.CodeUnauthenticated)
+	if ana.me(t).GetProviderLinked() || s.count(t, "user_identities") != 0 || unlinked() != 1 {
+		t.Errorf("identities %d, events %d", s.count(t, "user_identities"), unlinked())
+	}
+	want(t, "old identity", s.visitor(t, "a").providerLogin(t, thief), "/t/a/waiting")
+
+	// Without a connection there is nothing to remove.
+	must(t, change(ana.browser, second, testPassword))
+	if unlinked() != 1 {
+		t.Errorf("events = %d", unlinked())
+	}
+
+	// A login at the provider that runs at the same time does not get in.
+	own := person("own", ana.email)
+	s.newAddress(ana.browser)
+	want(t, "link again", ana.link(t, own), "/t/a/profile?linked=1")
+	late := s.visitor(t, "a")
+	callback := late.startLogin(t, own)
+	var (
+		page                string
+		changeErr, loginErr error
+	)
+	s.race(t, ana.email,
+		func() { changeErr = change(ana.browser, testPassword, second) },
+		func() { _, page, loginErr = late.follow(callback) },
+	)
+	must(t, errors.Join(changeErr, loginErr))
+	want(t, "login during the change", page, "/t/a/login?error=email_exists")
+	wantCode(t, "no session", late.signedIn(), connect.CodeUnauthenticated)
+
+	// The deployment admin has no provider.
+	must(t, change(s.root, testPassword, second))
+}
+
+// A damaged hash is an error of the server: no password was checked. Such an
+// attempt does not count against the account.
+func TestFailedCheckIsNoFailedLogin(t *testing.T) {
+	a := newApp(t)
+	root := a.admin(t)
+	a.tenant(t, root, "bakery")
+	ana := a.member(t, root, "bakery", cmsyv1.Role_ROLE_WRITER)
+	a.exec(t, "UPDATE platform.users SET password_hash = 'damaged' WHERE id = $1", ana.id)
+	b := a.browser(t, "bakery")
+	for range 7 {
+		wantCode(t, "login", b.login(ana.email, testPassword), connect.CodeInternal)
+		_, err := ana.profile.ChangePassword(t.Context(), &cmsyv1.ChangePasswordRequest{
+			CurrentPassword: testPassword, NewPassword: "another long password",
+		})
+		wantCode(t, "change", err, connect.CodeInternal)
+	}
+}
+
+func TestSignInsOfAUserAreLimited(t *testing.T) {
+	s := newSSO(t)
+	ctx := t.Context()
+	s.save(t, "a")
+	ana := s.member(t, s.root, "a", cmsyv1.Role_ROLE_WRITER)
+	identity := person("ana", ana.email)
+	s.newAddress(ana.browser)
+	want(t, "link", ana.link(t, identity), "/t/a/profile?linked=1")
+
+	from := func(address string) *browser {
+		b := s.browser(t, "a")
+		b.header.Set("X-Forwarded-For", address)
+		return b
+	}
+	var first, last *browser
+	for i := range 60 {
+		last = from("10.9.0.1")
+		must(t, last.login(ana.email, testPassword))
+		if i == 0 {
+			first = last
+		}
+	}
+	sessions := s.strings(t, "SELECT id::text FROM platform.sessions WHERE user_id = $1", ana.id)
+	if len(sessions) != 50 {
+		t.Errorf("sessions = %d, want 50", len(sessions))
+	}
+	wantCode(t, "the oldest session", first.signedIn(), connect.CodeUnauthenticated)
+	must(t, last.signedIn())
+
+	events := len(s.events(t, "user.login"))
+	wantReason(t, "too many logins", from("10.9.0.1").login(ana.email, testPassword),
+		cmsyv1.ErrorReason_ERROR_REASON_RATE_LIMITED)
+	want(t, "too many logins with the provider", from("10.9.0.1").providerLogin(t, identity),
+		"/t/a/login?error=too_many_logins")
+	if n := len(s.events(t, "user.login")); n != events {
+		t.Errorf("events %d, then %d", events, n)
+	}
+	// Another address and another user can log in.
+	must(t, from("10.9.0.2").login(ana.email, testPassword))
+	bob := s.member(t, s.root, "a", cmsyv1.Role_ROLE_WRITER)
+	must(t, from("10.9.0.1").login(bob.email, testPassword))
+	_, err := ana.profile.GetMe(ctx, &cmsyv1.GetMeRequest{})
+	wantCode(t, "the session of the invite", err, connect.CodeUnauthenticated)
+}
+
+// An admin session alone must not set a new password for its own account.
+func TestNoResetLinkForTheOwnAccount(t *testing.T) {
+	a := newApp(t)
+	ctx := t.Context()
+	root := a.admin(t)
+	a.tenant(t, root, "bakery")
+	boss := a.member(t, root, "bakery", cmsyv1.Role_ROLE_ADMIN)
+	other := a.member(t, root, "bakery", cmsyv1.Role_ROLE_ADMIN)
+	reset := func(by *browser, id string) error {
+		_, err := by.users.CreatePasswordReset(ctx, &cmsyv1.CreatePasswordResetRequest{UserId: id})
+		return err
+	}
+	wantCode(t, "own account", reset(boss.browser, boss.id), connect.CodePermissionDenied)
+	if n := a.strings(t, "SELECT id::text FROM platform.invites WHERE purpose = 'password_reset'"); len(n) != 0 {
+		t.Errorf("links = %v", n)
+	}
+	must(t, reset(other.browser, boss.id))
+	must(t, reset(root.on("bakery"), boss.id))
+}
+
+func TestProviderChangeRemovesAccessRequests(t *testing.T) {
+	s := newSSO(t)
+	ctx := t.Context()
+	s.save(t, "a")
+	s.tenant(t, s.root, "b")
+	s.save(t, "b")
+	admin := s.root.on("a")
+	emails := func() []string {
+		t.Helper()
+		return s.strings(t, `SELECT u.email FROM platform.users u JOIN platform.tenants t ON t.id = u.tenant_id
+			WHERE t.slug = 'a' ORDER BY u.email`)
+	}
+	want(t, "other tenant", s.visitor(t, "b").providerLogin(t, person("b", "b@example.com")), "/t/b/waiting")
+	s.ask(t, "active", "active@example.com")
+	s.approve(t, "active@example.com")
+	s.ask(t, "rejected", "rejected@example.com")
+	_, err := admin.users.RejectUser(ctx,
+		&cmsyv1.RejectUserRequest{UserId: s.user(t, "rejected@example.com").GetId()})
+	must(t, err)
+	s.ask(t, "waiting", "waiting@example.com")
+	waiting := s.user(t, "waiting@example.com").GetId()
+
+	res := s.save(t, "a", func(r *cmsyv1.SaveProviderRequest) { r.Issuer = s.issuer + "/second" })
+	if res.GetRemovedConnections() != 3 {
+		t.Errorf("removed connections = %d", res.GetRemovedConnections())
+	}
+	kept := []string{"active@example.com", "rejected@example.com"}
+	if got := emails(); !slices.Equal(got, kept) {
+		t.Errorf("users after the new issuer = %v", got)
+	}
+	events := s.events(t, "user.access_request_removed")
+	if len(events) != 1 || events[0].GetDetails()["user_id"] != waiting {
+		t.Errorf("events = %v", events)
+	}
+	// The person can ask again.
+	s.ask(t, "waiting", "waiting@example.com")
+
+	_, err = admin.providers.DeleteProvider(ctx, &cmsyv1.DeleteProviderRequest{})
+	must(t, err)
+	if got := emails(); !slices.Equal(got, kept) {
+		t.Errorf("users after the delete = %v", got)
+	}
+	if n := len(s.events(t, "user.access_request_removed")); n != 2 {
+		t.Errorf("events = %d", n)
+	}
+	// The other tenant keeps its request.
+	if n := s.strings(t, "SELECT email FROM platform.users WHERE email = 'b@example.com'"); len(n) != 1 {
+		t.Errorf("users of b = %v", n)
+	}
+}
+
+func TestUnlinkEndsTheOtherSessions(t *testing.T) {
+	s := newSSO(t)
+	s.save(t, "a")
+	ana := s.member(t, s.root, "a", cmsyv1.Role_ROLE_WRITER)
+	identity := person("ana", ana.email)
+	s.newAddress(ana.browser)
+	want(t, "link", ana.link(t, identity), "/t/a/profile?linked=1")
+	other := s.visitor(t, "a")
+	want(t, "provider login", other.providerLogin(t, identity), "/t/a")
+
+	_, err := ana.profile.UnlinkProvider(t.Context(), &cmsyv1.UnlinkProviderRequest{})
+	must(t, err)
+	must(t, ana.signedIn())
+	wantCode(t, "another session", other.signedIn(), connect.CodeUnauthenticated)
 }

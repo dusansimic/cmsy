@@ -31,10 +31,10 @@ type change struct {
 	admins []uuid.UUID
 }
 
-// manage runs fn in one transaction that holds the locks of the active admins of
-// the tenant. The locks are in the order of the IDs. So two admins who change
-// each other at the same time wait for each other, and one of them then sees
-// that it is not an admin.
+// manage runs fn in one transaction that holds the lock of the provider and the
+// locks of the active admins of the tenant. The locks are in the order of the
+// IDs. So two admins who change each other at the same time wait for each other,
+// and one of them then sees that it is not an admin.
 func (s userService) manage(ctx context.Context, fn func(change) error) error {
 	call := auth.CallFrom(ctx)
 	tenant, err := call.TargetTenant()
@@ -43,6 +43,11 @@ func (s userService) manage(ctx context.Context, fn func(change) error) error {
 	}
 	return call.Tx(ctx, s.db, func(tx pgx.Tx) error {
 		q := platformdb.New(tx)
+		// The order of the locks is: provider, admins, user, link. An accept of
+		// an invite locks the link before the user, but it has this lock first.
+		if err := q.LockProvider(ctx, tenant.ID); err != nil {
+			return err
+		}
 		admins, err := q.LockActiveAdmins(ctx, &tenant.ID)
 		if err != nil {
 			return err
@@ -118,6 +123,15 @@ func (s userService) setAccess(ctx context.Context, userID string, a access) (*c
 			}
 			err = c.q.DeletePasswordResets(ctx,
 				platformdb.DeletePasswordResetsParams{UserID: &old.ID, TenantID: &c.tenant.ID})
+			if err != nil {
+				return err
+			}
+		}
+		// An unused invite would bring the user back with its role. A rejected
+		// request keeps it: an invite wins over a person who only asked.
+		if old.Status != auth.StatusPending || user.Status != auth.StatusRejected {
+			err = c.q.DeleteInviteByEmail(ctx,
+				platformdb.DeleteInviteByEmailParams{TenantID: &c.tenant.ID, Email: &user.Email})
 			if err != nil {
 				return err
 			}
@@ -339,6 +353,11 @@ func (s userService) CreatePasswordReset(ctx context.Context, req *cmsyv1.Create
 	var expires time.Time
 	err = s.manage(ctx, func(c change) error {
 		slug = c.tenant.Slug
+		// Else a stolen admin session could set a new password without the old
+		// one. The deployment admin is another account.
+		if !c.call.Deployment && id == c.call.User.ID {
+			return connect.NewError(connect.CodePermissionDenied, "change your own password in your profile")
+		}
 		user, err := c.user(ctx, id)
 		if err != nil {
 			return err

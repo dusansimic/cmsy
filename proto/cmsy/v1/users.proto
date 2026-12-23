@@ -77,7 +77,7 @@ service UserService {
     };
   }
   // CreatePasswordReset makes a password reset link for an active user. It is
-  // valid for 24 hours.
+  // valid for 24 hours. A tenant admin cannot make one for the own account.
   rpc CreatePasswordReset(CreatePasswordResetRequest) returns (CreatePasswordResetResponse) {
     option (cmsy.v1.access) = {
       tenant_role: ROLE_ADMIN

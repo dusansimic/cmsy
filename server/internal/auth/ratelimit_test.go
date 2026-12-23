@@ -97,6 +97,99 @@ func TestSuccessTakesTheAttemptBack(t *testing.T) {
 	})
 }
 
+// ipv6 is an address of the network "2001:db8:<site>:<net>::/64".
+func ipv6(site, net int) netip.Addr {
+	return netip.MustParseAddr("2001:db8:" + strconv.FormatInt(int64(site), 16) + ":" +
+		strconv.FormatInt(int64(net), 16) + "::1")
+}
+
+// One customer gets many /64 networks, often a /56. Together they must not
+// reach the limit of an account.
+func TestOneSiteCannotLockAnAccount(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := NewLoginLimiter()
+		allowed := 0
+		for net := range 10 {
+			for range 5 {
+				if l.Try(LoginKeys("a@example.com", ipv6(1, net))...) == 0 {
+					allowed++
+				}
+			}
+		}
+		if allowed != 5 {
+			t.Errorf("allowed attempts of one /56 = %d, want 5", allowed)
+		}
+		if wait := l.Try(LoginKeys("a@example.com", testAddress)...); wait != 0 {
+			t.Errorf("another address: wait %v", wait)
+		}
+	})
+}
+
+func TestKnownAddressIsNotLockedOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := NewLoginLimiter()
+		known := LoginKeys("a@example.com", testAddress)
+		fail(t, l, "a@example.com", testAddress, 1)
+		l.Succeeded(known...)
+		lock := func() {
+			t.Helper()
+			for site := range 10 {
+				fail(t, l, "a@example.com", ipv6(site*0x100, 0), 5)
+			}
+		}
+		time.Sleep(6 * 24 * time.Hour)
+		lock()
+		if l.Try(LoginKeys("a@example.com", netip.MustParseAddr("192.0.2.2"))...) == 0 {
+			t.Error("a new address passes the account limit")
+		}
+		// The other limits stay.
+		fail(t, l, "a@example.com", testAddress, 5)
+		if l.Try(known...) == 0 {
+			t.Error("the known address passes the limit of the pair")
+		}
+		// After some weeks the address is not known any more.
+		time.Sleep(31 * 24 * time.Hour)
+		lock()
+		if l.Try(known...) == 0 {
+			t.Error("an old success still counts")
+		}
+	})
+}
+
+func TestKnownAddressesAreBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := NewLoginLimiter()
+		for i := range 2 * maxKeys {
+			keys := LoginKeys(strconv.Itoa(i)+"@example.com", testAddress)
+			l.Try(keys...)
+			l.Succeeded(keys...)
+		}
+		if n := len(l.known); n > maxKeys {
+			t.Errorf("known = %d", n)
+		}
+	})
+}
+
+// A canceled attempt is no failure and no success.
+func TestCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := NewLoginLimiter()
+		keys := LoginKeys("a@example.com", testAddress)
+		fail(t, l, "a@example.com", testAddress, 4)
+		for range 100 {
+			fail(t, l, "a@example.com", testAddress, 1)
+			l.Cancel(keys...)
+		}
+		fail(t, l, "a@example.com", testAddress, 1)
+		if l.Try(keys...) == 0 {
+			t.Error("cancel forgot the older failures")
+		}
+		if len(l.known) != 0 {
+			t.Error("cancel made a known address")
+		}
+	})
+}
+
 func TestLimiterMemoryIsBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := NewLimiter(5)
@@ -117,9 +210,10 @@ func TestLimiterMemoryIsBounded(t *testing.T) {
 
 func TestAddressKey(t *testing.T) {
 	for address, want := range map[string]string{
-		"192.0.2.1":               "192.0.2.1",
-		"2001:db8:1:2:3:4:5:6":    "2001:db8:1:2::/64",
-		"2001:db8:1:2:ffff::ffff": "2001:db8:1:2::/64",
+		"192.0.2.1":                 "192.0.2.1",
+		"2001:db8:1:2:3:4:5:6":      "2001:db8:1::/56",
+		"2001:db8:1:ff:ffff::ffff":  "2001:db8:1::/56",
+		"2001:db8:1:1234:ffff::fff": "2001:db8:1:1200::/56",
 	} {
 		if got := AddressKey(netip.MustParseAddr(address)); got != want {
 			t.Errorf("%s: %q", address, got)

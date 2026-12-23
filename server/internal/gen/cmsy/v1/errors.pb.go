@@ -58,6 +58,8 @@ const (
 	ErrorReason_ERROR_REASON_TENANT_OFFLINE ErrorReason = 16
 	// The login provider of the tenant does not answer correctly.
 	ErrorReason_ERROR_REASON_PROVIDER_UNAVAILABLE ErrorReason = 17
+	// Too many requests wait already. Try again.
+	ErrorReason_ERROR_REASON_SERVER_BUSY ErrorReason = 18
 )
 
 // Enum value maps for ErrorReason.
@@ -81,6 +83,7 @@ var (
 		15: "ERROR_REASON_TENANT_BUSY",
 		16: "ERROR_REASON_TENANT_OFFLINE",
 		17: "ERROR_REASON_PROVIDER_UNAVAILABLE",
+		18: "ERROR_REASON_SERVER_BUSY",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":          0,
@@ -101,6 +104,7 @@ var (
 		"ERROR_REASON_TENANT_BUSY":          15,
 		"ERROR_REASON_TENANT_OFFLINE":       16,
 		"ERROR_REASON_PROVIDER_UNAVAILABLE": 17,
+		"ERROR_REASON_SERVER_BUSY":          18,
 	}
 )
 
@@ -192,7 +196,7 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x14cmsy/v1/errors.proto\x12\acmsy.v1\"k\n" +
 	"\vErrorDetail\x12,\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.cmsy.v1.ErrorReasonR\x06reason\x12.\n" +
-	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds*\xd4\x04\n" +
+	"\x13retry_after_seconds\x18\x02 \x01(\x03R\x11retryAfterSeconds*\xf2\x04\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ERROR_REASON_EMAIL_TAKEN\x10\x01\x12\x1b\n" +
@@ -212,7 +216,8 @@ const file_cmsy_v1_errors_proto_rawDesc = "" +
 	"\x1aERROR_REASON_SLUG_MISMATCH\x10\x0e\x12\x1c\n" +
 	"\x18ERROR_REASON_TENANT_BUSY\x10\x0f\x12\x1f\n" +
 	"\x1bERROR_REASON_TENANT_OFFLINE\x10\x10\x12%\n" +
-	"!ERROR_REASON_PROVIDER_UNAVAILABLE\x10\x11B\x96\x01\n" +
+	"!ERROR_REASON_PROVIDER_UNAVAILABLE\x10\x11\x12\x1c\n" +
+	"\x18ERROR_REASON_SERVER_BUSY\x10\x12B\x96\x01\n" +
 	"\vcom.cmsy.v1B\vErrorsProtoP\x01Z=github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1;cmsyv1\xa2\x02\x03CXX\xaa\x02\aCmsy.V1\xca\x02\aCmsy\\V1\xe2\x02\x13Cmsy\\V1\\GPBMetadata\xea\x02\bCmsy::V1b\x06proto3"
 
 var (

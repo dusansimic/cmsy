@@ -322,7 +322,8 @@ export const ProfileService: GenService<{
     output: typeof UpdateNameResponseSchema;
   },
   /**
-   * ChangePassword needs the current password. It ends the other sessions.
+   * ChangePassword needs the current password. It ends the other sessions and
+   * removes the connection with the login provider.
    *
    * @generated from rpc cmsy.v1.ProfileService.ChangePassword
    */
@@ -368,7 +369,8 @@ export const ProfileService: GenService<{
     output: typeof StartProviderLinkResponseSchema;
   },
   /**
-   * UnlinkProvider removes the connection with the login provider.
+   * UnlinkProvider removes the connection with the login provider. It ends the
+   * other sessions.
    *
    * @generated from rpc cmsy.v1.ProfileService.UnlinkProvider
    */

@@ -85,6 +85,28 @@ func (q *Queries) DeleteLinksMadeBy(ctx context.Context, arg DeleteLinksMadeByPa
 	return err
 }
 
+const deleteOldSessions = `-- name: DeleteOldSessions :exec
+DELETE FROM platform.sessions
+WHERE id IN (
+    SELECT old.id FROM platform.sessions AS old
+    WHERE old.user_id = $1 AND old.tenant_id IS NOT DISTINCT FROM $2
+    ORDER BY old.created_at DESC, old.id DESC
+    OFFSET $3::int
+)
+`
+
+type DeleteOldSessionsParams struct {
+	UserID   uuid.UUID
+	TenantID *uuid.UUID
+	Keep     int32
+}
+
+// Keeps the newest sessions of the user.
+func (q *Queries) DeleteOldSessions(ctx context.Context, arg DeleteOldSessionsParams) error {
+	_, err := q.db.Exec(ctx, deleteOldSessions, arg.UserID, arg.TenantID, arg.Keep)
+	return err
+}
+
 const deletePasswordResets = `-- name: DeletePasswordResets :exec
 DELETE FROM platform.invites
 WHERE user_id = $1 AND purpose = 'password_reset'
@@ -99,6 +121,45 @@ type DeletePasswordResetsParams struct {
 func (q *Queries) DeletePasswordResets(ctx context.Context, arg DeletePasswordResetsParams) error {
 	_, err := q.db.Exec(ctx, deletePasswordResets, arg.UserID, arg.TenantID)
 	return err
+}
+
+const deletePendingUsers = `-- name: DeletePendingUsers :many
+DELETE FROM platform.users
+WHERE tenant_id = $1 AND status = 'pending' AND last_login_at IS NULL
+RETURNING id, tenant_id, scope, email, name, role, status, password_hash, created_at, last_login_at, email_unverified
+`
+
+// Removes the users who wait for approval and never logged in.
+func (q *Queries) DeletePendingUsers(ctx context.Context, tenantID *uuid.UUID) ([]PlatformUser, error) {
+	rows, err := q.db.Query(ctx, deletePendingUsers, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlatformUser
+	for rows.Next() {
+		var i PlatformUser
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Scope,
+			&i.Email,
+			&i.Name,
+			&i.Role,
+			&i.Status,
+			&i.PasswordHash,
+			&i.CreatedAt,
+			&i.LastLoginAt,
+			&i.EmailUnverified,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteSession = `-- name: DeleteSession :execrows

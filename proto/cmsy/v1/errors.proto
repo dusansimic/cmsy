@@ -37,6 +37,8 @@ enum ErrorReason {
   ERROR_REASON_TENANT_OFFLINE = 16;
   // The login provider of the tenant does not answer correctly.
   ERROR_REASON_PROVIDER_UNAVAILABLE = 17;
+  // Too many requests wait already. Try again.
+  ERROR_REASON_SERVER_BUSY = 18;
 }
 
 // ErrorDetail is in the details of an error of this API.

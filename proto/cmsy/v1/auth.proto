@@ -102,6 +102,7 @@ service AuthService {
   //   account_disabled    ERROR_REASON_ACCOUNT_DISABLED
   //   account_rejected    ERROR_REASON_ACCOUNT_REJECTED
   //   too_many_pending    too many users of the tenant wait for approval
+  //   too_many_logins     too many logins of this user from this address
   //   identity_in_use     another user is connected with this provider account
   //   already_linked      the user is connected with another provider account
   //   server_error        an error of cmsy

@@ -225,3 +225,25 @@ test("shows the audit log as sentences and loads more", async () => {
     .toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Load more" })).not.toBeInTheDocument();
 });
+
+test.each([
+  { providerLinked: true, notes: 1 },
+  { providerLinked: false, notes: 0 },
+])(
+  "says that a new password disconnects a connected provider: $providerLinked",
+  async ({ providerLinked, notes }) => {
+    const screen = await renderApp({
+      path: "/t/bakery/profile",
+      auth: { getLoginPage: () => loginPage("bakery", "Company login") },
+      profile: {
+        getMe: () => ({ user: anna, tenant, providerLinked }),
+        listMySessions: () => ({}),
+      },
+    });
+
+    await expect.element(screen.getByLabelText("New password")).toBeVisible();
+    expect(
+      screen.getByText("A new password also disconnects the login provider.").elements(),
+    ).toHaveLength(notes);
+  },
+);

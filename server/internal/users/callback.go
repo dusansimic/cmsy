@@ -35,6 +35,7 @@ const (
 	codeTooManyPending codeError = "too_many_pending"
 	codeIdentityInUse  codeError = "identity_in_use"
 	codeAlreadyLinked  codeError = "already_linked"
+	codeTooManyLogins  codeError = "too_many_logins"
 	codeServer         codeError = "server_error"
 )
 
@@ -236,7 +237,7 @@ func lockProvider(ctx context.Context, q *platformdb.Queries, row platformdb.Pla
 }
 
 func domainRule(row platformdb.PlatformIdp) idp.DomainRule {
-	return idp.DomainRule{Preset: row.Preset, Allowed: row.AllowedDomains, TrustEmails: row.TrustEmails}
+	return idp.DomainRule{Issuer: row.Issuer, Allowed: row.AllowedDomains, TrustEmails: row.TrustEmails}
 }
 
 // finishLogin logs in the user of the identity, or adds a new user to the
@@ -275,6 +276,9 @@ func (s *service) finishLogin(
 		if err := takeEmail(ctx, tx, tenant, row, user, claims); err != nil {
 			return err
 		}
+		if s.signIns.Try(signInKey(user.ID, call.IP)) > 0 {
+			return codeTooManyLogins
+		}
 		_, token, err = s.signIn(ctx, tx, call, user.ID, user.PasswordHash, "user.login", methodProvider)
 		return err
 	})
@@ -285,14 +289,16 @@ func (s *service) finishLogin(
 }
 
 // takeEmail stores the email of the provider, if it is verified or trusted and
-// no other user has it. Else the user keeps the old one.
+// no other user has it. Else the user keeps the old one. A user with a password
+// always keeps it: a connection that a thief made must not move the account.
 func takeEmail(
 	ctx context.Context, tx pgx.Tx, tenant db.Tenant, row platformdb.PlatformIdp,
 	user platformdb.PlatformUser, claims idp.Claims,
 ) error {
 	trusted := claims.EmailVerified || row.TrustEmails
 	if claims.Email == "" || !trusted ||
-		(claims.Email == user.Email && !user.EmailUnverified) {
+		(claims.Email == user.Email && !user.EmailUnverified) ||
+		(claims.Email != user.Email && user.PasswordHash != nil) {
 		return nil
 	}
 	// A savepoint: another user can have the email.

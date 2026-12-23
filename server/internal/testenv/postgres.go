@@ -80,12 +80,12 @@ var startPostgres = sync.OnceValues(func() (postgres, error) {
 	if err != nil {
 		return postgres{}, err
 	}
-	pool, err := db.Open(ctx, p.url(role, template))
+	database, err := db.Open(ctx, p.url(role, template))
 	if err != nil {
 		return postgres{}, err
 	}
-	defer pool.Close()
-	return p, db.Migrate(ctx, pool)
+	defer database.Close()
+	return p, database.Migrate(ctx)
 })
 
 // Database returns the connection string of a new database that has all
@@ -99,6 +99,29 @@ func Database(t testing.TB) string {
 func EmptyDatabase(t testing.TB) string {
 	t.Helper()
 	return createDatabase(t, "template1")
+}
+
+// EmptyDatabaseForNewRole is like EmptyDatabase, for a new login role with the
+// role attributes. The role gets CREATE on the database only if grantCreate is
+// true.
+func EmptyDatabaseForNewRole(t testing.TB, attributes string, grantCreate bool) string {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, database := name("role_"), name("test_")
+	statements := []string{
+		fmt.Sprintf("CREATE ROLE %s LOGIN %s PASSWORD '%s'", user, attributes, password),
+		"CREATE DATABASE " + database,
+	}
+	if grantCreate {
+		statements = append(statements, fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s", database, user))
+	}
+	if err := p.admin(t.Context(), statements...); err != nil {
+		t.Fatal(err)
+	}
+	return p.url(user, database)
 }
 
 func createDatabase(t testing.TB, from string) string {

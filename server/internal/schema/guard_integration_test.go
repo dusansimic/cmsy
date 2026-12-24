@@ -213,7 +213,7 @@ func TestValidation(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	person := e.create("person", field("name", schema.Text, required))
-	_, err := e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 3, Fields: 3})
+	_, err := e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 3, Fields: 3, BlockTypes: 50})
 	must(t, err)
 	e.create("product", field("name", schema.Text), field("code", schema.Text), field("price", schema.Integer))
 	before := e.snapshot()
@@ -305,7 +305,7 @@ func TestValidation(t *testing.T) {
 	e.unchanged(before)
 
 	// A relation keeps its target and its multiple setting.
-	_, err = e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 3, Fields: 10})
+	_, err = e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 3, Fields: 10, BlockTypes: 50})
 	must(t, err)
 	e.apply(edit(func(t *schema.ContentType) { t.Fields = append(t.Fields, field("by", schema.Relation, target(person))) }))
 	for what, change := range map[string]func(t *schema.ContentType){
@@ -317,7 +317,7 @@ func TestValidation(t *testing.T) {
 	}
 
 	// A tenant over a lowered limit can change and delete, but not add.
-	_, err = e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 1, Fields: 1})
+	_, err = e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 1, Fields: 1, BlockTypes: 50})
 	must(t, err)
 	e.apply(edit(func(t *schema.ContentType) { at(t, "price").Hidden = true }))
 	e.apply(e.remove("product", "price"))
@@ -332,7 +332,7 @@ func TestValidation(t *testing.T) {
 func TestKeywordsAsNames(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	_, err := e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 500, Fields: 300})
+	_, err := e.d.SetTenantLimits(ctx, e.tenant.ID, db.Limits{ContentTypes: 500, Fields: 300, BlockTypes: 50})
 	must(t, err)
 	rule := regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 	reserved := []string{"id", "type", "state", "locale", "status", "revision", "fields", "constructor"}

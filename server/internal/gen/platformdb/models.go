@@ -90,6 +90,7 @@ type PlatformTenant struct {
 	SchemaVersion    int64
 	MaxContentTypes  int32
 	MaxFields        int32
+	MaxBlockTypes    int32
 }
 
 type PlatformUser struct {

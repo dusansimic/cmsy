@@ -33,17 +33,19 @@ type mentry struct{ states [2]*mstate }
 
 // model is what the database of one type must have.
 type model struct {
-	r       *rand.Rand
-	e       *env
-	people  []uuid.UUID
-	assets  []uuid.UUID
-	person  schema.ContentType
-	locales []string
-	hidden  map[string]bool
-	def     string
-	entries map[uuid.UUID]*mentry
-	name    string
-	counter int
+	r      *rand.Rand
+	e      *env
+	people []uuid.UUID
+	assets []uuid.UUID
+	person schema.ContentType
+	// The block types of createBlockTypes.
+	card, hero uuid.UUID
+	locales    []string
+	hidden     map[string]bool
+	def        string
+	entries    map[uuid.UUID]*mentry
+	name       string
+	counter    int
 }
 
 func (m *model) next() int {
@@ -79,6 +81,10 @@ func (m *model) value(f schema.Field) any {
 			return slices.Clone(pick(m, [][]uuid.UUID{{m.assets[0]}, {m.assets[1], m.assets[0]}}))
 		}
 		return pick(m, m.assets).String()
+	case schema.RichText:
+		return jsonText(m.richText())
+	case schema.Blocks:
+		return jsonText(m.blocks(m.e.types(), f.Settings.BlockTypes))
 	default:
 		return slices.Clone(pick(m, [][]uuid.UUID{{m.people[0]}, {m.people[1], m.people[0]}}))
 	}
@@ -88,7 +94,7 @@ func (m *model) newField() schema.Field {
 	n := m.next()
 	kind := pick(m, []schema.FieldKind{
 		schema.Text, schema.Text, schema.Integer, schema.Decimal, schema.Boolean, schema.Select, schema.Relation,
-		schema.Media, schema.Media,
+		schema.Media, schema.Media, schema.RichText, schema.Blocks, schema.Blocks,
 	})
 	f := field(fmt.Sprintf("f%d", n), kind)
 	f.Translated = m.chance(40)
@@ -104,8 +110,14 @@ func (m *model) newField() schema.Field {
 		f.Settings.Target, f.Settings.Multiple = m.person.ID, true
 	case schema.Media:
 		f.Settings.Multiple = m.chance(50)
+	case schema.Blocks:
+		f.Settings.BlockTypes = m.acceptedTypes()
 	}
 	return f
+}
+
+func (m *model) acceptedTypes() []uuid.UUID {
+	return slices.Clone(pick(m, [][]uuid.UUID{{m.card}, {m.hero}, {m.hero, m.card}}))
 }
 
 // mutate changes the requested type in one random way.
@@ -156,6 +168,10 @@ func (m *model) mutate(before schema.ContentType, change *schema.Change) {
 		j := m.r.IntN(len(t.Fields))
 		t.Fields[i], t.Fields[j] = t.Fields[j], t.Fields[i]
 	case 11:
+		// The stored blocks of a type that the field does not accept stay.
+		if f.Kind == schema.Blocks {
+			f.Settings.BlockTypes = m.acceptedTypes()
+		}
 		if f.Kind == schema.Media {
 			f.Settings.Kinds = pick(m, [][]schema.AssetKind{nil, {schema.AssetImage}, {schema.AssetImage, schema.AssetFile}})
 		}
@@ -357,7 +373,7 @@ func (m *model) compare(step string) {
 	}
 	t := m.e.typ(m.name)
 	for id, en := range m.entries {
-		if g, w := format(got[id]), format(named(t, en)); g != w {
+		if g, w := format(normalized(got[id])), format(normalized(named(t, en))); g != w {
 			m.e.t.Fatalf("%s: entry %s\ngot  %s\nwant %s", step, id, g, w)
 		}
 	}
@@ -535,7 +551,8 @@ func TestModel(t *testing.T) {
 				})
 				m.assets = append(m.assets, id)
 			}
-			e.create("product", field("title", schema.Text))
+			m.createBlockTypes()
+			e.create("product", field("title", schema.Text), field("body", schema.Blocks, accepts(m.hero, m.card)))
 
 			counts := map[string]int{}
 			for i := range steps {
@@ -552,6 +569,11 @@ func TestModel(t *testing.T) {
 						return err
 					})
 					delete(m.entries, id)
+				case m.chance(12):
+					m.changeBlocks(step)
+					counts["blocks"]++
+					e.check()
+					m.compare(step + " block type")
 				case m.chance(15):
 					m.languages(step)
 					counts["languages"]++

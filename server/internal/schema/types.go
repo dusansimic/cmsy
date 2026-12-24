@@ -5,7 +5,9 @@
 // each document and state. A type with a translated field also has the table
 // l_{name}, with one row for each language that the entry has in that state.
 // Relation and media fields with more than one target are rows of the table
-// links.
+// links. A block type has no tables: its blocks are JSON in the columns of the
+// blocks fields. links has a row for each reference in a rich text and in
+// blocks.
 package schema
 
 import (
@@ -13,13 +15,17 @@ import (
 	"uuid"
 )
 
-// TypeKind tells if a type has many entries or exactly one.
+// TypeKind tells if a type has many entries, exactly one, or if it is a part of
+// entries.
 type TypeKind string
 
 // The kinds of content types.
 const (
 	Collection TypeKind = "collection"
 	Single     TypeKind = "single"
+	// Block is a block type. It has no entries: the values of blocks fields have
+	// the blocks.
+	Block TypeKind = "block"
 )
 
 // FieldKind is the kind of value of a field.
@@ -39,7 +45,12 @@ const (
 	Select   FieldKind = "select"
 	Relation FieldKind = "relation"
 	Media    FieldKind = "media"
+	Blocks   FieldKind = "blocks"
 )
+
+// MaxBlockDepth is how many levels of blocks can be inside a block of an entry.
+// The web app has the same constant.
+const MaxBlockDepth = 1
 
 // AssetKind is the kind of a file of the media library.
 type AssetKind string
@@ -114,6 +125,9 @@ type Settings struct {
 	// Kinds are the kinds of assets that a media field accepts, in a fixed
 	// order. Empty accepts all.
 	Kinds []AssetKind `json:"kinds,omitempty"`
+	// BlockTypes are the IDs of the block types that a blocks field accepts, in
+	// the order of the request.
+	BlockTypes []uuid.UUID `json:"block_types,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -186,6 +200,15 @@ func (f Field) LinkColumn() string {
 	}
 	return "target_id"
 }
+
+// AcceptsBlock tells if a blocks field takes a block of the type.
+func (f Field) AcceptsBlock(typeID uuid.UUID) bool {
+	return slices.Contains(f.Settings.BlockTypes, typeID)
+}
+
+// HasReferences tells if the value of the field is JSON with references: their
+// rows in the table links are next to the column.
+func (f Field) HasReferences() bool { return f.Kind == RichText || f.Kind == Blocks }
 
 // Accepts tells if a media field takes an asset of the kind.
 func (f Field) Accepts(kind AssetKind) bool {

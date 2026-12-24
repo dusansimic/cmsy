@@ -36,7 +36,9 @@ func (s schemaService) ListContentTypes(
 	if err != nil {
 		return nil, err
 	}
-	res := &cmsyv1.ListContentTypesResponse{MaxTypes: limits.ContentTypes, MaxFields: limits.Fields}
+	res := &cmsyv1.ListContentTypesResponse{
+		MaxTypes: limits.ContentTypes, MaxFields: limits.Fields, MaxBlockTypes: limits.BlockTypes,
+	}
 	for _, t := range types {
 		res.Types = append(res.Types, typeToProto(t))
 	}

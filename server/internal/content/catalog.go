@@ -34,18 +34,29 @@ func (c *catalog) typ(id uuid.UUID) (schema.ContentType, bool) {
 	return c.types[i], true
 }
 
+// visibleType gives a type that has entries and is not hidden.
 func (c *catalog) visibleType(id uuid.UUID) (schema.ContentType, bool) {
 	t, ok := c.typ(id)
-	if !ok || t.Hidden {
+	if !ok || t.Hidden || t.Kind == schema.Block {
 		return schema.ContentType{}, false
 	}
 	return t, true
 }
 
+// blockType gives a block type, also a hidden one.
+func (c *catalog) blockType(id uuid.UUID) (schema.ContentType, bool) {
+	t, ok := c.typ(id)
+	if !ok || t.Kind != schema.Block {
+		return schema.ContentType{}, false
+	}
+	return t, true
+}
+
+// visibleTypes are the types of visibleType.
 func (c *catalog) visibleTypes() []uuid.UUID {
 	ids := []uuid.UUID{}
 	for _, t := range c.types {
-		if !t.Hidden {
+		if !t.Hidden && t.Kind != schema.Block {
 			ids = append(ids, t.ID)
 		}
 	}

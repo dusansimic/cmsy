@@ -1,6 +1,7 @@
 // Package richtext checks the JSON document of a rich text field. It accepts a
 // fixed list of the nodes, marks and attributes of the Tiptap StarterKit, so
-// that the document is safe to show on a website.
+// that the document is safe to show on a website. A picture is the node "image"
+// with the ID of an asset of the media library, not with an address.
 package richtext
 
 import (
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+	"uuid"
 )
 
 const (
@@ -68,6 +70,7 @@ var nodes = map[string]content{
 	"blockquote":     blocks,
 	"codeBlock":      codeText,
 	"horizontalRule": noContent,
+	"image":          noContent,
 	"hardBreak":      noContent,
 	"text":           noContent,
 }
@@ -274,6 +277,19 @@ func integer(value any, least, most int) (float64, bool) {
 func attributes(kind string, in map[string]any) (map[string]any, error) {
 	out := map[string]any{}
 	switch kind {
+	case "image":
+		// An address would let the document show a file from anywhere.
+		for _, name := range []string{"src", "srcset", "href"} {
+			if in[name] != nil {
+				return nil, invalid("a picture has an asset, not an address")
+			}
+		}
+		text, _ := in["asset"].(string)
+		id, err := uuid.Parse(text)
+		if err != nil {
+			return nil, invalid("a picture needs the ID of an asset")
+		}
+		out["asset"] = id.String()
 	case "heading":
 		level, ok := integer(in["level"], 2, 4)
 		if !ok {
@@ -386,4 +402,28 @@ func safeAddress(address string) bool {
 		}
 	}
 	return false
+}
+
+// Assets gives the IDs of the pictures of a document that Clean made, in the
+// order of the document. An ID can be there more than one time.
+func Assets(doc map[string]any) []uuid.UUID {
+	var out []uuid.UUID
+	var visit func(n map[string]any)
+	visit = func(n map[string]any) {
+		if n["type"] == "image" {
+			attrs, _ := n["attrs"].(map[string]any)
+			text, _ := attrs["asset"].(string)
+			if id, err := uuid.Parse(text); err == nil {
+				out = append(out, id)
+			}
+		}
+		children, _ := n["content"].([]any)
+		for _, child := range children {
+			if c, ok := child.(map[string]any); ok {
+				visit(c)
+			}
+		}
+	}
+	visit(doc)
+	return out
 }

@@ -19,10 +19,11 @@ func (w *work) check(ctx context.Context, id uuid.UUID) (*cmsyv1.CheckEntryRespo
 	if err != nil {
 		return nil, err
 	}
-	v := versions[draft]
-	if v == nil {
+	if versions[draft] == nil {
 		return nil, errors.New("the entry has no draft")
 	}
+	// What publishing would send to the website.
+	v := w.pruneVersion(t, versions[draft], live)
 	var locales []string
 	for _, code := range w.languages {
 		if v.locales[code] != nil {
@@ -37,10 +38,10 @@ func (w *work) check(ctx context.Context, id uuid.UUID) (*cmsyv1.CheckEntryRespo
 	if err != nil {
 		return nil, err
 	}
-	out := &cmsyv1.CheckEntryResponse{Revision: doc.Revision, Errors: append(validate(t, v, locales), taken...)}
+	out := &cmsyv1.CheckEntryResponse{Revision: doc.Revision, Errors: append(w.validate(t, v, locales), taken...)}
 	out.Errors = append(out.Errors, wrong...)
 
-	linked := targets(t, v)
+	linked := w.targets(t, v)
 	for typeID := range linked {
 		if _, ok := w.visibleType(typeID); !ok {
 			delete(linked, typeID)

@@ -30,6 +30,11 @@ const (
 	ContentTypeKind_CONTENT_TYPE_KIND_COLLECTION ContentTypeKind = 1
 	// Exactly one entry, for example site settings.
 	ContentTypeKind_CONTENT_TYPE_KIND_SINGLE ContentTypeKind = 2
+	// A part of a page, for example a hero with a title and a picture. It has no
+	// entries: the values of blocks fields have the blocks. It has no preview
+	// address, is not public, and its fields are not translated and not unique.
+	// It cannot have a slug.
+	ContentTypeKind_CONTENT_TYPE_KIND_BLOCK ContentTypeKind = 3
 )
 
 // Enum value maps for ContentTypeKind.
@@ -38,11 +43,13 @@ var (
 		0: "CONTENT_TYPE_KIND_UNSPECIFIED",
 		1: "CONTENT_TYPE_KIND_COLLECTION",
 		2: "CONTENT_TYPE_KIND_SINGLE",
+		3: "CONTENT_TYPE_KIND_BLOCK",
 	}
 	ContentTypeKind_value = map[string]int32{
 		"CONTENT_TYPE_KIND_UNSPECIFIED": 0,
 		"CONTENT_TYPE_KIND_COLLECTION":  1,
 		"CONTENT_TYPE_KIND_SINGLE":      2,
+		"CONTENT_TYPE_KIND_BLOCK":       3,
 	}
 )
 
@@ -446,6 +453,7 @@ type Field struct {
 	//	*Field_Select
 	//	*Field_Relation
 	//	*Field_Media
+	//	*Field_Blocks
 	Settings      isField_Settings `protobuf_oneof:"settings"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -645,6 +653,15 @@ func (x *Field) GetMedia() *MediaSettings {
 	return nil
 }
 
+func (x *Field) GetBlocks() *BlocksSettings {
+	if x != nil {
+		if x, ok := x.Settings.(*Field_Blocks); ok {
+			return x.Blocks
+		}
+	}
+	return nil
+}
+
 type isField_Settings interface {
 	isField_Settings()
 }
@@ -697,6 +714,10 @@ type Field_Media struct {
 	Media *MediaSettings `protobuf:"bytes,21,opt,name=media,proto3,oneof"`
 }
 
+type Field_Blocks struct {
+	Blocks *BlocksSettings `protobuf:"bytes,22,opt,name=blocks,proto3,oneof"`
+}
+
 func (*Field_Text) isField_Settings() {}
 
 func (*Field_LongText) isField_Settings() {}
@@ -720,6 +741,8 @@ func (*Field_Select) isField_Settings() {}
 func (*Field_Relation) isField_Settings() {}
 
 func (*Field_Media) isField_Settings() {}
+
+func (*Field_Blocks) isField_Settings() {}
 
 // TextSettings is for one line of text.
 type TextSettings struct {
@@ -1349,6 +1372,55 @@ func (x *MediaSettings) GetKinds() []AssetKind {
 	return nil
 }
 
+// BlocksSettings is for a list of blocks, for example the parts of a page.
+type BlocksSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The block types that the field accepts. Entries keep a block of a removed
+	// type until somebody publishes them again. A blocks field of a block type
+	// accepts only block types that have no blocks field, so there is one level
+	// of blocks inside a block.
+	BlockTypeIds  []string `protobuf:"bytes,1,rep,name=block_type_ids,json=blockTypeIds,proto3" json:"block_type_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BlocksSettings) Reset() {
+	*x = BlocksSettings{}
+	mi := &file_cmsy_v1_schema_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BlocksSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BlocksSettings) ProtoMessage() {}
+
+func (x *BlocksSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_cmsy_v1_schema_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BlocksSettings.ProtoReflect.Descriptor instead.
+func (*BlocksSettings) Descriptor() ([]byte, []int) {
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *BlocksSettings) GetBlockTypeIds() []string {
+	if x != nil {
+		return x.BlockTypeIds
+	}
+	return nil
+}
+
 type ChangeStep struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  ChangeStepKind         `protobuf:"varint,1,opt,name=kind,proto3,enum=cmsy.v1.ChangeStepKind" json:"kind,omitempty"`
@@ -1368,7 +1440,7 @@ type ChangeStep struct {
 
 func (x *ChangeStep) Reset() {
 	*x = ChangeStep{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[15]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1380,7 +1452,7 @@ func (x *ChangeStep) String() string {
 func (*ChangeStep) ProtoMessage() {}
 
 func (x *ChangeStep) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[15]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1393,7 +1465,7 @@ func (x *ChangeStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeStep.ProtoReflect.Descriptor instead.
 func (*ChangeStep) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{15}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ChangeStep) GetKind() ChangeStepKind {
@@ -1451,7 +1523,7 @@ type ProblemEntry struct {
 
 func (x *ProblemEntry) Reset() {
 	*x = ProblemEntry{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[16]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1535,7 @@ func (x *ProblemEntry) String() string {
 func (*ProblemEntry) ProtoMessage() {}
 
 func (x *ProblemEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[16]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1476,7 +1548,7 @@ func (x *ProblemEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProblemEntry.ProtoReflect.Descriptor instead.
 func (*ProblemEntry) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{16}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ProblemEntry) GetId() string {
@@ -1515,7 +1587,7 @@ type ChangeProblem struct {
 
 func (x *ChangeProblem) Reset() {
 	*x = ChangeProblem{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[17]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1527,7 +1599,7 @@ func (x *ChangeProblem) String() string {
 func (*ChangeProblem) ProtoMessage() {}
 
 func (x *ChangeProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[17]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1540,7 +1612,7 @@ func (x *ChangeProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeProblem.ProtoReflect.Descriptor instead.
 func (*ChangeProblem) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{17}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ChangeProblem) GetKind() ChangeProblemKind {
@@ -1585,7 +1657,7 @@ type ChangePlan struct {
 
 func (x *ChangePlan) Reset() {
 	*x = ChangePlan{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[18]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1669,7 @@ func (x *ChangePlan) String() string {
 func (*ChangePlan) ProtoMessage() {}
 
 func (x *ChangePlan) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[18]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1682,7 @@ func (x *ChangePlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangePlan.ProtoReflect.Descriptor instead.
 func (*ChangePlan) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{18}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ChangePlan) GetSteps() []*ChangeStep {
@@ -1647,7 +1719,7 @@ type TypeChange struct {
 
 func (x *TypeChange) Reset() {
 	*x = TypeChange{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[19]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1659,7 +1731,7 @@ func (x *TypeChange) String() string {
 func (*TypeChange) ProtoMessage() {}
 
 func (x *TypeChange) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[19]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1672,7 +1744,7 @@ func (x *TypeChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TypeChange.ProtoReflect.Descriptor instead.
 func (*TypeChange) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{19}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TypeChange) GetType() *ContentType {
@@ -1697,7 +1769,7 @@ type ListContentTypesRequest struct {
 
 func (x *ListContentTypesRequest) Reset() {
 	*x = ListContentTypesRequest{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[20]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1709,7 +1781,7 @@ func (x *ListContentTypesRequest) String() string {
 func (*ListContentTypesRequest) ProtoMessage() {}
 
 func (x *ListContentTypesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[20]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1722,7 +1794,7 @@ func (x *ListContentTypesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContentTypesRequest.ProtoReflect.Descriptor instead.
 func (*ListContentTypesRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{20}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{21}
 }
 
 type ListContentTypesResponse struct {
@@ -1730,15 +1802,17 @@ type ListContentTypesResponse struct {
 	// Sorted by label.
 	Types []*ContentType `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"`
 	// The limits of the tenant. Hidden types and fields also count.
-	MaxTypes      int32 `protobuf:"varint,2,opt,name=max_types,json=maxTypes,proto3" json:"max_types,omitempty"`
-	MaxFields     int32 `protobuf:"varint,3,opt,name=max_fields,json=maxFields,proto3" json:"max_fields,omitempty"`
+	MaxTypes  int32 `protobuf:"varint,2,opt,name=max_types,json=maxTypes,proto3" json:"max_types,omitempty"`
+	MaxFields int32 `protobuf:"varint,3,opt,name=max_fields,json=maxFields,proto3" json:"max_fields,omitempty"`
+	// The limit of block types. They do not count for max_types.
+	MaxBlockTypes int32 `protobuf:"varint,4,opt,name=max_block_types,json=maxBlockTypes,proto3" json:"max_block_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListContentTypesResponse) Reset() {
 	*x = ListContentTypesResponse{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[21]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1750,7 +1824,7 @@ func (x *ListContentTypesResponse) String() string {
 func (*ListContentTypesResponse) ProtoMessage() {}
 
 func (x *ListContentTypesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[21]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1763,7 +1837,7 @@ func (x *ListContentTypesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContentTypesResponse.ProtoReflect.Descriptor instead.
 func (*ListContentTypesResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{21}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListContentTypesResponse) GetTypes() []*ContentType {
@@ -1787,6 +1861,13 @@ func (x *ListContentTypesResponse) GetMaxFields() int32 {
 	return 0
 }
 
+func (x *ListContentTypesResponse) GetMaxBlockTypes() int32 {
+	if x != nil {
+		return x.MaxBlockTypes
+	}
+	return 0
+}
+
 type PlanChangeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Change        *TypeChange            `protobuf:"bytes,1,opt,name=change,proto3" json:"change,omitempty"`
@@ -1796,7 +1877,7 @@ type PlanChangeRequest struct {
 
 func (x *PlanChangeRequest) Reset() {
 	*x = PlanChangeRequest{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[22]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1808,7 +1889,7 @@ func (x *PlanChangeRequest) String() string {
 func (*PlanChangeRequest) ProtoMessage() {}
 
 func (x *PlanChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[22]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1821,7 +1902,7 @@ func (x *PlanChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanChangeRequest.ProtoReflect.Descriptor instead.
 func (*PlanChangeRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{22}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PlanChangeRequest) GetChange() *TypeChange {
@@ -1840,7 +1921,7 @@ type PlanChangeResponse struct {
 
 func (x *PlanChangeResponse) Reset() {
 	*x = PlanChangeResponse{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[23]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1852,7 +1933,7 @@ func (x *PlanChangeResponse) String() string {
 func (*PlanChangeResponse) ProtoMessage() {}
 
 func (x *PlanChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[23]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1865,7 +1946,7 @@ func (x *PlanChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanChangeResponse.ProtoReflect.Descriptor instead.
 func (*PlanChangeResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{23}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PlanChangeResponse) GetPlan() *ChangePlan {
@@ -1889,7 +1970,7 @@ type ApplyChangeRequest struct {
 
 func (x *ApplyChangeRequest) Reset() {
 	*x = ApplyChangeRequest{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[24]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1901,7 +1982,7 @@ func (x *ApplyChangeRequest) String() string {
 func (*ApplyChangeRequest) ProtoMessage() {}
 
 func (x *ApplyChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[24]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1914,7 +1995,7 @@ func (x *ApplyChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyChangeRequest.ProtoReflect.Descriptor instead.
 func (*ApplyChangeRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{24}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ApplyChangeRequest) GetChange() *TypeChange {
@@ -1947,7 +2028,7 @@ type ApplyChangeResponse struct {
 
 func (x *ApplyChangeResponse) Reset() {
 	*x = ApplyChangeResponse{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[25]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1959,7 +2040,7 @@ func (x *ApplyChangeResponse) String() string {
 func (*ApplyChangeResponse) ProtoMessage() {}
 
 func (x *ApplyChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[25]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1972,7 +2053,7 @@ func (x *ApplyChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyChangeResponse.ProtoReflect.Descriptor instead.
 func (*ApplyChangeResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{25}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ApplyChangeResponse) GetType() *ContentType {
@@ -1994,7 +2075,7 @@ type FieldUse struct {
 
 func (x *FieldUse) Reset() {
 	*x = FieldUse{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[26]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2006,7 +2087,7 @@ func (x *FieldUse) String() string {
 func (*FieldUse) ProtoMessage() {}
 
 func (x *FieldUse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[26]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2019,7 +2100,7 @@ func (x *FieldUse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FieldUse.ProtoReflect.Descriptor instead.
 func (*FieldUse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{26}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *FieldUse) GetTypeName() string {
@@ -2059,7 +2140,7 @@ type PlanTypeDeletionRequest struct {
 
 func (x *PlanTypeDeletionRequest) Reset() {
 	*x = PlanTypeDeletionRequest{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[27]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2071,7 +2152,7 @@ func (x *PlanTypeDeletionRequest) String() string {
 func (*PlanTypeDeletionRequest) ProtoMessage() {}
 
 func (x *PlanTypeDeletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[27]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2084,7 +2165,7 @@ func (x *PlanTypeDeletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTypeDeletionRequest.ProtoReflect.Descriptor instead.
 func (*PlanTypeDeletionRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{27}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PlanTypeDeletionRequest) GetTypeId() string {
@@ -2095,10 +2176,12 @@ func (x *PlanTypeDeletionRequest) GetTypeId() string {
 }
 
 type PlanTypeDeletionResponse struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	EntryCount int64                  `protobuf:"varint,1,opt,name=entry_count,json=entryCount,proto3" json:"entry_count,omitempty"`
-	// Relation fields of other types that link to this type. The type cannot be
-	// deleted while there are any, also hidden ones.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// For a block type: the entries that have such a block in the draft or in the
+	// published version. The type cannot be deleted while there are any.
+	EntryCount int64 `protobuf:"varint,1,opt,name=entry_count,json=entryCount,proto3" json:"entry_count,omitempty"`
+	// Relation fields of other types that link to this type, or blocks fields that
+	// accept it. The type cannot be deleted while there are any, also hidden ones.
 	UsedBy        []*FieldUse `protobuf:"bytes,2,rep,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2106,7 +2189,7 @@ type PlanTypeDeletionResponse struct {
 
 func (x *PlanTypeDeletionResponse) Reset() {
 	*x = PlanTypeDeletionResponse{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[28]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2118,7 +2201,7 @@ func (x *PlanTypeDeletionResponse) String() string {
 func (*PlanTypeDeletionResponse) ProtoMessage() {}
 
 func (x *PlanTypeDeletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[28]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2131,7 +2214,7 @@ func (x *PlanTypeDeletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTypeDeletionResponse.ProtoReflect.Descriptor instead.
 func (*PlanTypeDeletionResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{28}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PlanTypeDeletionResponse) GetEntryCount() int64 {
@@ -2159,7 +2242,7 @@ type DeleteContentTypeRequest struct {
 
 func (x *DeleteContentTypeRequest) Reset() {
 	*x = DeleteContentTypeRequest{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[29]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2171,7 +2254,7 @@ func (x *DeleteContentTypeRequest) String() string {
 func (*DeleteContentTypeRequest) ProtoMessage() {}
 
 func (x *DeleteContentTypeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[29]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2184,7 +2267,7 @@ func (x *DeleteContentTypeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteContentTypeRequest.ProtoReflect.Descriptor instead.
 func (*DeleteContentTypeRequest) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{29}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *DeleteContentTypeRequest) GetTypeId() string {
@@ -2209,7 +2292,7 @@ type DeleteContentTypeResponse struct {
 
 func (x *DeleteContentTypeResponse) Reset() {
 	*x = DeleteContentTypeResponse{}
-	mi := &file_cmsy_v1_schema_proto_msgTypes[30]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2221,7 +2304,7 @@ func (x *DeleteContentTypeResponse) String() string {
 func (*DeleteContentTypeResponse) ProtoMessage() {}
 
 func (x *DeleteContentTypeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmsy_v1_schema_proto_msgTypes[30]
+	mi := &file_cmsy_v1_schema_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2234,7 +2317,7 @@ func (x *DeleteContentTypeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteContentTypeResponse.ProtoReflect.Descriptor instead.
 func (*DeleteContentTypeResponse) Descriptor() ([]byte, []int) {
-	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{30}
+	return file_cmsy_v1_schema_proto_rawDescGZIP(), []int{31}
 }
 
 var File_cmsy_v1_schema_proto protoreflect.FileDescriptor
@@ -2257,7 +2340,7 @@ const file_cmsy_v1_schema_proto_rawDesc = "" +
 	"\x06hidden\x18\b \x01(\bR\x06hidden\x121\n" +
 	"\x06fields\x18\t \x03(\v2\x0e.cmsy.v1.FieldB\t\xbaH\x06\x92\x01\x03\x10\xe8\aR\x06fields\x12#\n" +
 	"\brevision\x18\n" +
-	" \x01(\x03B\a\xbaH\x04\"\x02(\x00R\brevision\"\x88\a\n" +
+	" \x01(\x03B\a\xbaH\x04\"\x02(\x00R\brevision\"\xbb\a\n" +
 	"\x05Field\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x121\n" +
 	"\x04name\x18\x02 \x01(\tB\x1d\xbaH\x1ar\x182\x16^[a-z][a-z0-9_]{0,39}$R\x04name\x12+\n" +
@@ -2282,7 +2365,8 @@ const file_cmsy_v1_schema_proto_rawDesc = "" +
 	"\tdate_time\x18\x12 \x01(\v2\x19.cmsy.v1.DateTimeSettingsH\x00R\bdateTime\x121\n" +
 	"\x06select\x18\x13 \x01(\v2\x17.cmsy.v1.SelectSettingsH\x00R\x06select\x127\n" +
 	"\brelation\x18\x14 \x01(\v2\x19.cmsy.v1.RelationSettingsH\x00R\brelation\x12.\n" +
-	"\x05media\x18\x15 \x01(\v2\x16.cmsy.v1.MediaSettingsH\x00R\x05mediaB\x11\n" +
+	"\x05media\x18\x15 \x01(\v2\x16.cmsy.v1.MediaSettingsH\x00R\x05media\x121\n" +
+	"\x06blocks\x18\x16 \x01(\v2\x17.cmsy.v1.BlocksSettingsH\x00R\x06blocksB\x11\n" +
 	"\bsettings\x12\x05\xbaH\x02\b\x01\"\xac\x01\n" +
 	"\fTextSettings\x12)\n" +
 	"\n" +
@@ -2320,7 +2404,9 @@ const file_cmsy_v1_schema_proto_rawDesc = "" +
 	"\bmultiple\x18\x02 \x01(\bR\bmultiple\"j\n" +
 	"\rMediaSettings\x12\x1a\n" +
 	"\bmultiple\x18\x01 \x01(\bR\bmultiple\x12=\n" +
-	"\x05kinds\x18\x02 \x03(\x0e2\x12.cmsy.v1.AssetKindB\x13\xbaH\x10\x92\x01\r\x10\x04\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x05kinds\"\xe2\x01\n" +
+	"\x05kinds\x18\x02 \x03(\x0e2\x12.cmsy.v1.AssetKindB\x13\xbaH\x10\x92\x01\r\x10\x04\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x05kinds\"L\n" +
+	"\x0eBlocksSettings\x12:\n" +
+	"\x0eblock_type_ids\x18\x01 \x03(\tB\x14\xbaH\x11\x92\x01\x0e\b\x01\x10\xf4\x03\x18\x01\"\x05r\x03\xb0\x01\x01R\fblockTypeIds\"\xe2\x01\n" +
 	"\n" +
 	"ChangeStep\x12+\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x17.cmsy.v1.ChangeStepKindR\x04kind\x12\x1d\n" +
@@ -2351,12 +2437,13 @@ const file_cmsy_v1_schema_proto_rawDesc = "" +
 	"TypeChange\x120\n" +
 	"\x04type\x18\x01 \x01(\v2\x14.cmsy.v1.ContentTypeB\x06\xbaH\x03\xc8\x01\x01R\x04type\x12<\n" +
 	"\x10delete_field_ids\x18\x02 \x03(\tB\x12\xbaH\x0f\x92\x01\f\x10\xe8\a\x18\x01\"\x05r\x03\xb0\x01\x01R\x0edeleteFieldIds\"\x19\n" +
-	"\x17ListContentTypesRequest\"\x82\x01\n" +
+	"\x17ListContentTypesRequest\"\xaa\x01\n" +
 	"\x18ListContentTypesResponse\x12*\n" +
 	"\x05types\x18\x01 \x03(\v2\x14.cmsy.v1.ContentTypeR\x05types\x12\x1b\n" +
 	"\tmax_types\x18\x02 \x01(\x05R\bmaxTypes\x12\x1d\n" +
 	"\n" +
-	"max_fields\x18\x03 \x01(\x05R\tmaxFields\"H\n" +
+	"max_fields\x18\x03 \x01(\x05R\tmaxFields\x12&\n" +
+	"\x0fmax_block_types\x18\x04 \x01(\x05R\rmaxBlockTypes\"H\n" +
 	"\x11PlanChangeRequest\x123\n" +
 	"\x06change\x18\x01 \x01(\v2\x13.cmsy.v1.TypeChangeB\x06\xbaH\x03\xc8\x01\x01R\x06change\"=\n" +
 	"\x12PlanChangeResponse\x12'\n" +
@@ -2384,11 +2471,12 @@ const file_cmsy_v1_schema_proto_rawDesc = "" +
 	"\x18DeleteContentTypeRequest\x12!\n" +
 	"\atype_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06typeId\x12,\n" +
 	"\fconfirm_name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18(R\vconfirmName\"\x1b\n" +
-	"\x19DeleteContentTypeResponse*t\n" +
+	"\x19DeleteContentTypeResponse*\x91\x01\n" +
 	"\x0fContentTypeKind\x12!\n" +
 	"\x1dCONTENT_TYPE_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cCONTENT_TYPE_KIND_COLLECTION\x10\x01\x12\x1c\n" +
-	"\x18CONTENT_TYPE_KIND_SINGLE\x10\x02*U\n" +
+	"\x18CONTENT_TYPE_KIND_SINGLE\x10\x02\x12\x1b\n" +
+	"\x17CONTENT_TYPE_KIND_BLOCK\x10\x03*U\n" +
 	"\n" +
 	"TextFormat\x12\x1b\n" +
 	"\x17TEXT_FORMAT_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -2445,7 +2533,7 @@ func file_cmsy_v1_schema_proto_rawDescGZIP() []byte {
 }
 
 var file_cmsy_v1_schema_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_cmsy_v1_schema_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_cmsy_v1_schema_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_cmsy_v1_schema_proto_goTypes = []any{
 	(ContentTypeKind)(0),              // 0: cmsy.v1.ContentTypeKind
 	(TextFormat)(0),                   // 1: cmsy.v1.TextFormat
@@ -2466,23 +2554,24 @@ var file_cmsy_v1_schema_proto_goTypes = []any{
 	(*SelectSettings)(nil),            // 16: cmsy.v1.SelectSettings
 	(*RelationSettings)(nil),          // 17: cmsy.v1.RelationSettings
 	(*MediaSettings)(nil),             // 18: cmsy.v1.MediaSettings
-	(*ChangeStep)(nil),                // 19: cmsy.v1.ChangeStep
-	(*ProblemEntry)(nil),              // 20: cmsy.v1.ProblemEntry
-	(*ChangeProblem)(nil),             // 21: cmsy.v1.ChangeProblem
-	(*ChangePlan)(nil),                // 22: cmsy.v1.ChangePlan
-	(*TypeChange)(nil),                // 23: cmsy.v1.TypeChange
-	(*ListContentTypesRequest)(nil),   // 24: cmsy.v1.ListContentTypesRequest
-	(*ListContentTypesResponse)(nil),  // 25: cmsy.v1.ListContentTypesResponse
-	(*PlanChangeRequest)(nil),         // 26: cmsy.v1.PlanChangeRequest
-	(*PlanChangeResponse)(nil),        // 27: cmsy.v1.PlanChangeResponse
-	(*ApplyChangeRequest)(nil),        // 28: cmsy.v1.ApplyChangeRequest
-	(*ApplyChangeResponse)(nil),       // 29: cmsy.v1.ApplyChangeResponse
-	(*FieldUse)(nil),                  // 30: cmsy.v1.FieldUse
-	(*PlanTypeDeletionRequest)(nil),   // 31: cmsy.v1.PlanTypeDeletionRequest
-	(*PlanTypeDeletionResponse)(nil),  // 32: cmsy.v1.PlanTypeDeletionResponse
-	(*DeleteContentTypeRequest)(nil),  // 33: cmsy.v1.DeleteContentTypeRequest
-	(*DeleteContentTypeResponse)(nil), // 34: cmsy.v1.DeleteContentTypeResponse
-	(AssetKind)(0),                    // 35: cmsy.v1.AssetKind
+	(*BlocksSettings)(nil),            // 19: cmsy.v1.BlocksSettings
+	(*ChangeStep)(nil),                // 20: cmsy.v1.ChangeStep
+	(*ProblemEntry)(nil),              // 21: cmsy.v1.ProblemEntry
+	(*ChangeProblem)(nil),             // 22: cmsy.v1.ChangeProblem
+	(*ChangePlan)(nil),                // 23: cmsy.v1.ChangePlan
+	(*TypeChange)(nil),                // 24: cmsy.v1.TypeChange
+	(*ListContentTypesRequest)(nil),   // 25: cmsy.v1.ListContentTypesRequest
+	(*ListContentTypesResponse)(nil),  // 26: cmsy.v1.ListContentTypesResponse
+	(*PlanChangeRequest)(nil),         // 27: cmsy.v1.PlanChangeRequest
+	(*PlanChangeResponse)(nil),        // 28: cmsy.v1.PlanChangeResponse
+	(*ApplyChangeRequest)(nil),        // 29: cmsy.v1.ApplyChangeRequest
+	(*ApplyChangeResponse)(nil),       // 30: cmsy.v1.ApplyChangeResponse
+	(*FieldUse)(nil),                  // 31: cmsy.v1.FieldUse
+	(*PlanTypeDeletionRequest)(nil),   // 32: cmsy.v1.PlanTypeDeletionRequest
+	(*PlanTypeDeletionResponse)(nil),  // 33: cmsy.v1.PlanTypeDeletionResponse
+	(*DeleteContentTypeRequest)(nil),  // 34: cmsy.v1.DeleteContentTypeRequest
+	(*DeleteContentTypeResponse)(nil), // 35: cmsy.v1.DeleteContentTypeResponse
+	(AssetKind)(0),                    // 36: cmsy.v1.AssetKind
 }
 var file_cmsy_v1_schema_proto_depIdxs = []int32{
 	0,  // 0: cmsy.v1.ContentType.kind:type_name -> cmsy.v1.ContentTypeKind
@@ -2499,36 +2588,37 @@ var file_cmsy_v1_schema_proto_depIdxs = []int32{
 	16, // 11: cmsy.v1.Field.select:type_name -> cmsy.v1.SelectSettings
 	17, // 12: cmsy.v1.Field.relation:type_name -> cmsy.v1.RelationSettings
 	18, // 13: cmsy.v1.Field.media:type_name -> cmsy.v1.MediaSettings
-	1,  // 14: cmsy.v1.TextSettings.format:type_name -> cmsy.v1.TextFormat
-	15, // 15: cmsy.v1.SelectSettings.options:type_name -> cmsy.v1.SelectOption
-	35, // 16: cmsy.v1.MediaSettings.kinds:type_name -> cmsy.v1.AssetKind
-	2,  // 17: cmsy.v1.ChangeStep.kind:type_name -> cmsy.v1.ChangeStepKind
-	3,  // 18: cmsy.v1.ChangeProblem.kind:type_name -> cmsy.v1.ChangeProblemKind
-	20, // 19: cmsy.v1.ChangeProblem.entries:type_name -> cmsy.v1.ProblemEntry
-	19, // 20: cmsy.v1.ChangePlan.steps:type_name -> cmsy.v1.ChangeStep
-	21, // 21: cmsy.v1.ChangePlan.problems:type_name -> cmsy.v1.ChangeProblem
-	4,  // 22: cmsy.v1.TypeChange.type:type_name -> cmsy.v1.ContentType
-	4,  // 23: cmsy.v1.ListContentTypesResponse.types:type_name -> cmsy.v1.ContentType
-	23, // 24: cmsy.v1.PlanChangeRequest.change:type_name -> cmsy.v1.TypeChange
-	22, // 25: cmsy.v1.PlanChangeResponse.plan:type_name -> cmsy.v1.ChangePlan
-	23, // 26: cmsy.v1.ApplyChangeRequest.change:type_name -> cmsy.v1.TypeChange
-	4,  // 27: cmsy.v1.ApplyChangeResponse.type:type_name -> cmsy.v1.ContentType
-	30, // 28: cmsy.v1.PlanTypeDeletionResponse.used_by:type_name -> cmsy.v1.FieldUse
-	24, // 29: cmsy.v1.SchemaService.ListContentTypes:input_type -> cmsy.v1.ListContentTypesRequest
-	26, // 30: cmsy.v1.SchemaService.PlanChange:input_type -> cmsy.v1.PlanChangeRequest
-	28, // 31: cmsy.v1.SchemaService.ApplyChange:input_type -> cmsy.v1.ApplyChangeRequest
-	31, // 32: cmsy.v1.SchemaService.PlanTypeDeletion:input_type -> cmsy.v1.PlanTypeDeletionRequest
-	33, // 33: cmsy.v1.SchemaService.DeleteContentType:input_type -> cmsy.v1.DeleteContentTypeRequest
-	25, // 34: cmsy.v1.SchemaService.ListContentTypes:output_type -> cmsy.v1.ListContentTypesResponse
-	27, // 35: cmsy.v1.SchemaService.PlanChange:output_type -> cmsy.v1.PlanChangeResponse
-	29, // 36: cmsy.v1.SchemaService.ApplyChange:output_type -> cmsy.v1.ApplyChangeResponse
-	32, // 37: cmsy.v1.SchemaService.PlanTypeDeletion:output_type -> cmsy.v1.PlanTypeDeletionResponse
-	34, // 38: cmsy.v1.SchemaService.DeleteContentType:output_type -> cmsy.v1.DeleteContentTypeResponse
-	34, // [34:39] is the sub-list for method output_type
-	29, // [29:34] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	19, // 14: cmsy.v1.Field.blocks:type_name -> cmsy.v1.BlocksSettings
+	1,  // 15: cmsy.v1.TextSettings.format:type_name -> cmsy.v1.TextFormat
+	15, // 16: cmsy.v1.SelectSettings.options:type_name -> cmsy.v1.SelectOption
+	36, // 17: cmsy.v1.MediaSettings.kinds:type_name -> cmsy.v1.AssetKind
+	2,  // 18: cmsy.v1.ChangeStep.kind:type_name -> cmsy.v1.ChangeStepKind
+	3,  // 19: cmsy.v1.ChangeProblem.kind:type_name -> cmsy.v1.ChangeProblemKind
+	21, // 20: cmsy.v1.ChangeProblem.entries:type_name -> cmsy.v1.ProblemEntry
+	20, // 21: cmsy.v1.ChangePlan.steps:type_name -> cmsy.v1.ChangeStep
+	22, // 22: cmsy.v1.ChangePlan.problems:type_name -> cmsy.v1.ChangeProblem
+	4,  // 23: cmsy.v1.TypeChange.type:type_name -> cmsy.v1.ContentType
+	4,  // 24: cmsy.v1.ListContentTypesResponse.types:type_name -> cmsy.v1.ContentType
+	24, // 25: cmsy.v1.PlanChangeRequest.change:type_name -> cmsy.v1.TypeChange
+	23, // 26: cmsy.v1.PlanChangeResponse.plan:type_name -> cmsy.v1.ChangePlan
+	24, // 27: cmsy.v1.ApplyChangeRequest.change:type_name -> cmsy.v1.TypeChange
+	4,  // 28: cmsy.v1.ApplyChangeResponse.type:type_name -> cmsy.v1.ContentType
+	31, // 29: cmsy.v1.PlanTypeDeletionResponse.used_by:type_name -> cmsy.v1.FieldUse
+	25, // 30: cmsy.v1.SchemaService.ListContentTypes:input_type -> cmsy.v1.ListContentTypesRequest
+	27, // 31: cmsy.v1.SchemaService.PlanChange:input_type -> cmsy.v1.PlanChangeRequest
+	29, // 32: cmsy.v1.SchemaService.ApplyChange:input_type -> cmsy.v1.ApplyChangeRequest
+	32, // 33: cmsy.v1.SchemaService.PlanTypeDeletion:input_type -> cmsy.v1.PlanTypeDeletionRequest
+	34, // 34: cmsy.v1.SchemaService.DeleteContentType:input_type -> cmsy.v1.DeleteContentTypeRequest
+	26, // 35: cmsy.v1.SchemaService.ListContentTypes:output_type -> cmsy.v1.ListContentTypesResponse
+	28, // 36: cmsy.v1.SchemaService.PlanChange:output_type -> cmsy.v1.PlanChangeResponse
+	30, // 37: cmsy.v1.SchemaService.ApplyChange:output_type -> cmsy.v1.ApplyChangeResponse
+	33, // 38: cmsy.v1.SchemaService.PlanTypeDeletion:output_type -> cmsy.v1.PlanTypeDeletionResponse
+	35, // 39: cmsy.v1.SchemaService.DeleteContentType:output_type -> cmsy.v1.DeleteContentTypeResponse
+	35, // [35:40] is the sub-list for method output_type
+	30, // [30:35] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_cmsy_v1_schema_proto_init() }
@@ -2551,6 +2641,7 @@ func file_cmsy_v1_schema_proto_init() {
 		(*Field_Select)(nil),
 		(*Field_Relation)(nil),
 		(*Field_Media)(nil),
+		(*Field_Blocks)(nil),
 	}
 	file_cmsy_v1_schema_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
@@ -2559,7 +2650,7 @@ func file_cmsy_v1_schema_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cmsy_v1_schema_proto_rawDesc), len(file_cmsy_v1_schema_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

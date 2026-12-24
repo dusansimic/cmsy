@@ -148,8 +148,6 @@ func (e *env) edit(name string, fn func(t *schema.ContentType)) schema.Change {
 }
 
 // remove makes the change that deletes hidden fields.
-//
-//nolint:unparam // A call reads better with the name of the type, as for edit.
 func (e *env) remove(name string, fields ...string) schema.Change {
 	e.t.Helper()
 	current := e.typ(name)

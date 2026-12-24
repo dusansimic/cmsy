@@ -129,6 +129,9 @@ func (e Engine) UpdateLocale(
 			return db.SchemaEvent{}, defaultLocale(code, "the default language cannot be hidden")
 		}
 		locale, err = q.UpdateLocale(ctx, next)
+		if err == nil && current.Hidden && !next.Hidden {
+			err = markShownLocale(ctx, tx, code)
+		}
 		return localeEvent("locale.changed", locale), err
 	})
 	return locale, err

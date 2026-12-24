@@ -1,5 +1,6 @@
 // Where assets are used: the media columns of the content types and the table
-// links, in drafts and published versions, also in hidden fields and types.
+// links, which also has the pictures of rich texts and blocks, in drafts and
+// published versions, also in hidden fields and types.
 
 package media
 
@@ -29,9 +30,14 @@ const (
 // query. match is the condition on the column with the asset.
 func usedBy(types []schema.ContentType, match string) string {
 	condition := func(column string) string { return column + " " + match }
-	parts := []string{"SELECT target_asset AS asset_id, source_id AS doc_id, field_id, state FROM links WHERE " +
-		condition("target_asset")}
+	// For a picture inside a block, the field is the blocks field of the entry.
+	parts := []string{"SELECT target_asset AS asset_id, source_id AS doc_id, " +
+		"coalesce(blocks_field_id, field_id) AS field_id, state FROM links WHERE " + condition("target_asset")}
 	for _, t := range types {
+		// A block type has no table.
+		if t.Kind == schema.Block {
+			continue
+		}
 		for _, f := range t.Fields {
 			if f.Kind != schema.Media || f.Linked() {
 				continue

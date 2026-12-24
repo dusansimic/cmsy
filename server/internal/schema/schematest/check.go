@@ -133,8 +133,10 @@ func Check(ctx context.Context, tx pgx.Tx) error {
 	var failures []error
 	want := map[string]table{}
 	for _, t := range types {
-		for name, tb := range expected(t) {
-			want[name] = tb
+		if t.Kind != schema.Block {
+			for name, tb := range expected(t) {
+				want[name] = tb
+			}
 		}
 		if t.TitleField != uuid.Nil() {
 			if f, ok := t.Field(t.TitleField); !ok || f.Kind != schema.Text || f.Hidden {
@@ -181,9 +183,20 @@ func Check(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 
-	// Links belong to a field with many targets, and have a language only
-	// for a translated field. A published entry has a language.
+	if err := checkBlockTypes(types); err != nil {
+		failures = append(failures, err)
+	}
+
+	// Links belong to a field with many targets, to a rich text or to a blocks
+	// field, and have a language only for a translated field. A published entry
+	// has a language.
 	for _, t := range types {
+		if t.Kind == schema.Block {
+			continue
+		}
+		if err := checkReferences(ctx, tx, types, t); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", t.Name, err))
+		}
 		if _, err := ReadEntries(ctx, tx, t); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", t.Name, err))
 			continue

@@ -26,8 +26,9 @@ const (
 	maxPattern     = 200
 	maxOptions     = 200
 	maxOptionValue = 100
-	// maxFieldsPerRequest is also in the proto file.
+	// maxFieldsPerRequest and maxBlockTypeIDs are also in the proto file.
 	maxFieldsPerRequest = 1000
+	maxBlockTypeIDs     = 500
 )
 
 var (
@@ -106,7 +107,7 @@ func validate(change Change, types []ContentType, limits db.Limits) (current *Co
 		return nil, next, invalid("too many fields")
 	}
 	switch req.Kind {
-	case Collection, Single:
+	case Collection, Single, Block:
 	default:
 		return nil, next, invalid("the kind of the content type is wrong")
 	}
@@ -130,8 +131,8 @@ func validate(change Change, types []ContentType, limits db.Limits) (current *Co
 		if len(change.DeleteFields) > 0 {
 			return nil, next, invalid("a new content type has no field to delete")
 		}
-		if len(types) >= int(limits.ContentTypes) {
-			return nil, next, limitReached(req.Name, "the tenant has the maximum number of content types")
+		if err := typeFits(req, types, limits); err != nil {
+			return nil, next, err
 		}
 	}
 
@@ -146,6 +147,9 @@ func validate(change Change, types []ContentType, limits db.Limits) (current *Co
 	}
 	if !validText(req.PreviewURL, 0, maxPreviewURL) || !previewPattern.MatchString(req.PreviewURL) {
 		return nil, next, invalid("the preview address is not an http or https address")
+	}
+	if req.Kind == Block && (req.PreviewURL != "" || req.Public) {
+		return nil, next, invalid("a block type has no preview address and cannot be public")
 	}
 
 	next = req
@@ -168,6 +172,9 @@ func validate(change Change, types []ContentType, limits db.Limits) (current *Co
 		return nil, next, limitReached(req.Name, "the content type has the maximum number of fields")
 	}
 	if err := resolveNames(req, &next); err != nil {
+		return nil, next, err
+	}
+	if err := checkBlockFields(next, types); err != nil {
 		return nil, next, err
 	}
 	return current, next, nil
@@ -210,6 +217,9 @@ func validateFields(change Change, current *ContentType, next ContentType, types
 			return nil, err
 		}
 		f.Settings = settings
+		if next.Kind == Block && (f.Translated || f.IsUnique()) {
+			return nil, invalid("the field %q: a field of a block type cannot be translated, unique or a slug", f.Name)
+		}
 
 		if f.ID == uuid.Nil() {
 			if err := checkNewField(f, next, types); err != nil {
@@ -222,7 +232,7 @@ func validateFields(change Change, current *ContentType, next ContentType, types
 				return nil, invalid("the ID of the field %q is wrong", f.Name)
 			}
 			kept[f.ID] = true
-			if err := checkKindChange(before, f); err != nil {
+			if err := checkKindChange(before, f, next.Kind == Block); err != nil {
 				return nil, err
 			}
 		}
@@ -290,6 +300,18 @@ func checkSettings(f Field) (Settings, error) {
 			if slices.Contains(in.Kinds, kind) {
 				out.Kinds = append(out.Kinds, kind)
 			}
+		}
+	case Blocks:
+		out.BlockTypes = in.BlockTypes
+		seen := map[uuid.UUID]bool{}
+		for _, id := range in.BlockTypes {
+			if seen[id] {
+				return out, invalid("the field %q has a block type two times", f.Name)
+			}
+			seen[id] = true
+		}
+		if len(in.BlockTypes) == 0 || len(in.BlockTypes) > maxBlockTypeIDs {
+			return out, invalid("the field %q needs from 1 to %d block types", f.Name, maxBlockTypeIDs)
 		}
 	case Relation:
 		out.Target, out.Multiple = in.Target, in.Multiple
@@ -361,6 +383,9 @@ func checkNewField(f Field, next ContentType, types []ContentType) error {
 	if i < 0 {
 		return invalid("the field %q: the target type does not exist", f.Name)
 	}
+	if types[i].Kind == Block {
+		return invalid("the field %q cannot link to a block type", f.Name)
+	}
 	hidden := types[i].Hidden
 	if types[i].ID == next.ID {
 		hidden = next.Hidden
@@ -371,14 +396,19 @@ func checkNewField(f Field, next ContentType, types []ContentType) error {
 	return nil
 }
 
-// checkKindChange permits only the changes that keep all values.
-func checkKindChange(before, after Field) error {
+// checkKindChange permits only the changes that keep all values. inBlock tells
+// that the field is of a block type. Its values are JSON, which the change does
+// not touch.
+func checkKindChange(before, after Field, inBlock bool) error {
 	switch {
 	case before.Kind == after.Kind:
 	case before.Kind == Integer && after.Kind == Decimal:
 	case before.Kind == Text && after.Kind == LongText:
 	default:
 		return notPossible(before.Name, "the kind of the field cannot change like this, make a new field")
+	}
+	if inBlock && before.Kind == Select && before.Settings.Multiple != after.Settings.Multiple {
+		return notPossible(before.Name, "a field of a block type cannot change between one value and many")
 	}
 	if before.Kind == Select && before.Settings.Multiple && !after.Settings.Multiple {
 		return notPossible(before.Name, "a field with many values cannot change back to one value")
@@ -416,6 +446,104 @@ func resolveNames(req ContentType, next *ContentType) error {
 			return invalid("the field %q: the source field must be a field of the kind text", f.Name)
 		}
 		next.Fields[i].Settings.SourceField, next.Fields[i].Settings.SourceName = source.ID, ""
+	}
+	return nil
+}
+
+// typeFits checks the limit of types for a new type. Block types have their own
+// limit.
+func typeFits(req ContentType, types []ContentType, limits db.Limits) error {
+	count := 0
+	for _, t := range types {
+		if (t.Kind == Block) == (req.Kind == Block) {
+			count++
+		}
+	}
+	switch {
+	case req.Kind == Block && count >= int(limits.BlockTypes):
+		return limitReached(req.Name, "the tenant has the maximum number of block types")
+	case req.Kind != Block && count >= int(limits.ContentTypes):
+		return limitReached(req.Name, "the tenant has the maximum number of content types")
+	}
+	return nil
+}
+
+// checkBlockFields checks the blocks fields of the next type: they accept block
+// types, and no chain of blocks is longer than MaxBlockDepth. Hidden fields and
+// types count, because they can be shown again. The other types are valid, so
+// each new problem goes through a field of the next type.
+func checkBlockFields(next ContentType, types []ContentType) error {
+	blockTypes := map[uuid.UUID]ContentType{}
+	for _, t := range types {
+		if t.Kind == Block {
+			blockTypes[t.ID] = t
+		}
+	}
+	if next.Kind == Block {
+		blockTypes[next.ID] = next
+	}
+	// A loop makes a chain too long: a type that the walk is in counts as too
+	// deep. The maps also keep the walks short for many types.
+	const tooDeep = MaxBlockDepth + 1
+	// walk gives the longest chain from a type to the types that next lists.
+	walk := func(next func(id uuid.UUID) []uuid.UUID) func(uuid.UUID) int {
+		found := map[uuid.UUID]int{}
+		var from func(id uuid.UUID) int
+		from = func(id uuid.UUID) int {
+			if levels, ok := found[id]; ok {
+				return levels
+			}
+			found[id] = tooDeep
+			levels := 0
+			for _, other := range next(id) {
+				levels = max(levels, min(tooDeep, 1+from(other)))
+			}
+			found[id] = levels
+			return levels
+		}
+		return from
+	}
+	// accepted are the block types that a block of the type can have inside.
+	accepted := func(id uuid.UUID) []uuid.UUID {
+		var out []uuid.UUID
+		for _, f := range blockTypes[id].Fields {
+			if f.Kind == Blocks {
+				out = append(out, f.Settings.BlockTypes...)
+			}
+		}
+		return out
+	}
+	// around are the block types that accept a block of the type.
+	around := func(id uuid.UUID) []uuid.UUID {
+		var out []uuid.UUID
+		for _, t := range blockTypes {
+			if slices.ContainsFunc(t.Fields, func(f Field) bool { return f.Kind == Blocks && f.AcceptsBlock(id) }) {
+				out = append(out, t.ID)
+			}
+		}
+		return out
+	}
+	// below is the number of levels of blocks inside a block, above the number
+	// of blocks around it.
+	below, above := walk(accepted), walk(around)
+
+	outer := 0
+	if next.Kind == Block {
+		outer = above(next.ID)
+	}
+	for _, f := range next.Fields {
+		if f.Kind != Blocks {
+			continue
+		}
+		for _, id := range f.Settings.BlockTypes {
+			if _, ok := blockTypes[id]; !ok {
+				return invalid("the field %q: a block type does not exist", f.Name)
+			}
+			// A block type as the field's type adds its own level.
+			if next.Kind == Block && outer+1+below(id) > MaxBlockDepth {
+				return notPossible(f.Name, "blocks can have only one level of blocks inside them")
+			}
+		}
 	}
 	return nil
 }

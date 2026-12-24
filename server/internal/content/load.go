@@ -4,7 +4,6 @@ package content
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"uuid"
 
@@ -51,6 +50,9 @@ func (w *work) load(
 		if err != nil {
 			return nil, err
 		}
+	}
+	for s, v := range out {
+		out[s] = w.pruneVersion(t, v, shown)
 	}
 	return out, w.loadLinks(ctx, t, id, names, out)
 }
@@ -118,7 +120,7 @@ func (w *work) loadLinks(
 	}
 	ds := postgres.From("links").
 		Select("state", "field_id", goqu.COALESCE(goqu.C("locale"), ""), goqu.COALESCE(goqu.C("target_id"), goqu.C("target_asset"))).
-		Where(goqu.C("source_id").Eq(id), goqu.C("state").In(states)).
+		Where(goqu.C("source_id").Eq(id), goqu.C("state").In(states), goqu.C("blocks_field_id").IsNull()).
 		Order(goqu.C("state").Asc(), goqu.C("field_id").Asc(), goqu.C("locale").Asc(), goqu.C("position").Asc())
 	_, err := collect(ctx, w.tx, ds, func(row pgx.CollectableRow) (struct{}, error) {
 		var (
@@ -147,65 +149,51 @@ func (w *work) loadLinks(
 	return err
 }
 
-// targets gives the entries that the values link to, by the ID of their type.
-func targets(t schema.ContentType, versions ...*version) map[uuid.UUID][]uuid.UUID {
-	out := map[uuid.UUID][]uuid.UUID{}
-	add := func(f schema.Field, value any) {
-		list, ok := value.([]any)
-		if !ok {
-			list = []any{value}
-		}
-		for _, item := range list {
-			text, ok := item.(string)
-			if !ok {
-				continue
-			}
-			id, err := uuid.Parse(text)
-			if err == nil && !slices.Contains(out[f.Settings.Target], id) {
-				out[f.Settings.Target] = append(out[f.Settings.Target], id)
-			}
-		}
-	}
+// referencesOf gives the links of the visible fields of the versions.
+func (c *catalog) referencesOf(t schema.ContentType, versions ...*version) []reference {
+	var out []reference
 	for _, v := range versions {
 		if v == nil {
 			continue
 		}
 		for _, f := range t.Fields {
-			if f.Kind != schema.Relation || f.Hidden {
+			if f.Hidden {
 				continue
 			}
-			add(f, v.shared[f.ID])
+			out = append(out, c.references(f, v.shared[f.ID])...)
 			for _, locale := range v.locales {
-				add(f, locale[f.ID])
+				out = append(out, c.references(f, locale[f.ID])...)
 			}
 		}
 	}
 	return out
 }
 
-// assetIDs gives the assets that the values have, each one time.
-func assetIDs(t schema.ContentType, versions ...*version) []uuid.UUID {
-	var out []uuid.UUID
-	for _, v := range versions {
-		if v == nil {
+// targets gives the entries that the values link to, by the ID of their type.
+func (c *catalog) targets(t schema.ContentType, versions ...*version) map[uuid.UUID][]uuid.UUID {
+	out := map[uuid.UUID][]uuid.UUID{}
+	for _, r := range c.referencesOf(t, versions...) {
+		if r.asset {
 			continue
 		}
-		for _, f := range t.Fields {
-			if f.Kind != schema.Media || f.Hidden {
-				continue
-			}
-			for _, row := range append(slices.Collect(maps.Values(v.locales)), v.shared) {
-				for _, id := range idsOf(row[f.ID]) {
-					if !slices.Contains(out, id) {
-						out = append(out, id)
-					}
-				}
-			}
+		if to := r.field.Settings.Target; !slices.Contains(out[to], r.target) {
+			out[to] = append(out[to], r.target)
+		}
+	}
+	return out
+}
+
+// assetIDs gives the assets that the values have, each one time.
+func (c *catalog) assetIDs(t schema.ContentType, versions ...*version) []uuid.UUID {
+	var out []uuid.UUID
+	for _, r := range c.referencesOf(t, versions...) {
+		if r.asset {
+			out = append(out, r.target)
 		}
 	}
 	// The values of the languages have no order.
 	slices.SortFunc(out, uuid.UUID.Compare)
-	return out
+	return slices.Compact(out)
 }
 
 // idsOf reads the ID or the list of IDs of a JSON value.

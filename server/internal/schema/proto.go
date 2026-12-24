@@ -10,6 +10,7 @@ import (
 var typeKinds = map[cmsyv1.ContentTypeKind]TypeKind{
 	cmsyv1.ContentTypeKind_CONTENT_TYPE_KIND_COLLECTION: Collection,
 	cmsyv1.ContentTypeKind_CONTENT_TYPE_KIND_SINGLE:     Single,
+	cmsyv1.ContentTypeKind_CONTENT_TYPE_KIND_BLOCK:      Block,
 }
 
 var textFormats = map[cmsyv1.TextFormat]string{
@@ -112,6 +113,15 @@ func fieldFromProto(in *cmsyv1.Field) (Field, error) {
 			// An unknown value gives an empty kind, which the check refuses.
 			s.Kinds = append(s.Kinds, AssetKinds[kind])
 		}
+	case *cmsyv1.Field_Blocks:
+		f.Kind = Blocks
+		for _, text := range v.Blocks.GetBlockTypeIds() {
+			id, err := uuid.Parse(text)
+			if err != nil {
+				return f, rpcerr.Invalid("an ID is wrong")
+			}
+			s.BlockTypes = append(s.BlockTypes, id)
+		}
 	case *cmsyv1.Field_Relation:
 		f.Kind = Relation
 		s.Multiple = v.Relation.GetMultiple()
@@ -185,6 +195,12 @@ func fieldToProto(id uuid.UUID, f Field) *cmsyv1.Field {
 			media.Kinds = append(media.Kinds, AssetKindToProto(kind))
 		}
 		out.Settings = &cmsyv1.Field_Media{Media: media}
+	case Blocks:
+		ids := make([]string, len(s.BlockTypes))
+		for i, id := range s.BlockTypes {
+			ids[i] = id.String()
+		}
+		out.Settings = &cmsyv1.Field_Blocks{Blocks: &cmsyv1.BlocksSettings{BlockTypeIds: ids}}
 	case Relation:
 		out.Settings = &cmsyv1.Field_Relation{Relation: &cmsyv1.RelationSettings{
 			TargetTypeId: s.Target.String(), Multiple: s.Multiple,

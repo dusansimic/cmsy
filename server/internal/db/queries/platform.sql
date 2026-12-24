@@ -59,7 +59,8 @@ LIMIT @page_size;
 SELECT * FROM platform.tenants WHERE key = $1;
 
 -- name: SetTenantLimits :one
-UPDATE platform.tenants SET max_content_types = @max_content_types, max_fields = @max_fields
+UPDATE platform.tenants SET max_content_types = @max_content_types, max_fields = @max_fields,
+    max_block_types = @max_block_types
 WHERE id = @id RETURNING *;
 
 -- name: LockTenantSchema :one
@@ -71,7 +72,7 @@ SELECT * FROM platform.tenants WHERE id = $1 AND key = $2 FOR NO KEY UPDATE;
 UPDATE platform.tenants SET schema_version = schema_version + 1 WHERE id = $1;
 
 -- name: GetTenantLimits :one
-SELECT max_content_types, max_fields FROM platform.tenants WHERE id = $1;
+SELECT max_content_types, max_fields, max_block_types FROM platform.tenants WHERE id = $1;
 
 -- name: CountTenantTables :one
 SELECT count(*) FROM pg_catalog.pg_class c

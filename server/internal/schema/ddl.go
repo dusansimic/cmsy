@@ -57,7 +57,7 @@ func columnOf(f Field) (column, bool) {
 		if f.Settings.Multiple {
 			c.sqlType, c.empty = "text[]", "'{}'"
 		}
-	case RichText:
+	case RichText, Blocks:
 		c.sqlType = "jsonb"
 	case Integer:
 		c.sqlType = "bigint"
@@ -361,24 +361,30 @@ func turnsTranslationOn(current, next ContentType) bool {
 	return false
 }
 
+// ofField is the condition on links for the rows of the value of the field
+// @field of an entry. For a blocks field, these are the rows of its blocks.
+const ofField = "(field_id = @field AND blocks_field_id IS NULL OR blocks_field_id = @field)"
+
 // moveLinks changes the links of the fields whose translation changes.
 func (d *ddl) moveLinks(current, next ContentType, lang, locale string) {
 	for _, f := range next.Fields {
 		before, ok := current.Field(f.ID)
-		if !ok || !f.Linked() || before.Translated == f.Translated {
+		if !ok || !f.Linked() && !f.HasReferences() || before.Translated == f.Translated {
 			continue
 		}
 		if f.Translated {
 			args := pgx.NamedArgs{"field": f.ID}
-			d.with(args, `INSERT INTO links (source_id, state, field_id, locale, position, target_id, target_asset)
-	SELECT k.source_id, k.state, k.field_id, l.locale, k.position, k.target_id, k.target_asset
+			d.with(args, `INSERT INTO links
+	(source_id, state, field_id, locale, position, target_id, target_asset, block_id, blocks_field_id)
+	SELECT k.source_id, k.state, k.field_id, l.locale, k.position, k.target_id, k.target_asset,
+		k.block_id, k.blocks_field_id
 	FROM links k JOIN %s l ON l.doc_id = k.source_id AND l.state = k.state
-	WHERE k.field_id = @field AND k.locale IS NULL`, lang)
-			d.with(args, "DELETE FROM links WHERE field_id = @field AND locale IS NULL")
+	WHERE %s AND k.locale IS NULL`, lang, ofField)
+			d.with(args, "DELETE FROM links WHERE %s AND locale IS NULL", ofField)
 		} else {
 			args := pgx.NamedArgs{"field": f.ID, "locale": locale}
-			d.with(args, "DELETE FROM links WHERE field_id = @field AND locale IS DISTINCT FROM @locale")
-			d.with(args, "UPDATE links SET locale = NULL WHERE field_id = @field")
+			d.with(args, "DELETE FROM links WHERE %s AND locale IS DISTINCT FROM @locale", ofField)
+			d.with(args, "UPDATE links SET locale = NULL WHERE %s", ofField)
 		}
 	}
 }

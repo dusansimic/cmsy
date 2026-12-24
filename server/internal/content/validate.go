@@ -30,37 +30,75 @@ func fieldError(
 }
 
 // validate gives what stops the publishing of the version: the shared fields,
-// and the translated fields of the locales. The unique fields need the
-// database, see duplicates.
-func validate(t schema.ContentType, v *version, locales []string) []*cmsyv1.FieldError {
+// and the translated fields of the locales, with all values inside blocks. v is
+// the draft as it goes to the website. The unique fields need the database, see
+// duplicates.
+func (c *catalog) validate(t schema.ContentType, v *version, locales []string) []*cmsyv1.FieldError {
 	var out []*cmsyv1.FieldError
-	check := func(fields []schema.Field, locale string, row values) {
-		for _, f := range fields {
-			value, ok := row[f.ID]
-			if !ok {
-				if f.IsRequired() {
-					out = append(out, fieldError(f, locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_REQUIRED, ""))
-				}
-				continue
+	// root is the blocks field of the entry for a value inside a block, and
+	// block is that block.
+	var check func(f schema.Field, value any, ok bool, locale string, root, block uuid.UUID)
+	report := func(f schema.Field, locale string, root, block uuid.UUID, p problem) {
+		e := fieldError(f, locale, p.kind, p.limit)
+		inBlock(e, root, block)
+		out = append(out, e)
+	}
+	check = func(f schema.Field, value any, ok bool, locale string, root, block uuid.UUID) {
+		switch {
+		case !ok:
+			if f.IsRequired() {
+				report(f, locale, root, block, problem{kind: cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_REQUIRED})
 			}
+		case f.Kind != schema.Blocks:
 			if p := checkValue(f, value); p != nil {
-				out = append(out, fieldError(f, locale, p.kind, p.limit))
+				report(f, locale, root, block, *p)
+			}
+		default:
+			if root == uuid.Nil() {
+				root = f.ID
+			}
+			for _, b := range blocksOf(value) {
+				if !f.AcceptsBlock(b.typ) {
+					report(f, locale, root, b.id, problem{kind: cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_BLOCK_TYPE})
+				}
+				bt, _ := c.blockType(b.typ)
+				for _, inner := range bt.Fields {
+					if !inner.Hidden {
+						value, ok := b.data[inner.ID.String()]
+						check(inner, value, ok, locale, root, b.id)
+					}
+				}
 			}
 		}
 	}
-	check(visibleFields(t, false), "", v.shared)
+	row := func(fields []schema.Field, locale string, row values) {
+		for _, f := range fields {
+			value, ok := row[f.ID]
+			check(f, value, ok, locale, uuid.Nil(), uuid.Nil())
+		}
+	}
+	row(visibleFields(t, false), "", v.shared)
 	for _, locale := range locales {
-		check(visibleFields(t, true), locale, v.locales[locale])
+		row(visibleFields(t, true), locale, v.locales[locale])
 	}
 	return out
 }
 
+// inBlock adds the place of a value inside a block to its error. A value outside
+// blocks has the nil block.
+func inBlock(e *cmsyv1.FieldError, root, block uuid.UUID) {
+	if block != uuid.Nil() {
+		e.BlockId, e.BlocksFieldId = block.String(), root.String()
+	}
+}
+
 // wrongAssets finds the files of a kind that their field does not accept, in
-// the shared fields and in the translated fields of the locales.
+// the shared fields and in the translated fields of the locales, with all
+// values inside blocks. A picture of a rich text must be an image.
 func (w *work) wrongAssets(
 	ctx context.Context, t schema.ContentType, v *version, locales []string,
 ) ([]*cmsyv1.FieldError, error) {
-	ids := assetIDs(t, v)
+	ids := w.assetIDs(t, v)
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -73,17 +111,28 @@ func (w *work) wrongAssets(
 		kinds[r.ID] = schema.AssetKind(r.Kind)
 	}
 	var out []*cmsyv1.FieldError
+	// A picture can be two times in one text.
+	type place struct {
+		locale              string
+		field, block, asset uuid.UUID
+	}
+	seen := map[place]bool{}
 	check := func(fields []schema.Field, locale string, row values) {
 		for _, f := range fields {
-			if f.Kind != schema.Media {
-				continue
-			}
-			for _, id := range idsOf(row[f.ID]) {
-				if !f.Accepts(kinds[id]) {
-					e := fieldError(f, locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_ASSET_KIND, "")
-					e.EntryId = id.String()
-					out = append(out, e)
+			for _, r := range w.references(f, row[f.ID]) {
+				at := place{locale: locale, field: r.field.ID, block: r.block, asset: r.target}
+				fits := r.field.Accepts(kinds[r.target])
+				if r.field.Kind == schema.RichText {
+					fits = kinds[r.target] == schema.AssetImage
 				}
+				if !r.asset || fits || seen[at] {
+					continue
+				}
+				seen[at] = true
+				e := fieldError(r.field, locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_ASSET_KIND, "")
+				e.EntryId = r.target.String()
+				inBlock(e, f.ID, r.block)
+				out = append(out, e)
 			}
 		}
 	}

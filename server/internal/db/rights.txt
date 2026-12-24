@@ -1,0 +1,221 @@
+column platform.api_tokens.last_used_at UPDATE cmsy_rt
+column platform.idps.address UPDATE cmsy_deploy
+column platform.idps.allowed_domains UPDATE cmsy_deploy
+column platform.idps.application UPDATE cmsy_deploy
+column platform.idps.button_label UPDATE cmsy_deploy
+column platform.idps.client_id UPDATE cmsy_deploy
+column platform.idps.client_secret UPDATE cmsy_deploy
+column platform.idps.enabled UPDATE cmsy_deploy
+column platform.idps.issuer UPDATE cmsy_deploy
+column platform.idps.preset UPDATE cmsy_deploy
+column platform.idps.trust_emails UPDATE cmsy_deploy
+column platform.idps.updated_at UPDATE cmsy_deploy
+column platform.login_attempts.test_result UPDATE cmsy_rt
+column platform.sessions.last_used_at UPDATE cmsy_deploy
+column platform.sessions.last_used_at UPDATE cmsy_rt
+column platform.tenants.max_block_types UPDATE cmsy_deploy
+column platform.tenants.max_content_types UPDATE cmsy_deploy
+column platform.tenants.max_fields UPDATE cmsy_deploy
+column platform.tenants.name UPDATE cmsy_deploy
+column platform.tenants.slug UPDATE cmsy_deploy
+column platform.users.email UPDATE cmsy_rt
+column platform.users.email_unverified UPDATE cmsy_rt
+column platform.users.last_login_at UPDATE cmsy_deploy
+column platform.users.last_login_at UPDATE cmsy_rt
+column platform.users.name UPDATE cmsy_deploy
+column platform.users.name UPDATE cmsy_rt
+column platform.users.password_hash UPDATE cmsy_deploy
+column platform.users.password_hash UPDATE cmsy_rt
+column platform.users.role UPDATE cmsy_deploy
+column platform.users.role UPDATE cmsy_rt
+column platform.users.status UPDATE cmsy_deploy
+column platform.users.status UPDATE cmsy_rt
+column platform.webhook_deliveries.attempts UPDATE cmsy_rt
+column platform.webhook_deliveries.body UPDATE cmsy_rt
+column platform.webhook_deliveries.claimed_until SELECT cmsy_jobs
+column platform.webhook_deliveries.claimed_until UPDATE cmsy_rt
+column platform.webhook_deliveries.duration_ms UPDATE cmsy_rt
+column platform.webhook_deliveries.events UPDATE cmsy_rt
+column platform.webhook_deliveries.id SELECT cmsy_jobs
+column platform.webhook_deliveries.last_attempt_at UPDATE cmsy_rt
+column platform.webhook_deliveries.next_attempt_at SELECT cmsy_jobs
+column platform.webhook_deliveries.next_attempt_at UPDATE cmsy_rt
+column platform.webhook_deliveries.problem UPDATE cmsy_rt
+column platform.webhook_deliveries.response_status UPDATE cmsy_rt
+column platform.webhook_deliveries.status SELECT cmsy_jobs
+column platform.webhook_deliveries.status UPDATE cmsy_rt
+column platform.webhook_deliveries.tenant_id SELECT cmsy_jobs
+column platform.webhook_deliveries.webhook_id SELECT cmsy_jobs
+column platform.webhook_events.tenant_id SELECT cmsy_jobs
+column platform.webhook_events.webhook_id SELECT cmsy_jobs
+column platform.webhooks.collect_seconds UPDATE cmsy_rt
+column platform.webhooks.enabled UPDATE cmsy_rt
+column platform.webhooks.events UPDATE cmsy_rt
+column platform.webhooks.gone UPDATE cmsy_rt
+column platform.webhooks.name UPDATE cmsy_deploy
+column platform.webhooks.name UPDATE cmsy_rt
+column platform.webhooks.old_secret UPDATE cmsy_rt
+column platform.webhooks.old_secret_until UPDATE cmsy_rt
+column platform.webhooks.secret UPDATE cmsy_rt
+column platform.webhooks.url UPDATE cmsy_rt
+column river.river_job.kind UPDATE cmsy_rt
+force-row-security platform.api_tokens
+force-row-security platform.audit_log
+force-row-security platform.idps
+force-row-security platform.invites
+force-row-security platform.login_attempts
+force-row-security platform.sessions
+force-row-security platform.user_identities
+force-row-security platform.users
+force-row-security platform.webhook_deliveries
+force-row-security platform.webhook_events
+force-row-security platform.webhooks
+object platform.api_tokens
+object platform.audit_log
+object platform.goose_db_version
+object platform.goose_db_version_id_seq
+object platform.idps
+object platform.invites
+object platform.login_attempts
+object platform.sessions
+object platform.tenants
+object platform.user_identities
+object platform.users
+object platform.webhook_deliveries
+object platform.webhook_events
+object platform.webhooks
+object river.river_job
+object river.river_job_id_seq
+object river.river_leader
+object river.river_migration
+object river.river_notification
+object river.river_notification_id_seq
+object river.river_queue
+policy platform.api_tokens tenant * permissive cmsy_rt
+policy platform.audit_log deployment_read r permissive cmsy_deploy
+policy platform.audit_log deployment_write a permissive cmsy_deploy
+policy platform.audit_log tenant * permissive cmsy_rt
+policy platform.idps deployment * permissive cmsy_deploy
+policy platform.idps tenant * permissive cmsy_rt
+policy platform.invites deployment * permissive cmsy_deploy
+policy platform.invites tenant * permissive cmsy_rt
+policy platform.login_attempts deployment * permissive cmsy_deploy
+policy platform.login_attempts tenant * permissive cmsy_rt
+policy platform.sessions deployment * permissive cmsy_deploy
+policy platform.sessions tenant * permissive cmsy_rt
+policy platform.user_identities deployment * permissive cmsy_deploy
+policy platform.user_identities tenant * permissive cmsy_rt
+policy platform.users deployment * permissive cmsy_deploy
+policy platform.users never_logged_in d restrictive cmsy_deploy,cmsy_rt
+policy platform.users tenant * permissive cmsy_rt
+policy platform.webhook_deliveries deployment * permissive cmsy_deploy
+policy platform.webhook_deliveries dispatcher r permissive cmsy_jobs
+policy platform.webhook_deliveries tenant * permissive cmsy_rt
+policy platform.webhook_events deployment * permissive cmsy_deploy
+policy platform.webhook_events dispatcher r permissive cmsy_jobs
+policy platform.webhook_events tenant * permissive cmsy_rt
+policy platform.webhooks deployment * permissive cmsy_deploy
+policy platform.webhooks tenant * permissive cmsy_rt
+policy river.river_job deployment * permissive cmsy_deploy
+policy river.river_job jobs * permissive cmsy_jobs
+policy river.river_job tenant * permissive cmsy_rt
+row-security platform.api_tokens
+row-security platform.audit_log
+row-security platform.idps
+row-security platform.invites
+row-security platform.login_attempts
+row-security platform.sessions
+row-security platform.user_identities
+row-security platform.users
+row-security platform.webhook_deliveries
+row-security platform.webhook_events
+row-security platform.webhooks
+row-security river.river_job
+schema platform USAGE cmsy_deploy
+schema platform USAGE cmsy_jobs
+schema platform USAGE cmsy_rt
+schema river USAGE cmsy_deploy
+schema river USAGE cmsy_jobs
+schema river USAGE cmsy_rt
+table platform.api_tokens DELETE cmsy_rt
+table platform.api_tokens INSERT cmsy_rt
+table platform.api_tokens SELECT cmsy_rt
+table platform.audit_log INSERT cmsy_deploy
+table platform.audit_log INSERT cmsy_rt
+table platform.audit_log SELECT cmsy_deploy
+table platform.audit_log SELECT cmsy_rt
+table platform.idps DELETE cmsy_deploy
+table platform.idps INSERT cmsy_deploy
+table platform.idps SELECT cmsy_deploy
+table platform.idps SELECT cmsy_rt
+table platform.invites DELETE cmsy_deploy
+table platform.invites DELETE cmsy_rt
+table platform.invites INSERT cmsy_deploy
+table platform.invites INSERT cmsy_rt
+table platform.invites SELECT cmsy_deploy
+table platform.invites SELECT cmsy_rt
+table platform.login_attempts DELETE cmsy_deploy
+table platform.login_attempts DELETE cmsy_rt
+table platform.login_attempts INSERT cmsy_deploy
+table platform.login_attempts INSERT cmsy_rt
+table platform.login_attempts SELECT cmsy_deploy
+table platform.login_attempts SELECT cmsy_rt
+table platform.sessions DELETE cmsy_deploy
+table platform.sessions DELETE cmsy_rt
+table platform.sessions INSERT cmsy_deploy
+table platform.sessions INSERT cmsy_rt
+table platform.sessions SELECT cmsy_deploy
+table platform.sessions SELECT cmsy_rt
+table platform.tenants SELECT cmsy_deploy
+table platform.tenants SELECT cmsy_rt
+table platform.user_identities DELETE cmsy_deploy
+table platform.user_identities DELETE cmsy_rt
+table platform.user_identities INSERT cmsy_rt
+table platform.user_identities SELECT cmsy_deploy
+table platform.user_identities SELECT cmsy_rt
+table platform.users DELETE cmsy_deploy
+table platform.users DELETE cmsy_rt
+table platform.users INSERT cmsy_deploy
+table platform.users INSERT cmsy_rt
+table platform.users SELECT cmsy_deploy
+table platform.users SELECT cmsy_rt
+table platform.webhook_deliveries DELETE cmsy_deploy
+table platform.webhook_deliveries DELETE cmsy_rt
+table platform.webhook_deliveries INSERT cmsy_deploy
+table platform.webhook_deliveries INSERT cmsy_rt
+table platform.webhook_deliveries SELECT cmsy_deploy
+table platform.webhook_deliveries SELECT cmsy_rt
+table platform.webhook_events DELETE cmsy_deploy
+table platform.webhook_events DELETE cmsy_rt
+table platform.webhook_events INSERT cmsy_deploy
+table platform.webhook_events INSERT cmsy_rt
+table platform.webhook_events SELECT cmsy_deploy
+table platform.webhook_events SELECT cmsy_rt
+table platform.webhooks DELETE cmsy_rt
+table platform.webhooks INSERT cmsy_rt
+table platform.webhooks SELECT cmsy_deploy
+table platform.webhooks SELECT cmsy_rt
+table river.river_job DELETE cmsy_deploy
+table river.river_job DELETE cmsy_jobs
+table river.river_job INSERT cmsy_deploy
+table river.river_job INSERT cmsy_jobs
+table river.river_job INSERT cmsy_rt
+table river.river_job MAINTAIN cmsy_jobs
+table river.river_job SELECT cmsy_deploy
+table river.river_job SELECT cmsy_jobs
+table river.river_job SELECT cmsy_rt
+table river.river_job UPDATE cmsy_deploy
+table river.river_job UPDATE cmsy_jobs
+table river.river_job_id_seq USAGE cmsy_deploy
+table river.river_job_id_seq USAGE cmsy_jobs
+table river.river_job_id_seq USAGE cmsy_rt
+table river.river_leader DELETE cmsy_jobs
+table river.river_leader INSERT cmsy_jobs
+table river.river_leader SELECT cmsy_jobs
+table river.river_leader UPDATE cmsy_jobs
+table river.river_queue DELETE cmsy_jobs
+table river.river_queue INSERT cmsy_jobs
+table river.river_queue SELECT cmsy_deploy
+table river.river_queue SELECT cmsy_jobs
+table river.river_queue UPDATE cmsy_deploy
+table river.river_queue UPDATE cmsy_jobs

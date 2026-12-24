@@ -114,7 +114,7 @@ describe("library", () => {
     await choose([fileOf("a.jpg"), fileOf("b.jpg"), fileOf("c.jpg"), fileOf("d.jpg")]);
 
     await expect.element(page.getByText("Uploading 4 files.")).toBeInTheDocument();
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
     sent[0]!.onProgress(500);
     await expect
       .element(page.getByRole("progressbar", { name: "Upload of a.jpg" }))
@@ -122,10 +122,11 @@ describe("library", () => {
 
     await page.getByRole("button", { name: "Cancel the upload of b.jpg" }).click();
     expect(sent[1]!.signal.aborted).toBe(true);
-    await expect.poll(() => sent.length).toBe(4);
+    await expect.poll(() => sent.length).toBe(3);
 
     server.add(assetOf({ fileName: "a.jpg" }));
     sent[0]!.done(assetOf({ fileName: "a.jpg" }));
+    await expect.poll(() => sent.length).toBe(4);
     sent[2]!.refuse(422, UploadError.BROKEN_IMAGE);
     sent[3]!.refuse(413, UploadError.TOO_LARGE);
 

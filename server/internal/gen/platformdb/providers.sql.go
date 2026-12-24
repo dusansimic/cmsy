@@ -233,6 +233,36 @@ func (q *Queries) InsertLoginAttempt(ctx context.Context, arg InsertLoginAttempt
 	return err
 }
 
+const listProviderSecrets = `-- name: ListProviderSecrets :many
+SELECT tenant_id, client_secret FROM platform.idps
+`
+
+type ListProviderSecretsRow struct {
+	TenantID     uuid.UUID
+	ClientSecret []byte
+}
+
+// Of all tenants, for the check of the secret key at start.
+func (q *Queries) ListProviderSecrets(ctx context.Context) ([]ListProviderSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listProviderSecrets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProviderSecretsRow
+	for rows.Next() {
+		var i ListProviderSecretsRow
+		if err := rows.Scan(&i.TenantID, &i.ClientSecret); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockProvider = `-- name: LockProvider :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('cmsy-idp-' || $1::uuid::text, 0))

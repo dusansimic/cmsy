@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,6 +48,9 @@ type DB struct {
 	// holds, and reads those of the content API. See ChangeSchema,
 	// InTenantSchema and ReadTenantSchema.
 	changes, work, reads limiter
+	// damaged has the keys of the tenants whose access rules are wrong. The
+	// start check fills it.
+	damaged sync.Map
 	// inserter adds jobs to the queue.
 	inserter *river.Client[pgx.Tx]
 	// wake is for the dispatcher of the webhooks.
@@ -54,7 +58,7 @@ type DB struct {
 }
 
 // Open makes the connection pools. It waits a limited time for Postgres to
-// start and refuses a server that is too old.
+// start. It refuses a server that is too old and a database that is not UTF-8.
 func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
@@ -79,12 +83,19 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 		return nil, fmt.Errorf("create the Postgres pool: %w", err)
 	}
 
-	var version int
+	var (
+		version  int
+		encoding string
+	)
 	err = retry.Do(ctx, "Postgres", func(ctx context.Context) error {
-		return d.owner.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&version)
+		return d.owner.QueryRow(ctx, `SELECT current_setting('server_version_num')::int,
+			current_setting('server_encoding')`).Scan(&version, &encoding)
 	})
 	if err == nil {
 		err = checkVersion(version)
+	}
+	if err == nil {
+		err = checkEncoding(encoding)
 	}
 	if err != nil {
 		d.owner.Close()
@@ -93,6 +104,7 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 
 	appCfg := cfg.Copy()
 	appCfg.ConnConfig.RuntimeParams["role"] = runtimeRole
+	setDefaults(appCfg.ConnConfig.RuntimeParams)
 	appCfg.MaxConns = appConns(databaseURL, appCfg.MaxConns)
 	// One change at a time, so that waiting changes of one tenant do not take all
 	// owner connections. Other work can use half of the app pool.
@@ -104,6 +116,18 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 		return nil, fmt.Errorf("create the Postgres pool: %w", err)
 	}
 	return d, nil
+}
+
+// setDefaults sets the planner settings of the app pool that the connection
+// string does not have. The queries of cmsy give few rows. For them a parallel
+// plan or a compiled (JIT) one costs more time than it saves: with 10,000
+// entries, sorted lists were two times slower with parallel plans.
+func setDefaults(params map[string]string) {
+	for name, value := range map[string]string{"jit": "off", "max_parallel_workers_per_gather": "0"} {
+		if _, set := params[name]; !set {
+			params[name] = value
+		}
+	}
 }
 
 // appConns is the size of the app pool. size is the size that pgxpool gives.
@@ -147,6 +171,14 @@ func (d *DB) setTenantMigrations(files fs.FS) error {
 		return errors.New("there are no tenant migrations")
 	}
 	d.tenantFiles, d.tenantVersion = files, newest
+	return nil
+}
+
+func checkEncoding(encoding string) error {
+	if encoding != "UTF8" {
+		return fmt.Errorf("the database has the encoding %s, but cmsy needs UTF8. "+
+			"Make a new database with ENCODING 'UTF8' TEMPLATE template0", encoding)
+	}
 	return nil
 }
 

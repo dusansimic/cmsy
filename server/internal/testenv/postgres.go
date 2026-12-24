@@ -29,6 +29,8 @@ const (
 type postgres struct {
 	address   string
 	container *testcontainers.DockerContainer
+	// migrated is the error of the migrations of the template database.
+	migrated error
 }
 
 // url returns the connection string of a role for one database.
@@ -44,8 +46,12 @@ func (p postgres) url(user, database string) string {
 }
 
 // admin runs statements as the superuser.
-func (p postgres) admin(ctx context.Context, statements ...string) (err error) {
-	conn, err := pgx.Connect(ctx, p.url("postgres", "postgres"))
+func (p postgres) admin(ctx context.Context, statements ...string) error {
+	return p.adminIn(ctx, "postgres", statements...)
+}
+
+func (p postgres) adminIn(ctx context.Context, database string, statements ...string) (err error) {
+	conn, err := pgx.Connect(ctx, p.url("postgres", database))
 	if err != nil {
 		return err
 	}
@@ -89,13 +95,17 @@ var startPostgres = sync.OnceValues(func() (postgres, error) {
 		return postgres{}, err
 	}
 	defer database.Close()
-	return p, database.Migrate(ctx)
+	p.migrated = database.Migrate(ctx)
+	return p, nil
 })
 
 // Database returns the connection string of a new database that has all
 // migrations. The login role is not a superuser.
 func Database(t testing.TB) string {
 	t.Helper()
+	if p, err := startPostgres(); err == nil && p.migrated != nil {
+		t.Fatal(p.migrated)
+	}
 	return createDatabase(t, template)
 }
 
@@ -138,6 +148,54 @@ func createDatabase(t testing.TB, from string) string {
 	err = p.admin(t.Context(),
 		fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", database, from),
 		// CREATE DATABASE does not copy the rights on the template.
+		fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s", database, role),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.url(role, database)
+}
+
+// SuperuserURL returns the connection string of the superuser for the database.
+func SuperuserURL(t testing.TB, databaseURL string) string {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.url("postgres", u.Path[1:])
+}
+
+// Superuser runs statements in the database as the superuser.
+func Superuser(t testing.TB, databaseURL string, statements ...string) {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.adminIn(t.Context(), u.Path[1:], statements...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// DatabaseWithEncoding is like EmptyDatabase, with another encoding.
+func DatabaseWithEncoding(t testing.TB, encoding string) string {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := name("test_")
+	err = p.admin(t.Context(),
+		fmt.Sprintf("CREATE DATABASE %s ENCODING '%s' LOCALE 'C' TEMPLATE template0", database, encoding),
 		fmt.Sprintf("GRANT CREATE ON DATABASE %s TO %s", database, role),
 	)
 	if err != nil {

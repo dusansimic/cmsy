@@ -25,20 +25,21 @@ const names = (count: number) => Array.from({ length: count }, (_, i) => fileOf(
 const states = (store: ReturnType<typeof createUploadStore>) =>
   store.getState().uploads.map((upload) => upload.state);
 
-test("runs three uploads at the same time", async () => {
+// The server takes two uploads of one user at the same time.
+test("runs two uploads at the same time", async () => {
   const sent = fakeUploads();
   const store = createUploadStore("bakery");
 
-  store.add(names(5));
-  expect(sent).toHaveLength(3);
-  expect(states(store)).toEqual(["sending", "sending", "sending", "waiting", "waiting"]);
+  store.add(names(4));
+  expect(sent).toHaveLength(2);
+  expect(states(store)).toEqual(["sending", "sending", "waiting", "waiting"]);
   expect(sent[0]!.url).toBe("/upload/bakery");
 
   sent[1]!.done(bread);
   await settle();
-  expect(sent).toHaveLength(4);
-  expect(sent[3]!.file.name).toBe("4.jpg");
-  expect(states(store)).toEqual(["sending", "done", "sending", "sending", "waiting"]);
+  expect(sent).toHaveLength(3);
+  expect(sent[2]!.file.name).toBe("3.jpg");
+  expect(states(store)).toEqual(["sending", "done", "sending", "waiting"]);
   expect(store.getState().uploads[1]!.asset?.fileName).toBe("bread.jpg");
   expect(store.getState().changes).toBe(1);
 });
@@ -62,17 +63,17 @@ test("sends a new version to the address of the asset", () => {
 test("cancel stops the request and starts the next one", async () => {
   const sent = fakeUploads();
   const store = createUploadStore("bakery");
-  const [first, , , fourth] = store.add(names(4));
+  const [first, , third] = store.add(names(3));
 
-  store.remove(fourth!);
-  expect(sent).toHaveLength(3);
+  store.remove(third!);
+  expect(sent).toHaveLength(2);
   store.add(names(1));
   store.remove(first!);
   await settle();
 
   expect(sent[0]!.signal.aborted).toBe(true);
-  expect(sent).toHaveLength(4);
-  expect(states(store)).toEqual(["sending", "sending", "sending"]);
+  expect(sent).toHaveLength(3);
+  expect(states(store)).toEqual(["sending", "sending"]);
   // The server can have the file already.
   expect(store.getState().changes).toBe(1);
 });
@@ -216,18 +217,18 @@ describe("errors", () => {
   test("a busy file does not hold a place", async () => {
     const sent = fakeUploads();
     const store = createUploadStore("bakery");
-    store.add(names(5));
+    store.add(names(4));
 
     sent[0]!.refuse(503, UploadError.BUSY);
     await settle();
-    expect(sent).toHaveLength(4);
-    expect(states(store)).toEqual(["waiting", "sending", "sending", "sending", "waiting"]);
+    expect(sent).toHaveLength(3);
+    expect(states(store)).toEqual(["waiting", "sending", "sending", "waiting"]);
     // After its pause it waits for a free place.
     await vi.advanceTimersByTimeAsync(2000);
-    expect(sent).toHaveLength(4);
+    expect(sent).toHaveLength(3);
     sent[1]!.done(bread);
     await settle();
-    expect(sent[4]!.file.name).toBe("1.jpg");
+    expect(sent[3]!.file.name).toBe("1.jpg");
   });
 
   test("cancel while it waits for a busy server sends nothing more", async () => {
@@ -247,14 +248,14 @@ describe("errors", () => {
     const sent = fakeUploads();
     const signedOut = vi.fn<() => void>();
     const store = createUploadStore("bakery", signedOut);
-    store.add(names(5));
+    store.add(names(4));
 
     sent[0]!.refuse(401, UploadError.DENIED);
     await settle();
 
     expect(signedOut).toHaveBeenCalledOnce();
-    expect(sent).toHaveLength(3);
-    expect(states(store)).toEqual(["failed", "sending", "sending", "failed", "failed"]);
+    expect(sent).toHaveLength(2);
+    expect(states(store)).toEqual(["failed", "sending", "failed", "failed"]);
   });
 });
 

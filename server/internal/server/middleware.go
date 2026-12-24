@@ -11,7 +11,9 @@ import (
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; " +
 	"style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
-func securityHeaders(next http.Handler) http.Handler {
+// securityHeaders sets the headers of all answers. https is true if the public
+// address of cmsy uses it.
+func securityHeaders(next http.Handler, https bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", contentSecurityPolicy)
@@ -19,6 +21,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		// Without includeSubDomains and preload: cmsy knows only its own host.
+		if https {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

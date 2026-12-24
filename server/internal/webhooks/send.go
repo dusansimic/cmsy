@@ -228,25 +228,24 @@ func (w *Webhooks) claim(ctx context.Context, tenantID uuid.UUID, n int) ([]func
 			if err != nil {
 				return fmt.Errorf("find the webhook: %w", err)
 			}
-			if !hook.Enabled && !d.Test {
-				err = q.FailDelivery(ctx, platformdb.FailDeliveryParams{TenantID: tenant.ID, ID: d.ID})
+			keys, err := w.signingKeys(tenant.ID, hook, now)
+			problem := problemNone
+			switch {
+			case !hook.Enabled && !d.Test:
+				problem = problemOff
+			case err != nil:
+				// Only this webhook. The others of the tenant go on.
+				problem = problemSecret
+				slog.WarnContext(ctx, "cannot send a webhook, make a new secret for it", "webhook", hook.ID, "error", err)
+			}
+			if problem != problemNone {
+				err = q.FailDelivery(ctx, platformdb.FailDeliveryParams{TenantID: tenant.ID, ID: d.ID, Problem: problem})
 				if err != nil {
 					return fmt.Errorf("stop the delivery: %w", err)
 				}
 				continue
 			}
-			m := message{url: hook.Url, id: d.ID.String(), body: []byte(d.Body)}
-			sealed := [][]byte{hook.Secret}
-			if hook.OldSecretUntil != nil && now.Before(*hook.OldSecretUntil) {
-				sealed = append(sealed, hook.OldSecret)
-			}
-			for _, secret := range sealed {
-				key, err := w.secrets.Open(tenant.ID, secret)
-				if err != nil {
-					return err
-				}
-				m.keys = append(m.keys, key)
-			}
+			m := message{url: hook.Url, id: d.ID.String(), body: []byte(d.Body), keys: keys}
 			out = append(out, claimed{tenantID: tenant.ID, delivery: d, until: until, message: m})
 		}
 		return nil
@@ -259,6 +258,22 @@ func (w *Webhooks) claim(ctx context.Context, tenantID uuid.UUID, n int) ([]func
 		sends[i] = func(ctx context.Context) { w.attempt(ctx, c) }
 	}
 	return sends, nil
+}
+
+// signingKeys opens the secrets that are valid now. An old secret that does not
+// open signs nothing: it is only for the change to the new one.
+func (w *Webhooks) signingKeys(tenantID uuid.UUID, hook platformdb.PlatformWebhook, now time.Time) ([][]byte, error) {
+	key, err := w.secrets.Open(tenantID, hook.Secret)
+	if err != nil {
+		return nil, err
+	}
+	keys := [][]byte{key}
+	if hook.OldSecretUntil != nil && now.Before(*hook.OldSecretUntil) {
+		if old, err := w.secrets.Open(tenantID, hook.OldSecret); err == nil {
+			keys = append(keys, old)
+		}
+	}
+	return keys, nil
 }
 
 // attempt sends the delivery one time and records the result. No connection to

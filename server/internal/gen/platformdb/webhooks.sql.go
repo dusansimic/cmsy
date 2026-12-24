@@ -192,17 +192,19 @@ func (q *Queries) EndCollection(ctx context.Context, arg EndCollectionParams) (i
 
 const failDelivery = `-- name: FailDelivery :exec
 UPDATE platform.webhook_deliveries
-SET status = 'failed', problem = 'webhook_off', next_attempt_at = NULL, claimed_until = NULL
-WHERE tenant_id = $1 AND id = $2
+SET status = 'failed', problem = $1, next_attempt_at = NULL, claimed_until = NULL
+WHERE tenant_id = $2 AND id = $3
 `
 
 type FailDeliveryParams struct {
+	Problem  string
 	TenantID uuid.UUID
 	ID       uuid.UUID
 }
 
+// For a delivery that is not sent. It is no attempt.
 func (q *Queries) FailDelivery(ctx context.Context, arg FailDeliveryParams) error {
-	_, err := q.db.Exec(ctx, failDelivery, arg.TenantID, arg.ID)
+	_, err := q.db.Exec(ctx, failDelivery, arg.Problem, arg.TenantID, arg.ID)
 	return err
 }
 
@@ -629,6 +631,36 @@ func (q *Queries) ListWebhookResults(ctx context.Context, tenantID uuid.UUID) ([
 	for rows.Next() {
 		var i ListWebhookResultsRow
 		if err := rows.Scan(&i.WebhookID, &i.Status, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWebhookSecrets = `-- name: ListWebhookSecrets :many
+SELECT tenant_id, secret FROM platform.webhooks
+`
+
+type ListWebhookSecretsRow struct {
+	TenantID uuid.UUID
+	Secret   []byte
+}
+
+// Of all tenants, for the check of the secret key at start.
+func (q *Queries) ListWebhookSecrets(ctx context.Context) ([]ListWebhookSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listWebhookSecrets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWebhookSecretsRow
+	for rows.Next() {
+		var i ListWebhookSecretsRow
+		if err := rows.Scan(&i.TenantID, &i.Secret); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -8,7 +8,8 @@ import { UploadAnswerSchema, UploadError } from "@/gen/cmsy/v1/assets_pb";
 import type { Asset } from "@/gen/cmsy/v1/media_pb";
 import { uploadRequest } from "./upload-request";
 
-export const uploadsAtOnce = 3;
+/** The server takes at most this many uploads of one user at the same time. */
+export const uploadsAtOnce = 2;
 /**
  * If the server is busy, an upload waits and starts again by itself. The pauses
  * grow from the first one to the longest one, and end after busyLimitMs.

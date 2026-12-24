@@ -45,7 +45,7 @@ test.beforeEach(async ({ page, api, tenant }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
 });
 
-test("sends many files, three at the same time", async ({ page, tenant }) => {
+test("sends many files, two at the same time", async ({ page, tenant }) => {
   let running = 0;
   let most = 0;
   // The route only holds each upload for a moment: route.fetch() of WebKit
@@ -68,7 +68,7 @@ test("sends many files, three at the same time", async ({ page, tenant }) => {
     await expect(uploadRow(page, name)).toContainText("Uploaded.");
   }
   await expect(tiles(page)).toHaveCount(8);
-  expect(most).toBe(3);
+  expect(most).toBe(2);
 });
 
 test("cancel sends nothing, and a lost connection can be tried again", async ({ page, tenant }) => {

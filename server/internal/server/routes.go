@@ -114,7 +114,8 @@ func newHandler(cfg handlerConfig) (http.Handler, error) {
 	if err := protection.AddTrustedOrigin(cfg.publicURL.Scheme + "://" + cfg.publicURL.Host); err != nil {
 		return nil, err
 	}
-	return logRequests(securityHeaders(protection.Handler(mux))), nil
+	https := cfg.publicURL.Scheme == "https"
+	return logRequests(securityHeaders(protection.Handler(mux), https)), nil
 }
 
 type systemService struct{ version string }

@@ -151,3 +151,21 @@ func TestReadiness(t *testing.T) {
 		}
 	}
 }
+
+// Browsers must keep using https, but only for this host name.
+func TestStrictTransportSecurity(t *testing.T) {
+	for scheme, want := range map[string]string{"https": "max-age=31536000", "http": ""} {
+		h, err := newHandler(handlerConfig{
+			publicURL: &url.URL{Scheme: scheme, Host: "cms.example.com"},
+			web:       fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/", "/healthz", "/api/v1/nothing"} {
+			if got := request(t, h, "GET", path, nil).Header().Get("Strict-Transport-Security"); got != want {
+				t.Errorf("%s %s: header = %q, want %q", scheme, path, got, want)
+			}
+		}
+	}
+}

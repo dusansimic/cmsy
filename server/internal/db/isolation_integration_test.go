@@ -317,6 +317,24 @@ func TestDeploymentCannotReadContent(t *testing.T) {
 	if err != nil || tenants != 2 {
 		t.Errorf("tenants in the audit log = %d, %v", tenants, err)
 	}
+
+	// The log of a tenant has names of its content. The deployment writes to it,
+	// but reads only that the tenant was made or renamed.
+	var events []string
+	err = d.InDeployment(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO platform.audit_log (tenant_id, action) VALUES ($1, 'asset.deleted')", a.ID); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "SELECT DISTINCT action FROM platform.audit_log ORDER BY action")
+		if err != nil {
+			return err
+		}
+		events, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	if err != nil || !slices.Equal(events, []string{"tenant.created", "test"}) {
+		t.Errorf("events that the deployment sees: %v, %v", events, err)
+	}
 }
 
 // pgx caches prepared statements by their text, and search_path and the role

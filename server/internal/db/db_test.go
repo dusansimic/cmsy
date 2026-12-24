@@ -1,6 +1,7 @@
 package db
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -34,5 +35,14 @@ func TestAppPoolSize(t *testing.T) {
 		if got := appConns(test.url, test.size); got != test.want {
 			t.Errorf("appConns(%q, %d) = %d, want %d", test.url, test.size, got, test.want)
 		}
+	}
+}
+
+func TestSetDefaults(t *testing.T) {
+	params := map[string]string{"jit": "on"}
+	setDefaults(params)
+	want := map[string]string{"jit": "on", "max_parallel_workers_per_gather": "0"}
+	if !maps.Equal(params, want) {
+		t.Errorf("got %v, want %v", params, want)
 	}
 }

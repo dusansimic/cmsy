@@ -5,6 +5,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -132,6 +133,31 @@ func (a *Auth) AuthorizeHTTP(r *http.Request, slug string, role cmsyv1.Role) (*C
 	return a.authorize(r.Context(), r.RemoteAddr, h, &cmsyv1.Access{TenantRole: role})
 }
 
+// AuthorizeHTTPIn checks a request of AuthorizeHTTP once more, in a
+// transaction of the tenant. It sees each change of the user and of the
+// sessions that was committed before the check.
+func (a *Auth) AuthorizeHTTPIn(
+	ctx context.Context, tx pgx.Tx, r *http.Request, tenant db.Tenant, role cmsyv1.Role,
+) (*Call, error) {
+	call := a.HTTPCall(r, tenant)
+	user, err := a.SessionUser(ctx, tx, call)
+	if err != nil {
+		return nil, fmt.Errorf("read the session: %w", err)
+	}
+	if user == nil {
+		return nil, signInError()
+	}
+	if !tenantRoleAllows(user.Role, role) {
+		return nil, deniedError()
+	}
+	call.User = user
+	return call, nil
+}
+
+func signInError() error { return connect.NewError(connect.CodeUnauthenticated, "sign in first") }
+
+func deniedError() error { return connect.NewError(connect.CodePermissionDenied, "you cannot do this") }
+
 // newCall reads what the request says about the client.
 func (a *Auth) newCall(ctx context.Context, peer string, h header) *Call {
 	call := &Call{
@@ -227,23 +253,22 @@ func (a *Auth) authorize(ctx context.Context, peer string, header header, access
 		return call, nil
 	}
 
-	signIn := connect.NewError(connect.CodeUnauthenticated, "sign in first")
 	if call.Scope() != nil {
-		return nil, signIn
+		return nil, signInError()
 	}
 	user, err := a.signedInUser(ctx, call)
 	if err != nil {
 		return nil, err
 	}
 	if user == nil {
-		return nil, signIn
+		return nil, signInError()
 	}
 	allowed := tenantRoleAllows(user.Role, access.GetTenantRole())
 	if call.Deployment {
 		allowed = access.GetDeploymentAdmin() && user.Role == cmsyv1.Role_ROLE_DEPLOYMENT_ADMIN
 	}
 	if !allowed {
-		return nil, connect.NewError(connect.CodePermissionDenied, "you cannot do this")
+		return nil, deniedError()
 	}
 	call.User = user
 	return call, nil

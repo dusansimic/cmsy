@@ -31,14 +31,18 @@ const nameHeader = "Cmsy-File-Name"
 
 // The limits of an upload.
 const (
-	// The largest number of uploads at the same time, in total and for one
-	// tenant. Each uses memory for one part of a large file.
+	// The largest number of uploads at the same time, in total, for one tenant
+	// and for one user. Each uses memory for one part of a large file. The web
+	// app sends maxUserUploads files at the same time.
 	maxUploads       = 8
 	maxTenantUploads = 4
+	maxUserUploads   = 2
 	// idleLimit is the longest time without data.
 	idleLimit = 30 * time.Second
-	// minSpeed and maxUploadTime limit a client that sends very slowly.
+	// minSpeed, in bytes per second in each slowLimit, and maxUploadTime limit a
+	// client that sends very slowly.
 	minSpeed      = 32 << 10
+	slowLimit     = time.Minute
 	maxUploadTime = 6 * time.Hour
 	// discardTime is the longest time to read the rest of a refused upload.
 	discardTime = 5 * time.Minute
@@ -57,24 +61,31 @@ type uploadSlots struct {
 	mu      sync.Mutex
 	total   int
 	tenants map[uuid.UUID]int
+	users   map[uuid.UUID]int
 }
 
-func newUploadSlots() *uploadSlots { return &uploadSlots{tenants: map[uuid.UUID]int{}} }
+func newUploadSlots() *uploadSlots {
+	return &uploadSlots{tenants: map[uuid.UUID]int{}, users: map[uuid.UUID]int{}}
+}
 
-func (s *uploadSlots) acquire(tenant uuid.UUID) (release func(), ok bool) {
+func (s *uploadSlots) acquire(tenant, user uuid.UUID) (release func(), ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.total >= maxUploads || s.tenants[tenant] >= maxTenantUploads {
+	if s.total >= maxUploads || s.tenants[tenant] >= maxTenantUploads || s.users[user] >= maxUserUploads {
 		return nil, false
 	}
 	s.total++
 	s.tenants[tenant]++
+	s.users[user]++
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.total--
 		if s.tenants[tenant]--; s.tenants[tenant] == 0 {
 			delete(s.tenants, tenant)
+		}
+		if s.users[user]--; s.users[user] == 0 {
+			delete(s.users, user)
 		}
 	}, true
 }
@@ -177,25 +188,42 @@ func (l *Library) upload(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// idleReader reads the body of a request. The time limit moves while data
-// arrives, but not after the end of the upload time.
+func newIdleReader(body io.Reader, controller *http.ResponseController, size int64) *idleReader {
+	start := time.Now()
+	return &idleReader{body: body, controller: controller, start: start, end: start.Add(uploadTime(size))}
+}
+
+// idleReader reads the body of a request. A client that sends nothing for
+// idleLimit, or that is slower than minSpeed in a slowLimit, loses the upload.
+// No time limit is after the end of the upload time.
 type idleReader struct {
 	body       io.Reader
 	controller *http.ResponseController
-	end        time.Time
+	start, end time.Time
+	// received are the bytes since the client was fast enough, and waited is
+	// the time of the reads for them. The time in which the server does not
+	// read, for example because the storage is slow, does not count.
+	received int64
+	waited   time.Duration
 	// err is the first error that is not the end of the body.
 	err error
 }
 
 func (r *idleReader) Read(p []byte) (int, error) {
-	deadline := time.Now().Add(idleLimit)
-	if deadline.After(r.end) {
+	start := time.Now()
+	deadline := start.Add(min(idleLimit, slowLimit-r.waited))
+	if r.end.Before(deadline) {
 		deadline = r.end
 	}
 	if err := r.controller.SetReadDeadline(deadline); err != nil {
 		return 0, err
 	}
 	n, err := r.body.Read(p)
+	r.received += int64(n)
+	r.waited += time.Since(start)
+	if r.received >= minSpeed*int64(slowLimit/time.Second) {
+		r.received, r.waited = 0, 0
+	}
 	// After the end the server reads for the next request. That read has no
 	// time limit from here.
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -223,9 +251,9 @@ func (l *Library) discardRest(w http.ResponseWriter, r *http.Request) {
 	if size < 0 || size > 2*l.maxUpload || r.Header.Get("Expect") != "" {
 		return
 	}
-	body := &idleReader{
-		body: r.Body, controller: http.NewResponseController(w),
-		end: time.Now().Add(min(uploadTime(size), discardTime)),
+	body := newIdleReader(r.Body, http.NewResponseController(w), size)
+	if end := body.start.Add(discardTime); end.Before(body.end) {
+		body.end = end
 	}
 	if _, err := io.Copy(io.Discard, body); err != nil {
 		slog.DebugContext(r.Context(), "read the rest of a refused upload", "error", err)
@@ -242,16 +270,15 @@ func jobOf(ctx context.Context, call *auth.Call) (context.Context, uploadJob) {
 	return db.WithActor(ctx, auth.Actor(u.Role, u.ID, u.Name, u.Email)), job
 }
 
-// checkAgain checks the session, the role and the tenant once more. An upload
-// can take a long time, and the rights can change in it.
-func (l *Library) checkAgain(ctx context.Context, r *http.Request, job uploadJob) (context.Context, uploadJob, error) {
-	call, err := l.auth.AuthorizeHTTP(r, r.PathValue("tenant"), cmsyv1.Role_ROLE_WRITER)
+// checkAgain checks the session and the role once more, in the transaction that
+// stores the file. An upload can take a long time and its end can wait, and the
+// rights can change in that time.
+func (l *Library) checkAgain(
+	ctx context.Context, tx pgx.Tx, r *http.Request, job uploadJob,
+) (context.Context, uploadJob, error) {
+	call, err := l.auth.AuthorizeHTTPIn(ctx, tx, r, job.tenant, cmsyv1.Role_ROLE_WRITER)
 	if err != nil {
 		return ctx, job, err
-	}
-	// Another tenant can have the slug now.
-	if call.Tenant.ID != job.tenant.ID {
-		return ctx, job, notFound()
 	}
 	ctx, next := jobOf(ctx, call)
 	next.replace = job.replace
@@ -297,15 +324,14 @@ func (l *Library) receive(w http.ResponseWriter, r *http.Request, call *auth.Cal
 		}
 	}
 
-	release, ok := l.uploads.acquire(job.tenant.ID)
+	release, ok := l.uploads.acquire(job.tenant.ID, job.user)
 	if !ok {
 		return nil, busy()
 	}
 	defer release()
-	end := time.Now().Add(uploadTime(size))
-	ctx, cancel := context.WithDeadline(ctx, end)
+	body := newIdleReader(r.Body, http.NewResponseController(w), size)
+	ctx, cancel := context.WithDeadline(ctx, body.end)
 	defer cancel()
-	body := &idleReader{body: r.Body, controller: http.NewResponseController(w), end: end}
 
 	asset, err := l.store(ctx, r, job, body, name, kind, size)
 	if body.err != nil {
@@ -416,15 +442,15 @@ func (l *Library) store(
 		version.Resizable, version.Placeholder = !p.animated, p.placeholder
 	}
 
-	ctx, job, err = l.checkAgain(ctx, r, job)
-	if err != nil {
-		return nil, err
-	}
 	var (
 		asset      *cmsyv1.Asset
 		committing bool
 	)
 	err = l.db.InTenantSchema(ctx, job.tenant, func(tx pgx.Tx, _ int64) error {
+		ctx, job, err := l.checkAgain(ctx, tx, r, job)
+		if err != nil {
+			return err
+		}
 		q := tenantdb.New(tx)
 		// The daily job takes the row of an upload that is very old.
 		rows, err := q.DeletePendingUpload(ctx, version.FileID)

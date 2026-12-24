@@ -151,9 +151,13 @@ export async function tabTo(page: Page, target: Locator, limit = 300) {
   await expect(target).toBeFocused();
 }
 
-/** Goes to the element with the keyboard and presses the key. */
+/**
+ * Goes to the element with the keyboard and presses the key. A key press does not
+ * wait for a disabled button, as a click does.
+ */
 export async function press(page: Page, target: Locator, key = "Enter") {
   await tabTo(page, target);
+  await expect(target).toBeEnabled();
   await page.keyboard.press(key);
 }
 

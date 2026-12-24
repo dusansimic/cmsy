@@ -33,7 +33,8 @@ a token one time.
 | `/schema`              | The languages, content types and block types                                                          |
 | `/openapi.json`        | An OpenAPI 3.1 document of this tenant, with the exact filters of each field                          |
 
-Without a token, `/schema` and `/openapi.json` have only the public types.
+Without a token, `/schema` and `/openapi.json` have only the public types. If
+no type is public, they answer `401`.
 
 ## Entry
 

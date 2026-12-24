@@ -1,0 +1,36 @@
+---
+// A static page of an article. The build makes one for each article and language.
+import { getCollection, getEntry, render } from "astro:content";
+import Article from "../../../components/Article.astro";
+import Layout from "../../../layouts/Page.astro";
+import { LANGUAGES, type Language } from "../../../languages";
+
+export async function getStaticPaths() {
+  const paths = await Promise.all(
+    LANGUAGES.map(async (lang) =>
+      (await getCollection(`articles_${lang}`)).flatMap((article) =>
+        article.data.slug
+          ? [{ params: { lang, slug: article.data.slug }, props: { lang, article } }]
+          : [],
+      ),
+    ),
+  );
+  return paths.flat();
+}
+
+interface Props {
+  lang: Language;
+  article: import("astro:content").CollectionEntry<"articles_en" | "articles_sr">;
+}
+
+const { lang, article } = Astro.props;
+const settings = (await getEntry(`settings_${lang}`, "settings"))?.data;
+const author = article.data.author && (await getEntry("authors", article.data.author.id));
+const { Content } = await render(article);
+---
+
+<Layout lang={lang} title={article.data.title ?? ""} siteName={settings?.site_name}>
+  <Article article={article.data} author={author?.data}>
+    <Content />
+  </Article>
+</Layout>

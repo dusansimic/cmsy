@@ -1,0 +1,35 @@
+---
+// The blocks of an article. The type of a block narrows the type of its data.
+import { imageAttributes } from "@cmsy/astro";
+import type { Article } from "../types";
+
+interface Props {
+  sections: Article["sections"];
+}
+
+const { sections } = Astro.props;
+---
+
+{
+  sections.map((block) => {
+    if (block.type === "hero") {
+      const { heading, image } = block.data;
+      return (
+        <section class="hero">
+          <h2>{heading}</h2>
+          {image && <img {...imageAttributes(image, { sizes: "(min-width: 44rem) 42rem, 100vw" })} />}
+        </section>
+      );
+    }
+    if (block.type === "quote") {
+      return (
+        <figure>
+          <blockquote>{block.data.text}</blockquote>
+          {block.data.by && <figcaption>{block.data.by}</figcaption>}
+        </figure>
+      );
+    }
+    // A block type that this site does not know.
+    return null;
+  })
+}

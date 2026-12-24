@@ -1,0 +1,28 @@
+---
+// A live page of an article. It stays in the cache until a webhook tells that
+// its content changed.
+import { getLiveEntry } from "astro:content";
+import { LiveEntryNotFoundError } from "astro/content/runtime";
+import Article from "../../../components/Article.astro";
+import Layout from "../../../layouts/Page.astro";
+import { isLanguage } from "../../../languages";
+
+export const prerender = false;
+
+const { lang, slug } = Astro.params;
+if (!isLanguage(lang) || !slug) return new Response(null, { status: 404 });
+
+const { entry, error, cacheHint } = await getLiveEntry(`liveArticles_${lang}`, { slug });
+if (error || !entry) {
+  return new Response(null, { status: LiveEntryNotFoundError.is(error) ? 404 : 500 });
+}
+// The tags say what the page shows.
+if (cacheHint) Astro.cache.set(cacheHint);
+Astro.cache.set({ maxAge: 3600 });
+---
+
+<Layout lang={lang} title={entry.data.title ?? ""}>
+  <Article article={entry.data} author={entry.data.author}>
+    <Fragment set:html={entry.data.content} />
+  </Article>
+</Layout>

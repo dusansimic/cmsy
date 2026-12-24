@@ -18,9 +18,10 @@ function isAllowed(expression: string, name: string): boolean {
   return expression.includes(" OR ") ? ids.some(ok) : ids.every(ok);
 }
 
-const json = execFileSync("pnpm", ["--recursive", "licenses", "list", "--prod", "--json"], {
-  encoding: "utf8",
-});
+// The sites in examples/ are not a part of what cmsy ships. Who builds one gets
+// its packages from npm.
+const list = ["--filter", "!./examples/*", "--recursive", "licenses", "list", "--prod", "--json"];
+const json = execFileSync("pnpm", list, { encoding: "utf8" });
 const byLicense: Record<string, { name: string }[]> = JSON.parse(json);
 const production = Object.entries(byLicense).flatMap(([license, packages]) =>
   packages.map(({ name }) => ({ name, license })),

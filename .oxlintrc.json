@@ -29,7 +29,22 @@
       // These files come from the shadcn CLI. Keep them easy to update.
       "files": ["web/src/components/ui/**"],
       "rules": { "typescript/no-unsafe-type-assertion": "off" }
+    },
+    {
+      // The types of the content exist only after "astro sync", which needs a
+      // cmsy server. Without them they are "any". "astro check" in the
+      // end-to-end tests checks these files with the types.
+      "files": ["examples/**"],
+      "rules": { "typescript/no-redundant-type-constituents": "off" }
     }
   ],
-  "ignorePatterns": ["**/gen/**", "**/dist/**", "**/coverage/**", "server/**", "deploy/**"]
+  "ignorePatterns": [
+    "**/gen/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "server/**",
+    "deploy/**",
+    // Sites of the tests. Their modules exist only after "astro sync".
+    "packages/astro/test/fixtures/**"
+  ]
 }

@@ -4,6 +4,8 @@
   "description": "Use content from the cmsy headless CMS in Astro sites.",
   "keywords": [
     "astro",
+    "astro-loader",
+    "withastro",
     "cms",
     "cmsy",
     "webhook"
@@ -37,15 +39,12 @@
   "peerDependencies": {
     "astro": ">=6"
   },
-  "peerDependenciesMeta": {
-    "astro": {
-      "optional": true
-    }
-  },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
+    "astro": "~7.5.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

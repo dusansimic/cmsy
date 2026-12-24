@@ -1,0 +1,43 @@
+---
+import "../styles/site.css";
+import { LANGUAGE_NAMES, LANGUAGES, type Language } from "../languages";
+
+interface Props {
+  lang: Language;
+  title: string;
+  siteName?: string | null | undefined;
+}
+
+const { lang, title, siteName } = Astro.props;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the content</a>
+    <header>
+      <a href={`/${lang}/`}>{siteName || "Bakery"}</a>
+      <nav aria-label="Languages">
+        <ul>
+          {
+            LANGUAGES.map((code) => (
+              <li>
+                <a href={`/${code}/`} lang={code} aria-current={code === lang ? "true" : undefined}>
+                  {LANGUAGE_NAMES[code]}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </header>
+    <main id="content">
+      <slot />
+    </main>
+  </body>
+</html>

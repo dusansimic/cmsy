@@ -333,7 +333,8 @@ func TestSessions(t *testing.T) {
 	}
 	age("last_used_at", 7*day+time.Minute)
 	wantCode(t, "idle for 7 days", b.signedIn(), connect.CodeUnauthenticated)
-	age("last_used_at", 0)
+	// Not the same session: the daily job can remove it at any time from now on.
+	must(t, b.login(ana.email, testPassword))
 	age("expires_at", time.Second)
 	wantCode(t, "older than 30 days", b.signedIn(), connect.CodeUnauthenticated)
 

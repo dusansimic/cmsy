@@ -3,9 +3,11 @@ import { readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { asTenant, expect, rpc, type Tenant } from "./fixtures.ts";
+import { pictures } from "./pictures.ts";
 
-/** A file of the folder files/. See make.sh for how they are made. */
-export const sample = (name: string) => readFileSync(new URL(`files/${name}`, import.meta.url));
+/** A picture of pictures.ts, or a file of the folder files/. */
+export const sample = (name: string) =>
+  pictures.get(name) ?? readFileSync(new URL(`files/${name}`, import.meta.url));
 
 const chunk = (kind: string, data: Buffer) => {
   const body = Buffer.concat([Buffer.from(kind, "latin1"), data]);

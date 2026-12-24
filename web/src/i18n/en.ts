@@ -469,7 +469,7 @@ export const en = {
     noTitleField: "None",
     previewUrl: "Preview address",
     previewUrlHelp:
-      "The address of an entry on your website, for example https://example.com/{locale}/products/{slug}. {locale} is the language and {slug} is the slug of the entry. Optional.",
+      "The address of an entry on your website, for example https://example.com/{locale}/products/{slug}. {locale} is the language and {slug} is the slug of the entry. {id} is its ID. Optional.",
     public: "Public without a token",
     publicHelp:
       "Everybody can read the published entries through the content API, without a token.",

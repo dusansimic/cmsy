@@ -190,10 +190,12 @@ run = [
   "pnpm test",
 ]
 
+# CI runs the parts at the same time, for example
+# "mise run test:integration server-api". See server/scripts/go-integration.sh.
 [tasks."test:integration"]
 description = "Run the Go integration tests (needs Docker)"
 dir = "server"
-run = "sh scripts/go-test.sh -tags integration -count=1 ./..."
+run = "sh scripts/go-integration.sh"
 
 [tasks."test:fuzz"]
 description = "Run each Go fuzz test for FUZZ_TIME (by default 5m)"

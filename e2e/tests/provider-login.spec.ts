@@ -63,6 +63,9 @@ test("a rejected person cannot sign in", async ({ page, request, adminPage, api,
     .getByRole("button", { name: "Reject" })
     .click();
   await expect(adminPage.getByText(`${who.name} is rejected.`)).toBeVisible();
+  // The row is gone, and the focus does not go to the page body.
+  await expect(adminPage.getByRole("button", { name: `Reject ${who.name}` })).toBeHidden();
+  expect(await adminPage.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
 
   await signInWithProvider(page, tenant, who);
   await expect(page.getByRole("alert")).toContainText("Your account was rejected.");

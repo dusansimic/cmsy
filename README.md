@@ -11,8 +11,6 @@ new content type.
 **Status:** before the first release. There is no published image and no npm
 package yet. To try cmsy now, [build the image from the source](#from-the-source).
 
-![The list of the entries of a content type](docs/images/entries.png)
-
 ## What it does
 
 - Each tenant makes its content types in the browser. Fields: text, numbers,
@@ -29,8 +27,6 @@ package yet. To try cmsy now, [build the image from the source](#from-the-source
   [Astro](https://astro.build) sites, with types of your content.
 - One Docker image for amd64 and arm64. It needs Postgres 18 or newer and S3
   storage. The example setup has both.
-
-![The form of a page with blocks](docs/images/page-builder.png)
 
 ## What it does not have
 

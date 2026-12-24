@@ -10,6 +10,7 @@ import {
   DialogButtons,
   ModalDialog,
   type ReturnFocus,
+  rendered,
   returnFocusTo,
 } from "@/components/dialogs";
 import { useAppForm, useServerError, useValidators, validationLogic } from "@/components/form";
@@ -171,6 +172,7 @@ function DeleteDialog({ locale, onClose, returnFocus }: DialogProps & { locale: 
           await remove.mutateAsync({ code: locale.code, confirmCode: value.confirmCode });
           await queryClient.invalidateQueries();
           show(t("languages.deleted", { name: locale.name }));
+          await rendered();
           onClose();
         },
         { [ErrorReason.NAME_MISMATCH]: "confirmCode" },

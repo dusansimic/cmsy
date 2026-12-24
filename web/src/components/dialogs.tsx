@@ -36,6 +36,14 @@ export function returnFocusTo(element: HTMLElement | null, fallback?: string): R
         document.getElementById("main"));
 }
 
+/**
+ * Waits until React shows the new data of an action. Call it before a dialog
+ * closes. Else returnFocus still finds a button that goes away right after,
+ * such as the button of a deleted row, and the focus goes to the page body.
+ * React Query tells its changes in a timer, so one later timer is enough.
+ */
+export const rendered = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 const contentClass = "max-h-[calc(100svh-2rem)] overflow-y-auto";
 
 interface Props {
@@ -97,6 +105,11 @@ export function ConfirmDialog({
   const confirm = async () => {
     setBusy(true);
     const done = await server.run(onConfirm);
+    // Only a removal takes buttons away. Another action can open a dialog, and
+    // then this one must close first.
+    if (done && destructive) {
+      await rendered();
+    }
     setBusy(false);
     if (done) {
       onClose();

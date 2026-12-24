@@ -412,13 +412,15 @@ test("changes a saved field only in a safe way, and warns about a new name", asy
   await dialog.getByLabelText("API name").fill("amount");
   await expect
     .element(dialog.getByRole("alert"))
-    .toMatchTextContent("the old name “stock” stop getting the data");
+    .toMatchTextContent("the old name “stock” in the content API stop getting the data");
   await dialog.getByRole("button", { name: "Update field" }).click();
 
   await expect.element(screen.getByRole("button", { name: "Edit Stock" })).toHaveFocus();
   await expect.element(screen.getByText("Changed", { exact: true })).toBeVisible();
   await screen.getByLabelText("API name").fill("goods");
-  await expect.element(screen.getByText(/the old name “product” stop/)).toBeVisible();
+  await expect
+    .element(screen.getByText(/the old name “product” in the content API stop/))
+    .toBeVisible();
 
   await review(screen);
   await expect.element(reviewDialog(screen)).toBeVisible();
@@ -754,4 +756,14 @@ describe("type deletion", () => {
       .element(screen.getByRole("button", { name: "Delete permanently" }))
       .not.toBeInTheDocument();
   });
+});
+
+test("says that a public type is open to everybody, and shows its address", async () => {
+  const screen = await open(admin(edit), {});
+
+  await expect
+    .element(screen.getByLabelText("Public without a token"))
+    .toHaveAccessibleDescription(
+      `Everybody can read the published entries through the content API, without a token. Address of this type in the content API: ${window.location.origin}/api/v1/bakery/content/product`,
+    );
 });

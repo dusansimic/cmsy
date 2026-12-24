@@ -60,6 +60,8 @@ export function TenantLayout() {
           ...(user?.role === Role.ADMIN
             ? [
                 { to: `${home}/users`, label: t("nav.users") },
+                { to: `${home}/api-tokens`, label: t("nav.apiTokens") },
+                { to: `${home}/webhooks`, label: t("nav.webhooks") },
                 { to: `${home}/audit`, label: t("nav.audit") },
               ]
             : []),

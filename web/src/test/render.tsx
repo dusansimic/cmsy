@@ -3,6 +3,7 @@ import { createMemoryRouter, type RouteObject } from "react-router";
 import { render } from "vitest-browser-react";
 import { createScopes } from "@/api/scopes";
 import { App } from "@/app";
+import { ApiTokenService } from "@/gen/cmsy/v1/api_tokens_pb";
 import { AssetService } from "@/gen/cmsy/v1/assets_pb";
 import { AuditService } from "@/gen/cmsy/v1/audit_pb";
 import { AuthService, SetupService } from "@/gen/cmsy/v1/auth_pb";
@@ -14,9 +15,11 @@ import { SchemaService } from "@/gen/cmsy/v1/schema_pb";
 import { SystemService } from "@/gen/cmsy/v1/system_pb";
 import { TenantService } from "@/gen/cmsy/v1/tenants_pb";
 import { UserService } from "@/gen/cmsy/v1/users_pb";
+import { WebhookService } from "@/gen/cmsy/v1/webhooks_pb";
 import { routes as appRoutes } from "@/routes";
 
 interface Services {
+  apiTokens?: Partial<ServiceImpl<typeof ApiTokenService>>;
   assets?: Partial<ServiceImpl<typeof AssetService>>;
   audit?: Partial<ServiceImpl<typeof AuditService>>;
   auth?: Partial<ServiceImpl<typeof AuthService>>;
@@ -29,6 +32,7 @@ interface Services {
   system?: Partial<ServiceImpl<typeof SystemService>>;
   tenants?: Partial<ServiceImpl<typeof TenantService>>;
   users?: Partial<ServiceImpl<typeof UserService>>;
+  webhooks?: Partial<ServiceImpl<typeof WebhookService>>;
 }
 
 interface Options extends Services {
@@ -42,6 +46,7 @@ export async function renderApp({ path = "/", routes = appRoutes, ...services }:
     (interceptors) =>
       createRouterTransport(
         ({ service }) => {
+          service(ApiTokenService, services.apiTokens ?? {});
           service(AssetService, services.assets ?? {});
           service(AuditService, services.audit ?? {});
           service(AuthService, services.auth ?? {});
@@ -57,6 +62,7 @@ export async function renderApp({ path = "/", routes = appRoutes, ...services }:
           service(SystemService, { getInfo: () => ({ version: "1.2.3" }), ...services.system });
           service(TenantService, services.tenants ?? {});
           service(UserService, services.users ?? {});
+          service(WebhookService, services.webhooks ?? {});
         },
         { transport: { interceptors } },
       ),

@@ -8,9 +8,13 @@ export interface ServerError {
   clear: (field?: string) => void;
   /**
    * Runs a call and keeps its error for the form. fields tells at which field
-   * an error reason shows.
+   * an error reason shows. texts replaces the general text of a reason.
    */
-  run: (call: () => Promise<unknown>, fields?: Partial<Record<number, string>>) => Promise<boolean>;
+  run: (
+    call: () => Promise<unknown>,
+    fields?: Partial<Record<number, string>>,
+    texts?: Partial<Record<number, string>>,
+  ) => Promise<boolean>;
 }
 
 export function useServerError(): ServerError {
@@ -21,7 +25,7 @@ export function useServerError(): ServerError {
     error,
     clear: (field) =>
       setError((previous) => (field && previous?.field !== field ? previous : undefined)),
-    run: async (call, fields = {}) => {
+    run: async (call, fields = {}, texts = {}) => {
       setError(undefined);
       try {
         await call();
@@ -29,7 +33,8 @@ export function useServerError(): ServerError {
       } catch (cause) {
         const reason = errorDetail(cause)?.reason;
         const field = (reason === undefined ? undefined : fields[reason]) ?? violationField(cause);
-        setError({ message: errorText(cause), field });
+        const text = reason === undefined ? undefined : texts[reason];
+        setError({ message: text ?? errorText(cause), field });
         return false;
       }
     },

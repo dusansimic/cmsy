@@ -21,6 +21,8 @@ const profile = () => import("@/pages/shared/profile-page");
 const audit = () => import("@/pages/shared/audit-page");
 const tenant = () => import("@/pages/admin/tenant-page");
 const guard = () => import("@/pages/tenant/role-only");
+const apiTokens = () => import("@/pages/shared/api-tokens-page");
+const webhooks = () => import("@/pages/shared/webhooks-page");
 const type = () => import("@/pages/tenant/types/type-page");
 const content = () => import("@/pages/tenant/entries/content-pages");
 const review = () => import("@/pages/tenant/entries/review-pages");
@@ -136,6 +138,9 @@ export const routes: RouteObject[] = [
                         path: "users",
                         lazy: lazyPage(() => import("@/pages/shared/users-page"), "UsersPage"),
                       },
+                      { path: "api-tokens", lazy: lazyPage(apiTokens, "ApiTokensPage") },
+                      { path: "webhooks", lazy: lazyPage(webhooks, "WebhooksPage") },
+                      { path: "webhooks/:webhook", lazy: lazyPage(webhooks, "DeliveriesPage") },
                       { path: "audit", lazy: lazyPage(audit, "AuditPage") },
                     ],
                   },

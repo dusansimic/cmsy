@@ -5,8 +5,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNoticeStore } from "@/stores/notices";
 
+interface Props {
+  label: string;
+  value: string;
+  help?: string;
+  /** Runs after the user copied the value, also with the keys of the browser. */
+  onCopied?: () => void;
+}
+
 /** A text that the user copies, such as a link that is shown one time. */
-export function CopyField({ label, value, help }: { label: string; value: string; help?: string }) {
+export function CopyField({ label, value, help, onCopied }: Props) {
   const { t } = useTranslation();
   const show = useNoticeStore((state) => state.show);
   const id = useId();
@@ -16,6 +24,7 @@ export function CopyField({ label, value, help }: { label: string; value: string
     try {
       await navigator.clipboard.writeText(value);
       show(t("common.copied"));
+      onCopied?.();
     } catch {
       // The clipboard works only over https or on localhost.
       input.current?.select();
@@ -34,6 +43,7 @@ export function CopyField({ label, value, help }: { label: string; value: string
           value={value}
           aria-describedby={help ? `${id}-help` : undefined}
           onFocus={(event) => event.target.select()}
+          onCopy={onCopied}
           className="font-mono"
         />
         <Button type="button" variant="outline" onClick={() => void copy()}>

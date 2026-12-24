@@ -28,6 +28,8 @@ grype = "0.124.0"
 # Only DATABASE_URL is global. The other server settings are on the tasks,
 # because Docker Compose would read them instead of deploy/.env.
 [env]
+# No data goes to the makers of Astro.
+ASTRO_TELEMETRY_DISABLED = "1"
 DATABASE_URL = "postgres://cmsy:cmsy-dev@127.0.0.1:{{ env.POSTGRES_PORT }}/cmsy?sslmode=disable"
 
 [daemons_settings]
@@ -71,7 +73,7 @@ ready_cmd = { run = "curl -fsS -o /dev/null http://localhost:$WEB_PORT/", timeou
 [tasks.install]
 description = "Install the Node.js packages"
 run = "pnpm install --frozen-lockfile"
-sources = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "web/package.json", "packages/*/package.json", "e2e/package.json"]
+sources = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "web/package.json", "packages/*/package.json", "e2e/package.json", "examples/*/package.json"]
 outputs = ["node_modules/.modules.yaml"]
 
 [tasks.browsers]
@@ -176,7 +178,9 @@ run = "govulncheck ./..."
 
 [tasks.audit]
 description = "Look for known vulnerabilities in the Node.js production dependencies"
-run = "pnpm audit --prod"
+# The sites in examples/ are not a part of what cmsy ships. Dependabot updates
+# their packages.
+run = "pnpm --filter '!./examples/*' audit --prod"
 
 [tasks.scan]
 description = "Scan the image for vulnerabilities that have a fix (CMSY_IMAGE, by default cmsy:dev)"
@@ -214,11 +218,16 @@ dir = "server"
 env = { CGO_ENABLED = "0", GOOS = "linux" }
 run = "sh scripts/test-image.sh"
 
+[tasks."build:astro"]
+description = "Build the package @cmsy/astro (the example site uses the built files)"
+depends = ["install"]
+run = "pnpm --filter @cmsy/astro build"
+
 # The tests use the image CMSY_IMAGE, by default cmsy:dev. E2E_BROWSER can be
 # chromium (default), firefox or webkit.
 [tasks."test:e2e"]
 description = "Run the end-to-end tests against the image"
-depends = ["browsers:e2e", "build:oidctest"]
+depends = ["browsers:e2e", "build:oidctest", "build:astro"]
 run = "pnpm --dir e2e test"
 
 [tasks."test:idp"]

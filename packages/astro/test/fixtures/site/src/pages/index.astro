@@ -1,0 +1,23 @@
+---
+import { getCollection, getEntry, render } from "astro:content";
+
+const settings = await getEntry("settings", "settings");
+const articles = await Promise.all(
+  (await getCollection("articles")).map(async (article) => ({
+    data: article.data,
+    author: article.data.author && (await getEntry("authors", article.data.author.id)),
+    Content: (await render(article)).Content,
+  })),
+);
+---
+
+<h1>{settings?.data.site_name}</h1>
+{
+  articles.map(({ data, author, Content }) => (
+    <article>
+      <h2>{data.title}</h2>
+      <p>{author?.data.name}</p>
+      <Content />
+    </article>
+  ))
+}

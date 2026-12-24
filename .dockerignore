@@ -2,6 +2,7 @@
 .github
 .data
 e2e
+examples
 **/node_modules
 **/dist
 **/coverage

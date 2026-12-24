@@ -1,0 +1,31 @@
+---
+// An article. The static page, the live page and the preview page use it. The
+// rich text comes in the slot.
+import { imageAttributes } from "@cmsy/astro";
+import type { Article, Author } from "../types";
+import Sections from "./Sections.astro";
+
+interface Props {
+  article: Pick<Article, "title" | "summary" | "cover" | "sections">;
+  author: Pick<Author, "name" | "photo"> | null | undefined;
+}
+
+const { article, author } = Astro.props;
+const { title, summary, cover, sections } = article;
+---
+
+<article>
+  <h1>{title}</h1>
+  {summary && <p><strong>{summary}</strong></p>}
+  {cover && <img class="cover" {...imageAttributes(cover, { sizes: "(min-width: 44rem) 42rem, 100vw" })} />}
+  {
+    author && (
+      <div class="author">
+        {author.photo && <img {...imageAttributes(author.photo, { widths: [320], sizes: "6rem" })} />}
+        <p>{author.name}</p>
+      </div>
+    )
+  }
+  <slot />
+  <Sections sections={sections} />
+</article>

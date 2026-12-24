@@ -1,0 +1,19 @@
+---
+import Layout from "../layouts/Page.astro";
+import { LANGUAGE_NAMES, LANGUAGES } from "../languages";
+---
+
+<Layout lang="en" title="Bakery">
+  <h1>Choose a language</h1>
+  <ul>
+    {
+      LANGUAGES.map((lang) => (
+        <li>
+          <a href={`/${lang}/`} lang={lang}>
+            {LANGUAGE_NAMES[lang]}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</Layout>

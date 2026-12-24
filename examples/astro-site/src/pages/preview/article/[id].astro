@@ -1,0 +1,27 @@
+---
+// The draft of an article. In cmsy, the preview address of the type "article" is
+// https://your-site/preview/article/{id}?locale={locale}&secret=...
+import { checkPreview } from "@cmsy/astro";
+import { getLiveEntry } from "astro:content";
+import { getSecret } from "astro:env/server";
+import Article from "../../../components/Article.astro";
+import Layout from "../../../layouts/Page.astro";
+import { isLanguage } from "../../../languages";
+
+export const prerender = false;
+
+if (!checkPreview(Astro, { secret: getSecret("CMSY_PREVIEW_SECRET") })) {
+  return new Response(null, { status: 404 });
+}
+const locale = Astro.url.searchParams.get("locale");
+const lang = isLanguage(locale) ? locale : "en";
+const { entry, error } = await getLiveEntry(`previewArticles_${lang}`, Astro.params.id ?? "");
+if (error || !entry) return new Response(null, { status: 404 });
+---
+
+<Layout lang={lang} title={`Preview: ${entry.data.title ?? ""}`}>
+  <p>This is a draft. It is not on the website yet.</p>
+  <Article article={entry.data} author={entry.data.author}>
+    <Fragment set:html={entry.data.content} />
+  </Article>
+</Layout>

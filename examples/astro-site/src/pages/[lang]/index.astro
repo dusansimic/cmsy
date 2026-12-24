@@ -1,0 +1,34 @@
+---
+// The list of articles of one language.
+import { getCollection, getEntry } from "astro:content";
+import Layout from "../../layouts/Page.astro";
+import { LANGUAGES, type Language } from "../../languages";
+
+export function getStaticPaths() {
+  return LANGUAGES.map((lang) => ({ params: { lang }, props: { lang } }));
+}
+
+interface Props {
+  lang: Language;
+}
+
+const { lang } = Astro.props;
+// An entry of a single type has the name of the type as its ID.
+const settings = (await getEntry(`settings_${lang}`, "settings"))?.data;
+const articles = await getCollection(`articles_${lang}`);
+const newest = articles.toSorted((a, b) => b.data.published_at.localeCompare(a.data.published_at));
+---
+
+<Layout lang={lang} title={settings?.site_name ?? "Bakery"} siteName={settings?.site_name}>
+  <h1>{settings?.site_name}</h1>
+  {settings?.about && <Fragment set:html={settings.about} />}
+  <ul>
+    {
+      newest.map(({ data }) => (
+        <li>
+          <a href={`/${lang}/articles/${data.slug}/`}>{data.title}</a>
+        </li>
+      ))
+    }
+  </ul>
+</Layout>

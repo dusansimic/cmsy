@@ -2,12 +2,14 @@ packages:
   - web
   - packages/*
   - e2e
+  - examples/*
 
 # Do not install a version that is less than one day old.
 minimumReleaseAge: 1440
 
 # Packages that can run install scripts. The install fails for all others.
-allowBuilds: {}
-
-# @cmsy/astro has astro as a peer. Do not install it before a part of the code uses it.
-autoInstallPeers: false
+# astro brings these two. Their packages for each platform have the programs
+# already, so the scripts are not needed.
+allowBuilds:
+  esbuild: false
+  sharp: false

@@ -1,0 +1,55 @@
+# Adds Caddy in front of cmsy. Caddy gets a TLS certificate for the domain and
+# renews it. The domain must point to this server, and the ports 80 and 443 must
+# be open. Set in .env:
+#   COMPOSE_FILE=compose.yml:compose.caddy.yml
+#   CMSY_DOMAIN=cms.example.com
+#   CMSY_PUBLIC_URL=https://cms.example.com
+#
+# Caddy has no request limit without an extra module. See docs/self-hosting.md.
+services:
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    # It removes an X-Forwarded-For header of a client and sets its own.
+    command: ["caddy", "reverse-proxy", "--from", "${CMSY_DOMAIN:?}", "--to", "cmsy:8080"]
+    ports:
+      - "${CMSY_HTTP_PORT:-80}:80"
+      - "${CMSY_HTTPS_PORT:-443}:443"
+      - "${CMSY_HTTPS_PORT:-443}:443/udp"
+    # The certificates must stay: the certificate authority limits new ones.
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    networks:
+      proxy:
+        ipv4_address: ${CMSY_PROXY_NET:-172.31.213}.2
+    depends_on:
+      cmsy:
+        condition: service_healthy
+
+  cmsy:
+    environment:
+      # Only Caddy. cmsy takes the client address from its X-Forwarded-For.
+      CMSY_TRUSTED_PROXIES: ${CMSY_PROXY_NET:-172.31.213}.2/32
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: ${CMSY_PROXY_NET:-172.31.213}.0/24
+          # Docker gives other addresses from here, so .2 stays free.
+          ip_range: ${CMSY_PROXY_NET:-172.31.213}.128/25
+
+volumes:
+  caddy-data:
+  caddy-config:

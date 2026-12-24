@@ -33,7 +33,8 @@ export async function freePorts(count: number): Promise<number[]> {
   return ports;
 }
 
-function compose(project: string, files: string[], args: string[], stdio: StdioOptions) {
+/** Runs docker compose with files of deploy/, and returns the output if stdio keeps it. */
+export function compose(project: string, files: string[], args: string[], stdio: StdioOptions) {
   const fileArgs = files.flatMap((file) => ["--file", composeFile(file)]);
   return execFileSync("docker", ["compose", "--project-name", project, ...fileArgs, ...args], {
     stdio,

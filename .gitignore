@@ -8,5 +8,7 @@ coverage/
 .env.*
 !.env.example
 /server/bin/
+# deploy/backup.sh writes them there if you use the compose file of the repository.
+/deploy/backups/
 /e2e/playwright-report/
 /e2e/test-results/

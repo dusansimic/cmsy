@@ -10,3 +10,4 @@ examples
 **/.env
 **/.env.*
 server/bin
+deploy/backups

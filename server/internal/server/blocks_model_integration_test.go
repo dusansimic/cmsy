@@ -485,10 +485,22 @@ func (m *blockModel) oldSave(step, id string) {
 			exists[f.GetId()] = true
 		}
 	}
+	// The blocks in them too.
+	dropped := map[string]bool{}
+	for _, data := range before {
+		for key, value := range data {
+			if !exists[key] {
+				walkBlocks(value, func(b map[string]any) { dropped[b["id"].(string)] = true })
+			}
+		}
+	}
 	for place, data := range before {
 		_, block, _ := strings.Cut(place, "/")
 		_, block, _ = strings.Cut(block, "/")
 		now, ok := after[place]
+		if !ok && dropped[block] {
+			continue
+		}
 		if !ok {
 			m.c.t.Fatalf("%s: the block %s is gone", step, place)
 		}

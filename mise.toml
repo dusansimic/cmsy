@@ -17,7 +17,10 @@ pitchfork = "2.40.0"
 actionlint = "1.7.12"
 zizmor = "1.33.1"
 hadolint = "2.17.0"
+shellcheck = "0.12.0"
 grype = "0.124.0"
+# Makes the list of packages (SBOM) of a released image.
+syft = "1.58.0"
 # vips reads and resizes the pictures. The image has the Debian packages, so the
 # code uses only options that both versions have.
 "conda:libvips" = "8.19.0"
@@ -144,6 +147,7 @@ run = [
   "buf lint",
   "buf format --diff --exit-code",
   "hadolint deploy/Dockerfile",
+  "git ls-files --cached --others --exclude-standard '*.sh' | xargs shellcheck",
   "actionlint",
   "zizmor .github",
   "pnpm lint",
@@ -235,6 +239,48 @@ description = "Test the login with real Keycloak and authentik containers (needs
 depends = ["browsers:e2e"]
 run = "pnpm --dir e2e test:idp"
 
+[tasks."test:backup"]
+description = "Back up and restore the example compose setup with the image CMSY_IMAGE"
+depends = ["install", "build:oidctest"]
+run = "pnpm --dir e2e test:backup"
+
+[tasks."test:upgrade"]
+description = "Test the upgrade with data from the image UPGRADE_FROM_IMAGE to CMSY_IMAGE"
+depends = ["install"]
+run = "pnpm --dir e2e test:upgrade"
+
+[tasks."test:load"]
+description = "Measure with 300 tenants and 10,000 entries (CMSY_IMAGE; Linux, 6 CPUs). Not a part of CI"
+dir = "server"
+run = "sh scripts/load-test.sh"
+
+# The steps of a release. .github/workflows/release.yml runs the same scripts.
+# See the start of each script for its variables.
+[tasks."release:version"]
+description = "Check the tag TAG and print what its release publishes"
+run = "sh scripts/release-version.sh"
+
+[tasks."release:pack"]
+description = "Make the files of the release VERSION in dist/release"
+depends = ["install"]
+run = ["sh scripts/release-pack.sh", "sh scripts/release-archive.sh"]
+
+[tasks."release:smoke"]
+description = "Start the image CMSY_IMAGE and check that it has the version VERSION"
+run = "sh scripts/release-smoke.sh"
+
+[tasks."release:manifest"]
+description = "Give the images of a release their public tags (the release workflow)"
+run = "sh scripts/release-manifest.sh"
+
+[tasks."release:npm"]
+description = "Publish the npm package TARBALL (DRY_RUN=true publishes nothing)"
+run = "sh scripts/release-npm.sh"
+
+[tasks."release:github"]
+description = "Make the GitHub release (DRY_RUN=true publishes nothing)"
+run = "sh scripts/release-github.sh"
+
 [tasks.build]
 description = "Build the web app and the server binary server/bin/cmsy"
 depends = ["install"]
@@ -260,4 +306,5 @@ run = [
   { task = "image" },
   { task = "test:image" },
   { task = "test:e2e" },
+  { task = "test:backup" },
 ]

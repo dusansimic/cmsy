@@ -7,6 +7,8 @@
   "scripts": {
     "test": "playwright test",
     "test:idp": "playwright test --config idp.config.ts",
+    "test:backup": "playwright test --config backup.config.ts",
+    "test:upgrade": "playwright test --config upgrade.config.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

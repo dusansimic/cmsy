@@ -1,0 +1,4 @@
+contact_links:
+  - name: Security problem
+    url: https://github.com/dusansimic/cmsy/security/advisories/new
+    about: Report it in private, not as an issue.

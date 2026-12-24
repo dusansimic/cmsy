@@ -10,6 +10,19 @@ import (
 	"uuid"
 )
 
+type PlatformApiToken struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Kind       string
+	TokenHash  []byte
+	Hint       string
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  *time.Time
+	LastUsedAt *time.Time
+}
+
 type PlatformAuditLog struct {
 	ID          uuid.UUID
 	TenantID    *uuid.UUID
@@ -113,4 +126,37 @@ type PlatformUserIdentity struct {
 	TenantID  uuid.UUID
 	UserID    uuid.UUID
 	CreatedAt time.Time
+}
+
+type PlatformWebhook struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	Name           string
+	Url            string
+	Events         []string
+	CollectSeconds int32
+	Enabled        bool
+	Gone           bool
+	Secret         []byte
+	OldSecret      []byte
+	OldSecretUntil *time.Time
+	CreatedAt      time.Time
+}
+
+type PlatformWebhookDelivery struct {
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	WebhookID      uuid.UUID
+	Status         string
+	Test           bool
+	Events         []byte
+	Body           string
+	Attempts       int32
+	CreatedAt      time.Time
+	LastAttemptAt  *time.Time
+	NextAttemptAt  *time.Time
+	ClaimedUntil   *time.Time
+	Problem        string
+	ResponseStatus int32
+	DurationMs     int32
 }

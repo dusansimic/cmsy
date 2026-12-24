@@ -156,15 +156,34 @@ test("revokes an invite", async () => {
   expect(revokeInvite).toHaveBeenCalledExactlyOnceWith("i1");
 });
 
+test("keeps the focus in the page after a rejection", async () => {
+  let rejected = false;
+  const screen = await open({
+    listUsers: () => ({ users: rejected ? [boris] : [wanda, boris] }),
+    rejectUser: () => {
+      rejected = true;
+      return {};
+    },
+  });
+
+  await screen.getByRole("button", { name: "Reject Wanda" }).click();
+  await screen.getByRole("alertdialog").getByRole("button", { name: "Reject" }).click();
+
+  await expect.element(screen.getByText("Wanda is rejected.")).toBeVisible();
+  await expect
+    .poll(() => screen.getByRole("main").element().contains(document.activeElement))
+    .toBe(true);
+});
+
 test("makes a password reset link and ends sessions", async () => {
   const endUserSession = vi.fn<(...args: unknown[]) => void>();
+  let sessions = [{ id: "s1", userAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0" }];
   const screen = await open({
     createPasswordReset: () => ({ link: "https://cms.example/t/bakery/reset#xyz" }),
-    listUserSessions: () => ({
-      sessions: [{ id: "s1", userAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0" }],
-    }),
+    listUserSessions: () => ({ sessions }),
     endUserSession: (request) => {
       endUserSession(request.userId, request.sessionId);
+      sessions = [];
       return {};
     },
   });
@@ -187,6 +206,11 @@ test("makes a password reset link and ends sessions", async () => {
 
   await expect.element(screen.getByText("The session is ended.")).toBeVisible();
   expect(endUserSession).toHaveBeenCalledExactlyOnceWith(boris.id, "s1");
+  // The focus stays in the dialog, not on the body of the page.
+  await expect.element(screen.getByText("No active sessions.")).toBeVisible();
+  await expect
+    .poll(() => screen.getByRole("dialog").element().contains(document.activeElement))
+    .toBe(true);
 });
 
 test("filters by status", async () => {

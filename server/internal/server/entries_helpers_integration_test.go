@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/dusansimic/cmsy/server/internal/config"
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 )
 
@@ -26,9 +27,9 @@ type cms struct {
 	types                 map[string]*cmsyv1.ContentType
 }
 
-func newCMS(t *testing.T) *cms {
+func newCMS(t *testing.T, configure ...func(*config.Config)) *cms {
 	t.Helper()
-	a := newApp(t)
+	a := newApp(t, configure...)
 	root := a.admin(t)
 	a.tenant(t, root, "a")
 	c := &cms{

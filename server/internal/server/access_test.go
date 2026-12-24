@@ -65,6 +65,7 @@ func TestEveryMethodDeclaresItsAccess(t *testing.T) {
 // methods that change nothing and take no secret allow it.
 func TestMethodsWithoutSideEffects(t *testing.T) {
 	want := []string{
+		"/cmsy.v1.ApiTokenService/ListApiTokens",
 		"/cmsy.v1.AssetService/GetAsset",
 		"/cmsy.v1.AssetService/ListAssetUses",
 		"/cmsy.v1.AssetService/ListAssets",
@@ -92,6 +93,8 @@ func TestMethodsWithoutSideEffects(t *testing.T) {
 		"/cmsy.v1.UserService/ListInvites",
 		"/cmsy.v1.UserService/ListUserSessions",
 		"/cmsy.v1.UserService/ListUsers",
+		"/cmsy.v1.WebhookService/ListDeliveries",
+		"/cmsy.v1.WebhookService/ListWebhooks",
 	}
 	var got []string
 	for _, procedure := range slices.Sorted(maps.Keys(registered(t))) {

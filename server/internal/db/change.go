@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
+	"github.com/dusansimic/cmsy/server/internal/webhooks/outbox"
 )
 
 // Each tenant has one Postgres advisory lock for its schema. A change of the
@@ -37,7 +38,8 @@ type SchemaEvent struct {
 // ChangeSchema runs fn in one transaction that can change the schema of the
 // tenant. It uses the login role, which owns the tables. While fn runs, no
 // other change of the schema and no InTenantSchema of the tenant runs. The
-// schema version goes up, and the event goes to the audit log of the tenant.
+// schema version goes up, the event goes to the audit log of the tenant, and the
+// webhooks get the event schema.changed.
 // An error from fn rolls all of it back. ErrTenantBusy means that a lock was
 // not free in time.
 //
@@ -85,7 +87,13 @@ func (d *DB) ChangeSchema(ctx context.Context, tenant Tenant, fn func(pgx.Tx, Te
 		if err := platformdb.New(tx).NextSchemaVersion(ctx, row.ID); err != nil {
 			return fmt.Errorf("raise the schema version: %w", err)
 		}
-		return addDeploymentEvent(ctx, tx, &row.ID, event.Action, event.Details)
+		if err := addDeploymentEvent(ctx, tx, &row.ID, event.Action, event.Details); err != nil {
+			return err
+		}
+		// Here the transaction has the deployment role. The owner of the tables
+		// sees no webhook.
+		changed := outbox.Event{Type: outbox.SchemaChanged}
+		return outbox.Emit(ctx, tx, d, outbox.Tenant{ID: row.ID, Slug: row.Slug}, changed)
 	})
 	if isLockError(err) {
 		err = fmt.Errorf("%w: %w", ErrTenantBusy, err)

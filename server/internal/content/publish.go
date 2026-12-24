@@ -1,4 +1,5 @@
-// Publishing, unpublishing and deletion. All of them end in announce.
+// Publishing, unpublishing and deletion. All of them end in announce. A change
+// that the website can see also goes to the webhooks.
 
 package content
 
@@ -21,17 +22,31 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/gen/tenantdb"
 	"github.com/dusansimic/cmsy/server/internal/rpcerr"
 	"github.com/dusansimic/cmsy/server/internal/schema"
+	"github.com/dusansimic/cmsy/server/internal/webhooks/outbox"
 )
 
 // The changes that the website or other systems can see.
 const (
-	eventPublished   = "entry.published"
-	eventUnpublished = "entry.unpublished"
-	eventDeleted     = "entry.deleted"
+	eventPublished   = outbox.EntryPublished
+	eventUnpublished = outbox.EntryUnpublished
+	eventDeleted     = outbox.EntryDeleted
 )
 
 // announce records a change in the transaction that makes it. It has no values.
 func (w *work) announce(
+	ctx context.Context, event string, t schema.ContentType, id uuid.UUID, locales []string,
+) error {
+	if err := w.audit(ctx, event, t, id, locales); err != nil {
+		return err
+	}
+	// remove tells the webhooks itself, and only about a published entry.
+	if event == eventDeleted {
+		return nil
+	}
+	return w.notify(ctx, event, t, id, locales)
+}
+
+func (w *work) audit(
 	ctx context.Context, event string, t schema.ContentType, id uuid.UUID, locales []string,
 ) error {
 	details := map[string]string{"type": t.Name, "entry": id.String()}
@@ -39,6 +54,22 @@ func (w *work) announce(
 		details["languages"] = strings.Join(slices.Sorted(slices.Values(locales)), ", ")
 	}
 	return db.AddAuditEvent(ctx, w.tx, &w.tenant.ID, event, details)
+}
+
+// notify adds the event for the webhooks. locales are the changed languages.
+func (w *work) notify(
+	ctx context.Context, event string, t schema.ContentType, id uuid.UUID, locales []string,
+) error {
+	// The website does not know hidden languages, and a type without languages
+	// has an empty list.
+	shown := []string{}
+	if hasLanguages(t) {
+		shown = append(shown, w.sorted(locales)...)
+	}
+	tenant := outbox.Tenant{ID: w.tenant.ID, Slug: w.tenant.Slug}
+	return outbox.Emit(ctx, w.tx, w.db, tenant, outbox.Event{
+		Type: event, Entry: &outbox.Entry{ID: id, Type: t.Name}, Locales: shown,
+	})
 }
 
 // copyRows copies the columns of the fields from the draft rows of a table to
@@ -164,7 +195,7 @@ func (c *catalog) publishRows(
 
 // publish publishes the draft: the shared fields and the locales.
 func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locales []string) error {
-	_, t, err := w.changedEntry(ctx, id, revision)
+	doc, t, err := w.changedEntry(ctx, id, revision)
 	if err != nil {
 		return err
 	}
@@ -216,6 +247,16 @@ func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locale
 		return invalidEntry(connect.CodeFailedPrecondition, problems)
 	}
 
+	// An entry that gets a new language can become visible through a relation.
+	moved := doc.Status == statusDraft
+	if !moved && hasLanguages(t) {
+		before, err := w.languagesOf(ctx, t, id, published)
+		if err != nil {
+			return fmt.Errorf("find the published languages: %w", err)
+		}
+		moved = slices.ContainsFunc(locales, func(code string) bool { return !slices.Contains(before, code) })
+	}
+
 	err = w.savepoint(ctx, func(tx pgx.Tx) error { return w.publishRows(ctx, tx, t, id, locales, v) })
 	if f, duplicate := duplicateField(t, err); duplicate {
 		// Another entry was published with the same value just now.
@@ -238,7 +279,19 @@ func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locale
 	if err := w.q.MarkPublished(ctx, tenantdb.MarkPublishedParams{ID: id, Status: status}); err != nil {
 		return fmt.Errorf("save the entry: %w", err)
 	}
-	return w.announce(ctx, eventPublished, t, id, locales)
+	w.feed.add(t, id, moved)
+	if err := w.audit(ctx, eventPublished, t, id, locales); err != nil {
+		return err
+	}
+	// A shared field shows in each published language, and this publishing can
+	// change it. So the event then names all of them.
+	changed := locales
+	if hasLanguages(t) && len(visibleFields(t, false)) > 0 {
+		if changed, err = w.languagesOf(ctx, t, id, published); err != nil {
+			return fmt.Errorf("find the published languages: %w", err)
+		}
+	}
+	return w.notify(ctx, eventPublished, t, id, changed)
 }
 
 // languagesOf gives all languages of one version, also hidden ones.
@@ -348,6 +401,7 @@ func (w *work) unpublish(ctx context.Context, id uuid.UUID, revision int64, loca
 	if err := w.q.MarkUnpublished(ctx, tenantdb.MarkUnpublishedParams{ID: id, Status: status}); err != nil {
 		return fmt.Errorf("save the entry: %w", err)
 	}
+	w.feed.add(t, id, true)
 	return w.announce(ctx, eventUnpublished, t, id, removed)
 }
 
@@ -384,6 +438,15 @@ func (w *work) remove(ctx context.Context, editor bool, id uuid.UUID, revision i
 	if err != nil {
 		return fmt.Errorf("find the languages: %w", err)
 	}
+	// The webhooks and the change feed get it only if the website showed the
+	// entry.
+	wasPublished := doc.Status != statusDraft
+	var shown []string
+	if wasPublished {
+		if shown, err = w.languagesOf(ctx, t, id, published); err != nil {
+			return fmt.Errorf("find the published languages: %w", err)
+		}
+	}
 	// Links of the entry to itself go first. Postgres checks them before it
 	// deletes the rows that go with the document.
 	if err := w.q.DeleteEntryLinks(ctx, id); err != nil {
@@ -401,5 +464,10 @@ func (w *work) remove(ctx context.Context, editor bool, id uuid.UUID, revision i
 	if err != nil {
 		return fmt.Errorf("delete the entry: %w", err)
 	}
-	return w.announce(ctx, eventDeleted, t, id, locales)
+	if err := w.announce(ctx, eventDeleted, t, id, locales); err != nil || !wasPublished {
+		return err
+	}
+	// No published entry links to it, or it would be in use.
+	w.feed.add(t, id, false)
+	return w.notify(ctx, eventDeleted, t, id, shown)
 }

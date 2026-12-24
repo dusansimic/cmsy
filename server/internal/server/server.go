@@ -19,6 +19,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/storage"
 	"github.com/dusansimic/cmsy/server/internal/users"
+	"github.com/dusansimic/cmsy/server/internal/webhooks"
 	"github.com/dusansimic/cmsy/server/internal/webui"
 )
 
@@ -41,6 +42,10 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		return nil, err
 	}
 	secrets, err := secret.New(cfg.SecretKey, users.SecretPurpose)
+	if err != nil {
+		return nil, err
+	}
+	hookSecrets, err := secret.New(cfg.SecretKey, webhooks.SecretPurpose)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +72,8 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 	}
 	authz := auth.New(database, cfg.PublicURL, cfg.TrustedProxies)
 	library := media.New(database, store, authz, cfg.MaxUpload)
-	s.jobs = jobs.Deps{DB: database, Storage: store, Media: library}
+	hooks := webhooks.New(database, hookSecrets, cfg.WebhookAllowPrivate)
+	s.jobs = jobs.Deps{DB: database, Storage: store, Media: library, Webhooks: hooks}
 	s.handler, err = newHandler(handlerConfig{
 		version:   version,
 		publicURL: cfg.PublicURL,
@@ -76,6 +82,7 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		secrets:   secrets,
 		auth:      authz,
 		media:     library,
+		webhooks:  hooks,
 		checks: map[string]check{
 			"postgres": database.Ping,
 			"s3":       store.Check,

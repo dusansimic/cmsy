@@ -258,18 +258,22 @@ test("renames a field and the type", async ({ page, api, tenant }) => {
 
   await input(page, "API name").fill("item");
   await expect(
-    page.getByText("Websites that use the old name “product” stop getting the data."),
+    page.getByText(
+      "Websites that use the old name “product” in the content API stop getting the data.",
+    ),
   ).toBeVisible();
   await button(page, "Edit Name").click();
   const field = page.getByRole("dialog", { name: "Edit field Name" });
   await input(field, "API name").fill("title");
   await expect(
-    field.getByText("Websites that use the old name “name” stop getting the data."),
+    field.getByText(
+      "Websites that use the old name “name” in the content API stop getting the data.",
+    ),
   ).toBeVisible();
   await button(field, "Update field").click();
 
   const dialog = await review(page);
-  const warning = "Websites that use the old name stop getting the data.";
+  const warning = "Websites that use the old name in the content API stop getting the data.";
   await expect(dialog.getByRole("listitem")).toHaveText([
     `Change the API name of the type to “item”. ${warning}`,
     `Rename the field “name” to “title”. ${warning}`,

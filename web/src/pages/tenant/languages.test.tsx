@@ -139,10 +139,13 @@ test("does not hide the default language, and only an admin deletes", async () =
 
 test("deletes a hidden language after the code is typed", async () => {
   const deleted = vi.fn<(...args: unknown[]) => void>();
+  let list = locales;
   const screen = await open(Role.ADMIN, {
+    listLocales: () => ({ locales: list }),
     planLocaleDeletion: () => ({ entryCount: 1n }),
     deleteLocale: (request) => {
       deleted(request.code, request.confirmCode);
+      list = locales.slice(0, 2);
       return {};
     },
   });
@@ -164,6 +167,11 @@ test("deletes a hidden language after the code is typed", async () => {
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
   await expect.element(screen.getByText("The language French is deleted.")).toBeVisible();
   expect(deleted).toHaveBeenCalledExactlyOnceWith("fr", "fr");
+  // The row and its menu button are gone, so the focus goes into the content.
+  await expect.element(screen.getByRole("cell", { name: "French" })).not.toBeInTheDocument();
+  await expect
+    .poll(() => screen.getByRole("main").element().contains(document.activeElement))
+    .toBe(true);
 });
 
 const auditEvent = (id: string, action: string, details: Record<string, string>) => ({

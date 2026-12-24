@@ -10,6 +10,8 @@ services:
     # The port is the same inside and outside, so that one address works for the
     # browser and for the login providers. They share the network of this service.
     ports: ["127.0.0.1:${E2E_PORT:-8080}:${E2E_PORT:-8080}"]
+    # The webhook receivers of the tests run on the host.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
       DATABASE_URL: postgres://cmsy:cmsy-e2e@postgres:5432/cmsy?sslmode=disable
       CMSY_LISTEN: ":${E2E_PORT:-8080}"
@@ -24,6 +26,8 @@ services:
       S3_ACCESS_KEY: cmsy-e2e-key
       S3_SECRET_KEY: cmsy-e2e-secret-key
       S3_REGION: us-east-1
+      # The address of the host is private.
+      CMSY_WEBHOOK_ALLOW_PRIVATE: "true"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true

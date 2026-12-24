@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
+	"github.com/dusansimic/cmsy/server/internal/api"
 	"github.com/dusansimic/cmsy/server/internal/auth"
 	"github.com/dusansimic/cmsy/server/internal/content"
 	"github.com/dusansimic/cmsy/server/internal/db"
@@ -25,6 +26,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/secret"
 	"github.com/dusansimic/cmsy/server/internal/tenants"
 	"github.com/dusansimic/cmsy/server/internal/users"
+	"github.com/dusansimic/cmsy/server/internal/webhooks"
 	"github.com/dusansimic/cmsy/server/internal/webui"
 )
 
@@ -53,6 +55,8 @@ type handlerConfig struct {
 	// auth and media can be nil in tests, which then use no database.
 	auth  *auth.Auth
 	media *media.Library
+	// webhooks can be nil in tests that call no method of them.
+	webhooks *webhooks.Webhooks
 }
 
 // newRPCServer registers all RPC services. It also returns the handler of the
@@ -66,6 +70,10 @@ func newRPCServer(cfg handlerConfig) (*connect.Server, http.Handler) {
 	if library == nil {
 		library = media.New(cfg.db, nil, authz, 0)
 	}
+	hooks := cfg.webhooks
+	if hooks == nil {
+		hooks = webhooks.New(cfg.db, nil, false)
+	}
 	rpc := connect.NewServer(authz.Interceptor, validateRequests)
 	cmsyv1connect.RegisterSystemServiceHandler(rpc, systemService{version: cfg.version})
 	callback := users.Register(rpc, cfg.db, authz, cfg.publicURL, cfg.secrets, library.MaxUpload())
@@ -73,6 +81,8 @@ func newRPCServer(cfg handlerConfig) (*connect.Server, http.Handler) {
 	schema.Register(rpc, cfg.db)
 	entries := content.Register(rpc, cfg.db)
 	library.Register(rpc, entries)
+	hooks.Register(rpc)
+	api.Register(rpc, cfg.db, cfg.publicURL)
 	return rpc, callback
 }
 
@@ -93,6 +103,7 @@ func newHandler(cfg handlerConfig) (http.Handler, error) {
 	}
 	mux.Handle("/rpc/", noStore(http.StripPrefix("/rpc", rpcMux)))
 	mux.Handle("/api/", http.NotFoundHandler())
+	mux.Handle("/api/v1/", api.NewHandler(cfg.db, cfg.publicURL))
 	mux.Handle(users.CallbackRoute, noStore(callback))
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.Handle("GET /readyz", readiness(cfg.checks))

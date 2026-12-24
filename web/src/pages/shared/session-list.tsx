@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog, returnFocusTo } from "@/components/dialogs";
 import { EmptyState } from "@/components/query-state";
@@ -28,13 +28,14 @@ export function SessionList({ sessions, endText, onEnd }: Props) {
   const { t } = useTranslation();
   const deviceName = useDeviceName();
   const [ending, setEnding] = useState<{ session: Session; button: HTMLElement }>();
+  // Gets the focus after a session ends. It stays also without sessions, and it
+  // is inside the dialog of the list.
+  const listId = useId();
 
-  if (sessions.length === 0) {
-    return <EmptyState title={t("sessions.empty")} />;
-  }
   return (
-    <>
-      <ul className="divide-y rounded-lg border">
+    <div id={listId} tabIndex={-1} className="rounded-lg">
+      {sessions.length === 0 && <EmptyState title={t("sessions.empty")} />}
+      <ul className="divide-y rounded-lg border empty:hidden">
         {sessions.map((session) => {
           const device = deviceName(session.userAgent);
           const lastUsed = toDate(session.lastUsedAt);
@@ -75,9 +76,9 @@ export function SessionList({ sessions, endText, onEnd }: Props) {
           confirmLabel={t("sessions.end")}
           onConfirm={() => onEnd(ending.session)}
           onClose={() => setEnding(undefined)}
-          returnFocus={returnFocusTo(ending.button)}
+          returnFocus={returnFocusTo(ending.button, `[id="${listId}"]`)}
         />
       )}
-    </>
+    </div>
   );
 }

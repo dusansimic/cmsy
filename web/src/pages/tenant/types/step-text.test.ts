@@ -25,7 +25,7 @@ test("names the field, the new name and the number of entries", () => {
     step({ kind: ChangeStepKind.MAKE_REQUIRED, fieldName: "price", affectedEntries: 12n }),
   ).toBe("Make the field “price” required. 12 entries are affected.");
   expect(step({ kind: ChangeStepKind.RENAME_FIELD, fieldName: "price", newName: "cost" })).toBe(
-    "Rename the field “price” to “cost”. Websites that use the old name stop getting the data.",
+    "Rename the field “price” to “cost”. Websites that use the old name in the content API stop getting the data.",
   );
   expect(step({ kind: ChangeStepKind.RENAME_TYPE, newName: "goods" })).toContain("“goods”");
   expect(step({ kind: ChangeStepKind.UNSPECIFIED })).toBe("Another change.");

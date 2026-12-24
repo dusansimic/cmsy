@@ -18,6 +18,7 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/media"
 	"github.com/dusansimic/cmsy/server/internal/schema"
 	"github.com/dusansimic/cmsy/server/internal/storage"
+	"github.com/dusansimic/cmsy/server/internal/webhooks"
 )
 
 const (
@@ -34,12 +35,16 @@ type Deps struct {
 	DB      *db.DB
 	Storage *storage.Storage
 	Media   *media.Library
+	// Webhooks sends the webhooks.
+	Webhooks *webhooks.Webhooks
 }
 
-// Jobs is the running client of the queue.
+// Jobs is the running client of the queue, and the dispatcher of the webhooks,
+// which has its own queue in its tables.
 type Jobs struct {
-	client    *river.Client[pgx.Tx]
-	closePool func()
+	client       *river.Client[pgx.Tx]
+	closePool    func()
+	stopWebhooks func(context.Context)
 }
 
 // Start starts the workers. Call Stop at the end.
@@ -50,7 +55,9 @@ func Start(ctx context.Context, deps Deps) (*Jobs, error) {
 	river.AddWorker(list, &daily{deps: deps})
 
 	client, closePool, err := deps.DB.NewJobClient(ctx, &river.Config{
-		Queues:          map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: workers}},
+		Queues: map[string]river.QueueConfig{
+			river.QueueDefault: {MaxWorkers: workers},
+		},
 		Workers:         list,
 		SoftStopTimeout: softStop,
 		ErrorHandler:    logErrors{},
@@ -70,11 +77,27 @@ func Start(ctx context.Context, deps Deps) (*Jobs, error) {
 		closePool()
 		return nil, fmt.Errorf("start the jobs: %w", err)
 	}
-	return &Jobs{client: client, closePool: closePool}, nil
+	j := &Jobs{client: client, closePool: closePool}
+	if j.stopWebhooks, err = deps.Webhooks.Dispatch(ctx); err != nil {
+		j.stopQueue(ctx)
+		return nil, err
+	}
+	return j, nil
 }
 
-// Stop stops the workers before ctx ends.
+// Stop stops the workers and the webhooks before ctx ends.
 func (j *Jobs) Stop(ctx context.Context) {
+	// Both give their running work some seconds, at the same time.
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		j.stopWebhooks(ctx)
+	}()
+	defer func() { <-stopped }()
+	j.stopQueue(ctx)
+}
+
+func (j *Jobs) stopQueue(ctx context.Context) {
 	if err := j.client.Stop(ctx); err != nil {
 		slog.WarnContext(ctx, "the jobs did not stop in time", "error", err)
 		return

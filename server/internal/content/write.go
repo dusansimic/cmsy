@@ -703,7 +703,8 @@ func (w *work) storedBlocks(
 		if len(fields) == 0 {
 			return nil
 		}
-		return w.loadRows(ctx, table, fields, id, names, languages, func(s state, locale string, v values) {
+		ids := []uuid.UUID{id}
+		return w.loadRows(ctx, table, fields, ids, names, languages, func(_ uuid.UUID, s state, locale string, v values) {
 			out[s][locale] = v
 		})
 	}

@@ -79,6 +79,10 @@ test("marks this device and ends the other sessions", async () => {
 
   await expect.element(screen.getByText("Chrome on Windows")).not.toBeInTheDocument();
   expect(endOthers).toHaveBeenCalledTimes(1);
+  // The button is gone, so the focus goes into the content.
+  await expect
+    .poll(() => screen.getByRole("main").element().contains(document.activeElement))
+    .toBe(true);
 });
 
 test("signs out when the session of this device ends", async () => {

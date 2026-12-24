@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"sync"
 	"testing"
@@ -25,7 +26,10 @@ const (
 	password = "cmsy-test-password"
 )
 
-type postgres struct{ address string }
+type postgres struct {
+	address   string
+	container *testcontainers.DockerContainer
+}
 
 // url returns the connection string of a role for one database.
 func (p postgres) url(user, database string) string {
@@ -70,7 +74,7 @@ var startPostgres = sync.OnceValues(func() (postgres, error) {
 	if err != nil {
 		return postgres{}, err
 	}
-	p := postgres{address: address}
+	p := postgres{address: address, container: c}
 
 	err = p.admin(ctx,
 		fmt.Sprintf("CREATE ROLE %s LOGIN CREATEROLE PASSWORD '%s'", role, password),
@@ -155,5 +159,39 @@ func DropDatabase(t testing.TB, databaseURL string) {
 	}
 	if err := p.admin(t.Context(), "DROP DATABASE "+pgx.Identifier{u.Path[1:]}.Sanitize()+" WITH (FORCE)"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// BackupSchema dumps one schema of the database with pg_dump. restore removes
+// the schema and makes it again from the dump with pg_restore, as an admin does
+// after a loss of data.
+func BackupSchema(t testing.TB, databaseURL, schema string) (restore func()) {
+	t.Helper()
+	p, err := startPostgres()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	database, file := u.Path[1:], "/tmp/"+name("backup_")
+	run := func(command ...string) {
+		t.Helper()
+		code, output, err := p.container.Exec(context.Background(), command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code != 0 {
+			text, _ := io.ReadAll(output)
+			t.Fatalf("%s: exit code %d: %s", command[0], code, text)
+		}
+	}
+	run("pg_dump", "-U", "postgres", "--format=custom", "--schema="+schema, "--file="+file, database)
+	return func() {
+		t.Helper()
+		run("psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1",
+			"-c", "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		run("pg_restore", "-U", "postgres", "-d", database, "--exit-on-error", file)
 	}
 }

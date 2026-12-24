@@ -1,7 +1,14 @@
 import { useMutation, useQuery } from "@connectrpc/connect-query";
-import { useState } from "react";
+import { useState, useId } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfirmDialog, DialogButtons, ModalDialog, type ReturnFocus } from "@/components/dialogs";
+import {
+  ConfirmDialog,
+  DialogButtons,
+  ModalDialog,
+  type ReturnFocus,
+  rendered,
+  returnFocusTo,
+} from "@/components/dialogs";
 import { useAppForm, useServerError } from "@/components/form";
 import { CopyField } from "@/components/copy-field";
 import { LoadError, Loading } from "@/components/query-state";
@@ -48,6 +55,7 @@ function RoleDialog({
     defaultValues: { role: String(initialRole) },
     onSubmit: async ({ value }) => {
       if (await server.run(() => save(toRole(value.role)))) {
+        await rendered();
         onClose();
       }
     },
@@ -234,7 +242,8 @@ export function SessionsDialog({ user, onDone, onClose, returnFocus }: UserDialo
   const sessions = useQuery(UserService.method.listUserSessions, { userId: user.id });
   const end = useMutation(UserService.method.endUserSession);
   const endAll = useMutation(UserService.method.endUserSessions);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<HTMLElement>();
+  const closeId = useId();
   const name = displayName(user);
 
   return (
@@ -262,11 +271,11 @@ export function SessionsDialog({ user, onDone, onClose, returnFocus }: UserDialo
         <Loading />
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onClick={onClose}>
+        <Button id={closeId} variant="outline" onClick={onClose}>
           {t("common.close")}
         </Button>
         {sessions.data && sessions.data.sessions.length > 0 && (
-          <Button variant="destructive" onClick={() => setAsking(true)}>
+          <Button variant="destructive" onClick={(event) => setAsking(event.currentTarget)}>
             {t("sessions.endAll")}
           </Button>
         )}
@@ -281,7 +290,8 @@ export function SessionsDialog({ user, onDone, onClose, returnFocus }: UserDialo
             await onDone();
             show(t("sessions.endedAll"));
           }}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsking(undefined)}
+          returnFocus={returnFocusTo(asking, `[id="${closeId}"]`)}
         />
       )}
     </ModalDialog>

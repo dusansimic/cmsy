@@ -18,6 +18,8 @@ test.each([
       "Content types",
       "Languages",
       "Users",
+      "API tokens",
+      "Webhooks",
       "Audit log",
       "My profile",
     ],

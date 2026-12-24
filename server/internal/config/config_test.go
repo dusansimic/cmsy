@@ -185,3 +185,19 @@ func TestMaxUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestWebhookAllowPrivate(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, "true": true} {
+		env := valid()
+		env["CMSY_WEBHOOK_ALLOW_PRIVATE"] = value
+		cfg, err := Load(getenv(env))
+		if err != nil || cfg.WebhookAllowPrivate != want {
+			t.Errorf("%q: %v, %v, want %v", value, cfg.WebhookAllowPrivate, err, want)
+		}
+	}
+	env := valid()
+	env["CMSY_WEBHOOK_ALLOW_PRIVATE"] = "yes"
+	if _, err := Load(getenv(env)); err == nil || !strings.Contains(err.Error(), "CMSY_WEBHOOK_ALLOW_PRIVATE") {
+		t.Errorf("a wrong value: %v", err)
+	}
+}

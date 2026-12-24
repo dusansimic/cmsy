@@ -97,9 +97,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The tests take too long for one job. So they run in parts.
   integration:
+    name: integration (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server-media, server-api, server-other, packages]
+    env:
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,13 +127,15 @@ jobs:
         with:
           cache: false
           install_args: go conda:libvips
-      - run: mise run test:integration
+      - run: mise run test:integration "$PART"
         env:
           GOFLAGS: -coverprofile=${{ runner.temp }}/coverage.out
+          # The nightly run does more of the random tests.
+          MODEL_SEEDS: "1"
       - name: Show the coverage
         run: |
           {
-            echo '### Coverage of the integration tests'
+            echo "### Coverage of the integration tests ($PART)"
             echo '```'
             (cd server && go tool cover -func="$RUNNER_TEMP/coverage.out" | tail -n 1)
             echo '```'

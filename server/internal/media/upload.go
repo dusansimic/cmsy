@@ -463,11 +463,19 @@ func (l *Library) store(
 			if err != nil {
 				return err
 			}
+			if err := l.announceChange(ctx, tx, job.tenant, version.AssetID); err != nil {
+				return err
+			}
 		}
 		viewer := Viewer{Tenant: job.tenant, User: job.user, Editor: job.editor}
 		found, err := describeOne(ctx, tx, viewer, version.AssetID)
 		if err != nil {
 			return err
+		}
+		if job.replace != nil {
+			if err := recordChange(ctx, tx, version.AssetID); err != nil {
+				return err
+			}
 		}
 		asset, committing = found, true
 		return nil

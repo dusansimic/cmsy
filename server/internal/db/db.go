@@ -44,10 +44,13 @@ type DB struct {
 	// tenantVersion is the newest version in tenantFiles.
 	tenantVersion int64
 	// changes and work limit the connections that the schema of one tenant
-	// holds. See ChangeSchema and InTenantSchema.
-	changes, work limiter
+	// holds, and reads those of the content API. See ChangeSchema,
+	// InTenantSchema and ReadTenantSchema.
+	changes, work, reads limiter
 	// inserter adds jobs to the queue.
 	inserter *river.Client[pgx.Tx]
+	// wake is for the dispatcher of the webhooks.
+	wake chan struct{}
 }
 
 // Open makes the connection pools. It waits a limited time for Postgres to
@@ -57,7 +60,7 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	if err != nil {
 		return nil, errors.New("invalid Postgres connection string")
 	}
-	d := &DB{}
+	d := &DB{wake: make(chan struct{}, 1)}
 	if d.inserter, err = newInserter(); err != nil {
 		return nil, fmt.Errorf("create the job client: %w", err)
 	}
@@ -94,6 +97,7 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	// One change at a time, so that waiting changes of one tenant do not take all
 	// owner connections. Other work can use half of the app pool.
 	d.changes.size, d.work.size = 1, max(1, int(appCfg.MaxConns)/2)
+	d.reads.size = readers(d.work.size)
 	d.app, err = pgxpool.NewWithConfig(ctx, appCfg)
 	if err != nil {
 		d.owner.Close()

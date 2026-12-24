@@ -55,10 +55,12 @@ func NewService(database *db.DB) *Service { return &Service{db: database} }
 
 // work is one transaction for the entries of a tenant.
 type work struct {
+	db     *db.DB
 	tenant db.Tenant
 	tx     pgx.Tx
 	q      *tenantdb.Queries
 	*catalog
+	feed feed
 }
 
 // do runs fn in one transaction. The types and the languages cannot change
@@ -69,7 +71,11 @@ func (s *Service) do(ctx context.Context, tenant db.Tenant, fn func(w *work) err
 		if err != nil {
 			return err
 		}
-		return fn(&work{tenant: tenant, tx: tx, q: tenantdb.New(tx), catalog: cat})
+		w := &work{db: s.db, tenant: tenant, tx: tx, q: tenantdb.New(tx), catalog: cat}
+		if err := fn(w); err != nil {
+			return err
+		}
+		return w.record(ctx)
 	})
 }
 

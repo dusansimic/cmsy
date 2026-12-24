@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { useScope } from "@/api/scope-context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -44,7 +45,12 @@ function Row({
         "aria-invalid": error ? true : undefined,
         "aria-describedby": describedBy || undefined,
       })}
-      {help && <FieldDescription id={`${id}-help`}>{help}</FieldDescription>}
+      {help && (
+        // The help can have a long address, which must not make the page wider.
+        <FieldDescription id={`${id}-help`} className="wrap-anywhere">
+          {help}
+        </FieldDescription>
+      )}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </Field>
   );
@@ -58,7 +64,7 @@ function Check({
   onChange,
 }: {
   label: string;
-  help: string;
+  help: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -96,6 +102,7 @@ interface Props {
 export function TypeSettings({ editor, dispatch, errors, isAdmin }: Props) {
   const { t } = useTranslation();
   const { saved, edit } = editor;
+  const { tenant } = useScope();
   const set = (values: Extract<TypeAction, { type: "set" }>["values"]) =>
     dispatch({ type: "set", values });
   // Only an admin can turn it on. Keeping the saved value is no change.
@@ -220,7 +227,18 @@ export function TypeSettings({ editor, dispatch, errors, isAdmin }: Props) {
           </Row>
           <Check
             label={t("types.public")}
-            help={publicLocked ? t("types.publicAdminOnly") : t("types.publicHelp")}
+            help={
+              <>
+                {t("types.publicHelp")}
+                {publicLocked && ` ${t("types.publicAdminOnly")}`}
+                {saved && (
+                  <span className="mt-1 block wrap-anywhere">
+                    {t("types.apiAddress")}{" "}
+                    <code>{`${window.location.origin}/api/v1/${tenant}/content/${saved.name}`}</code>
+                  </span>
+                )}
+              </>
+            }
             checked={edit.public}
             disabled={publicLocked}
             onChange={(checked) => set({ public: checked })}

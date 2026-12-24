@@ -114,6 +114,18 @@ function useEventText() {
         return t("audit.actions.asset_replaced", values);
       case "asset.deleted":
         return t("audit.actions.asset_deleted", values);
+      case "api_token.created":
+        return t("audit.actions.api_token_created", values);
+      case "api_token.deleted":
+        return t("audit.actions.api_token_deleted", values);
+      case "webhook.created":
+        return t("audit.actions.webhook_created", values);
+      case "webhook.updated":
+        return t("audit.actions.webhook_updated", values);
+      case "webhook.deleted":
+        return t("audit.actions.webhook_deleted", values);
+      case "webhook.secret_replaced":
+        return t("audit.actions.webhook_secret_replaced", values);
       default:
         return t("audit.actions.unknown", { action });
     }

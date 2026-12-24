@@ -74,14 +74,24 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
+const isWebKit = (page: Page) => page.context().browser()?.browserType().name() === "webkit";
+
+function noteSecondLoad(what: string) {
+  test.info().annotations.push({
+    type: "page loaded again",
+    description: `no answer in 15 s for ${what}`,
+  });
+}
+
 /**
  * Loads a page. WebKit on Linux sometimes gets no answer for a page although
  * the server sent it: about one load in some hundred. Only then, and only if
  * no answer came at all in 15 seconds, the page loads one more time. A wrong or
- * slow page still fails.
+ * slow page still fails. It looks like https://bugs.webkit.org/show_bug.cgi?id=327297:
+ * the pages before and after differ in Cross-Origin-Opener-Policy.
  */
 async function load(page: Page, what: string, start: () => Promise<unknown>) {
-  if (page.context().browser()?.browserType().name() !== "webkit") {
+  if (!isWebKit(page)) {
     await start();
     return;
   }
@@ -103,10 +113,7 @@ async function load(page: Page, what: string, start: () => Promise<unknown>) {
   }
   // The new load stops the first one, which then fails.
   first.catch(() => undefined);
-  test.info().annotations.push({
-    type: "page loaded again",
-    description: `no answer in 15 s for ${what}`,
-  });
+  noteSecondLoad(what);
   await start();
 }
 
@@ -256,9 +263,28 @@ export function person(domain = "example.com"): Person {
   return { sub: `sub-${id}`, email: `person-${id}@${domain}`, name: `Person ${id}` };
 }
 
+/** Loads the page of the provider again if WebKit got no answer for it. See load. */
+async function providerPage(page: Page) {
+  const title = heading(page, "Test login provider");
+  if (isWebKit(page)) {
+    const shown = await title.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    );
+    const last = (await page.requests()).findLast(
+      (request) => request.isNavigationRequest() && request.frame() === page.mainFrame(),
+    );
+    if (!shown && last && !last.existingResponse()) {
+      noteSecondLoad(last.url());
+      await page.goto(last.url());
+    }
+  }
+  await expect(title).toBeVisible();
+}
+
 /** Logs in on the page of the test login provider. */
 export async function answerProvider(page: Page, who: Person) {
-  await expect(heading(page, "Test login provider")).toBeVisible();
+  await providerPage(page);
   await page.getByLabel("Subject").fill(who.sub);
   await page.getByLabel("Email", { exact: true }).fill(who.email);
   await page.getByLabel("Name").fill(who.name);

@@ -13,8 +13,9 @@ import (
 	"github.com/dusansimic/cmsy/server/internal/schema"
 )
 
-// maxCachedTenants limits the memory of the cache.
-const maxCachedTenants = 128
+// maxCachedTenants limits the memory of the cache. It is more than the 300
+// tenants of the design target, so that one server keeps the catalog of all.
+const maxCachedTenants = 512
 
 // catalog has the types and the languages of one version of a tenant schema.
 // Many requests share it, so nothing changes it.

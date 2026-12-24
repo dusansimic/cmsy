@@ -426,5 +426,5 @@ func textContains(c column, f Filter) (exp.Expression, error) {
 		strings.ContainsRune(f.Value, 0) {
 		return nil, wrongParam(f.param(), "the value has 1 to %d characters", maxText)
 	}
-	return goqu.T(c.alias).Col(c.field.Name).ILike("%" + likeEscape.Replace(f.Value) + "%"), nil
+	return containsText(goqu.T(c.alias).Col(c.field.Name), f.Value), nil
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,8 @@ func quote(name string) string { return pgx.Identifier{name}.Sanitize() }
 type cell struct {
 	field schema.Field
 	value any
+	// refs are the links of the value.
+	refs []reference
 }
 
 // rowChange has the new values of the shared row, or of one language.
@@ -65,9 +68,11 @@ func (w *work) checkLanguage(code string) error {
 }
 
 // decodeChanges reads the values of a request. An unknown or hidden field or
-// language is an error of the request. Wrong values are field errors.
+// language is an error of the request. Wrong values are field errors. stored
+// are the values of the blocks fields of the draft, by language, with "" for
+// the shared fields.
 func (w *work) decodeChanges(
-	t schema.ContentType, in *cmsyv1.EntryVersion, remove []string,
+	t schema.ContentType, in *cmsyv1.EntryVersion, remove []string, stored map[string]values,
 ) (out changes, problems []*cmsyv1.FieldError, err error) {
 	if !hasLanguages(t) && (len(in.GetLocales()) > 0 || len(remove) > 0) {
 		return out, nil, schemaChanged(t.Name)
@@ -82,12 +87,36 @@ func (w *work) decodeChanges(
 				continue
 			}
 			used++
-			decoded, p := decode(f, value)
-			if p != nil {
-				problems = append(problems, fieldError(f, locale, p.kind, p.limit))
-				continue
+			x := cell{field: f}
+			if f.Kind == schema.Blocks {
+				blocks, d := w.decodeBlocks(f, value, stored[locale][f.ID])
+				if d.outdated {
+					return schemaChanged(t.Name)
+				}
+				for _, p := range d.problems {
+					e := fieldError(p.field, locale, p.kind, p.limit)
+					inBlock(e, f.ID, p.block)
+					problems = append(problems, e)
+				}
+				if len(d.problems) > 0 {
+					continue
+				}
+				if blocks != nil {
+					body, err := encodeJSON(blocks)
+					if err != nil {
+						return fmt.Errorf("write the blocks: %w", err)
+					}
+					x.value, x.refs = body, w.references(f, blocks)
+				}
+			} else {
+				decoded, p := decode(f, value)
+				if p != nil {
+					problems = append(problems, fieldError(f, locale, p.kind, p.limit))
+					continue
+				}
+				x.value, x.refs = decoded, w.references(f, jsonForm(decoded))
 			}
-			change.cells = append(change.cells, cell{field: f, value: decoded})
+			change.cells = append(change.cells, x)
 		}
 		if used != len(given) {
 			return schemaChanged(t.Name)
@@ -125,26 +154,20 @@ func (w *work) decodeChanges(
 	return out, problems, nil
 }
 
-// checkTargets checks that each new link points to an entry of the target type
-// of its field, or to an asset. It locks the targets, so that they stay.
+// checkTargets checks that each link of the new values points to an entry of
+// the target type of its field, or to an asset. It locks the targets, so that
+// they stay.
 func (w *work) checkTargets(ctx context.Context, c changes) ([]*cmsyv1.FieldError, error) {
-	linked := func(kind schema.FieldKind, x cell) []uuid.UUID {
-		if x.field.Kind != kind {
-			return nil
-		}
-		switch v := x.value.(type) {
-		case uuid.UUID:
-			return []uuid.UUID{v}
-		case []uuid.UUID:
-			return v
-		}
-		return nil
-	}
 	var entries, assets []uuid.UUID
 	for _, r := range c.rows {
 		for _, x := range r.cells {
-			entries = append(entries, linked(schema.Relation, x)...)
-			assets = append(assets, linked(schema.Media, x)...)
+			for _, ref := range x.refs {
+				if ref.asset {
+					assets = append(assets, ref.target)
+				} else {
+					entries = append(entries, ref.target)
+				}
+			}
 		}
 	}
 	types := map[uuid.UUID]uuid.UUID{}
@@ -159,30 +182,40 @@ func (w *work) checkTargets(ctx context.Context, c changes) ([]*cmsyv1.FieldErro
 			}
 		}
 	}
-	var files []uuid.UUID
+	files := map[uuid.UUID]bool{}
 	if len(assets) > 0 {
-		var err error
-		if files, err = w.q.LockLinkedAssets(ctx, assets); err != nil {
+		found, err := w.q.LockLinkedAssets(ctx, assets)
+		if err != nil {
 			return nil, fmt.Errorf("find the linked assets: %w", err)
+		}
+		for _, id := range found {
+			files[id] = true
 		}
 	}
 	var problems []*cmsyv1.FieldError
-	missing := func(f schema.Field, locale string, id uuid.UUID) {
-		e := fieldError(f, locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_TARGET, "")
-		e.EntryId = id.String()
-		problems = append(problems, e)
+	// A picture can be two times in one text.
+	type place struct {
+		locale               string
+		field, block, target uuid.UUID
 	}
+	seen := map[place]bool{}
 	for _, r := range c.rows {
 		for _, x := range r.cells {
-			for _, id := range linked(schema.Relation, x) {
-				if kind, ok := types[id]; !ok || kind != x.field.Settings.Target {
-					missing(x.field, r.locale, id)
+			for _, ref := range x.refs {
+				found := files[ref.target]
+				if !ref.asset {
+					kind, ok := types[ref.target]
+					found = ok && kind == ref.field.Settings.Target
 				}
-			}
-			for _, id := range linked(schema.Media, x) {
-				if !slices.Contains(files, id) {
-					missing(x.field, r.locale, id)
+				at := place{locale: r.locale, field: ref.field.ID, block: ref.block, target: ref.target}
+				if found || seen[at] {
+					continue
 				}
+				seen[at] = true
+				e := fieldError(ref.field, r.locale, cmsyv1.FieldErrorKind_FIELD_ERROR_KIND_TARGET, "")
+				e.EntryId = ref.target.String()
+				inBlock(e, x.field.ID, ref.block)
+				problems = append(problems, e)
 			}
 		}
 	}
@@ -234,8 +267,10 @@ func apply(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.UUID, c
 			args          = pgx.NamedArgs{"doc": id, "locale": r.locale}
 		)
 		for _, x := range r.cells {
-			if x.field.Linked() {
+			if x.field.Linked() || x.field.HasReferences() {
 				links = append(links, x)
+			}
+			if x.field.Linked() {
 				continue
 			}
 			param := "p" + strconv.Itoa(len(names))
@@ -272,7 +307,15 @@ func apply(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.UUID, c
 			out.add(growth{changed: changed, bytes: bytes})
 		}
 		for _, x := range links {
-			g, err := writeLinks(ctx, tx, id, r.locale, x)
+			var (
+				g   growth
+				err error
+			)
+			if x.field.Linked() {
+				g, err = writeLinks(ctx, tx, id, r.locale, x)
+			} else {
+				g, err = syncLinks(ctx, tx, id, draft, r.locale, x.field.ID, x.refs)
+			}
 			if err != nil {
 				return out, fmt.Errorf("write the links: %w", err)
 			}
@@ -357,6 +400,108 @@ func writeLinks(ctx context.Context, tx pgx.Tx, id uuid.UUID, locale string, x c
 	return out, err
 }
 
+// ofField is the condition on links for the rows of the value of the field
+// @field of an entry. For a blocks field, these are the rows of its blocks.
+const ofField = "(field_id = @field AND blocks_field_id IS NULL OR blocks_field_id = @field)"
+
+// linkKey names a row of links of one value.
+type linkKey struct {
+	field, block uuid.UUID
+	position     int32
+}
+
+type linkTarget struct {
+	id    uuid.UUID
+	asset bool
+}
+
+// syncLinks makes the rows of links of a rich text or blocks field equal to the
+// references of its value. It writes only the difference.
+func syncLinks(
+	ctx context.Context, tx pgx.Tx, id uuid.UUID, s state, locale string, field uuid.UUID, refs []reference,
+) (growth, error) {
+	args := pgx.NamedArgs{"doc": id, "state": string(s), "field": field, "locale": nil, "none": uuid.Nil()}
+	if locale != "" {
+		args["locale"] = locale
+	}
+	rows, err := tx.Query(ctx, `SELECT field_id, block_id, position, coalesce(target_id, target_asset),
+	target_asset IS NOT NULL FROM links
+	WHERE source_id = @doc AND state = @state AND locale IS NOT DISTINCT FROM @locale::text AND `+ofField,
+		noCache, args)
+	if err != nil {
+		return growth{}, err
+	}
+	stored := map[linkKey]linkTarget{}
+	var (
+		key    linkKey
+		block  *uuid.UUID
+		target linkTarget
+	)
+	_, err = pgx.ForEachRow(rows, []any{&key.field, &block, &key.position, &target.id, &target.asset}, func() error {
+		key.block = uuid.Nil()
+		if block != nil {
+			key.block = *block
+		}
+		stored[key] = target
+		return nil
+	})
+	if err != nil {
+		return growth{}, err
+	}
+
+	// The rows that stay leave the map, so that it has the rows to delete.
+	var add []reference
+	for _, r := range refs {
+		key := linkKey{field: r.field.ID, block: r.block, position: r.position}
+		if have, ok := stored[key]; ok && have == (linkTarget{id: r.target, asset: r.asset}) {
+			delete(stored, key)
+		} else {
+			add = append(add, r)
+		}
+	}
+	n := int64(len(add) - len(stored))
+	out := growth{changed: len(add) > 0 || len(stored) > 0, bytes: linkBytes * n, links: n}
+
+	// Delete first: a new row can have the place of an old one.
+	if len(stored) > 0 {
+		var fields, blocks []uuid.UUID
+		var positions []int32
+		for key := range stored {
+			fields, blocks = append(fields, key.field), append(blocks, key.block)
+			positions = append(positions, key.position)
+		}
+		args["fields"], args["blocks"], args["positions"] = fields, blocks, positions
+		_, err := execute(ctx, tx, `DELETE FROM links k
+	USING unnest(@fields::uuid[], @blocks::uuid[], @positions::int[]) d(field_id, block_id, position)
+	WHERE k.source_id = @doc AND k.state = @state AND k.locale IS NOT DISTINCT FROM @locale::text
+	AND k.field_id = d.field_id AND k.block_id IS NOT DISTINCT FROM nullif(d.block_id, @none)
+	AND k.position = d.position`, args)
+		if err != nil {
+			return out, err
+		}
+	}
+	if len(add) == 0 {
+		return out, nil
+	}
+	var fields, blocks, targets []uuid.UUID
+	var positions []int32
+	var assets []bool
+	for _, r := range add {
+		fields, blocks, targets = append(fields, r.field.ID), append(blocks, r.block), append(targets, r.target)
+		positions, assets = append(positions, r.position), append(assets, r.asset)
+	}
+	args["fields"], args["blocks"], args["positions"] = fields, blocks, positions
+	args["targets"], args["assets"] = targets, assets
+	_, err = execute(ctx, tx, `INSERT INTO links
+	(source_id, state, field_id, locale, position, target_id, target_asset, block_id, blocks_field_id)
+	SELECT @doc, @state, d.field_id, @locale, d.position,
+		CASE WHEN NOT d.asset THEN d.target END, CASE WHEN d.asset THEN d.target END,
+		nullif(d.block_id, @none), CASE WHEN d.block_id <> @none THEN @field::uuid END
+	FROM unnest(@fields::uuid[], @blocks::uuid[], @positions::int[], @targets::uuid[], @assets::bool[])
+		d(field_id, block_id, position, target, asset)`, args)
+	return out, err
+}
+
 // The limits of a draft with all languages.
 const (
 	maxDraftBytes = 5_000_000
@@ -397,8 +542,10 @@ func (w *work) checkSize(ctx context.Context, t schema.ContentType, id uuid.UUID
 		rows += " + " + sum(t.LanguageTable())
 	}
 	var size, links int64
+	// A link inside a block belongs to the blocks field of the entry.
 	err := w.tx.QueryRow(ctx, "SELECT "+rows+", (SELECT count(*) FROM links WHERE source_id = @doc "+
-		"AND state = 'draft' AND NOT field_id = ANY(@hidden))", noCache, w.versionArgs(t, id)).Scan(&size, &links)
+		"AND state = 'draft' AND NOT coalesce(blocks_field_id, field_id) = ANY(@hidden))",
+		noCache, w.versionArgs(t, id)).Scan(&size, &links)
 	if err != nil {
 		return fmt.Errorf("measure the draft: %w", err)
 	}
@@ -497,21 +644,23 @@ func (w *work) otherDraft(
 }
 
 // versionSQL is an expression with the values of one state of the entry @doc
-// that publishing copies: hidden fields and languages are not in it. Two states
-// with the same values give the same text. Numbers keep their form, so 1.0 and
-// 1.00 are not the same. The arguments come from versionArgs.
+// that publishing copies: hidden fields and languages are not in it. Blocks are
+// not in it, see sameBlocks. Two states with the same values give the same
+// text. Numbers keep their form, so 1.0 and 1.00 are not the same. The
+// arguments come from versionArgs.
 func versionSQL(t schema.ContentType, s state) string {
 	// No field can have the name _row.
 	where := " WHERE doc_id = @doc AND state = '" + string(s) + "'"
 	languages := "NULL"
 	if t.Translated() {
-		languages = "(SELECT jsonb_agg(to_jsonb(_row.*) - @ignored::text[] ORDER BY locale) FROM " +
+		languages = "(SELECT jsonb_agg(to_jsonb(_row.*) - @compared::text[] ORDER BY locale) FROM " +
 			quote(t.LanguageTable()) + " _row" + where + " AND locale = ANY(@languages))"
 	}
-	return "jsonb_build_array((SELECT to_jsonb(_row.*) - @ignored::text[] FROM " + quote(t.Table()) + " _row" + where +
+	return "jsonb_build_array((SELECT to_jsonb(_row.*) - @compared::text[] FROM " + quote(t.Table()) + " _row" + where +
 		"), " + languages + ", (SELECT jsonb_agg(jsonb_build_array(field_id, locale, position, target_id, target_asset) " +
 		"ORDER BY field_id, locale, position) FROM links WHERE source_id = @doc AND state = '" + string(s) +
-		"' AND NOT field_id = ANY(@hidden) AND (locale IS NULL OR locale = ANY(@languages))))::text"
+		"' AND blocks_field_id IS NULL AND NOT field_id = ANY(@hidden) " +
+		"AND (locale IS NULL OR locale = ANY(@languages))))::text"
 }
 
 func (w *work) versionArgs(t schema.ContentType, id uuid.UUID) pgx.NamedArgs {
@@ -522,7 +671,71 @@ func (w *work) versionArgs(t schema.ContentType, id uuid.UUID) pgx.NamedArgs {
 		}
 	}
 	// The column state is ignored, because it differs in the two versions.
-	return pgx.NamedArgs{"doc": id, "ignored": ignoredColumns(t), "hidden": hidden, "languages": w.languages}
+	ignored := ignoredColumns(t)
+	compared := slices.Clone(ignored)
+	for _, f := range blocksFields(t) {
+		compared = append(compared, f.Name)
+	}
+	return pgx.NamedArgs{
+		"doc": id, "ignored": ignored, "compared": compared, "hidden": hidden, "languages": w.languages,
+	}
+}
+
+// blocksFields are the visible blocks fields.
+func blocksFields(t schema.ContentType) []schema.Field {
+	return slices.DeleteFunc(slices.Clone(t.Fields), func(f schema.Field) bool {
+		return f.Hidden || f.Kind != schema.Blocks
+	})
+}
+
+// storedBlocks reads the values of the visible blocks fields as they are
+// stored, with "" for the shared fields.
+func (w *work) storedBlocks(
+	ctx context.Context, t schema.ContentType, id uuid.UUID, states ...state,
+) (map[state]map[string]values, error) {
+	out := map[state]map[string]values{}
+	names := make([]string, len(states))
+	for i, s := range states {
+		names[i], out[s] = string(s), map[string]values{}
+	}
+	read := func(table string, translated bool, languages []string) error {
+		fields := slices.DeleteFunc(blocksFields(t), func(f schema.Field) bool { return f.Translated != translated })
+		if len(fields) == 0 {
+			return nil
+		}
+		return w.loadRows(ctx, table, fields, id, names, languages, func(s state, locale string, v values) {
+			out[s][locale] = v
+		})
+	}
+	if err := read(t.Table(), false, nil); err != nil {
+		return nil, err
+	}
+	return out, read(t.LanguageTable(), true, w.languages)
+}
+
+// sameBlocks tells if the two states have the same visible parts in all blocks
+// fields. The column also has the hidden parts.
+func (w *work) sameBlocks(ctx context.Context, t schema.ContentType, id uuid.UUID) (bool, error) {
+	if len(blocksFields(t)) == 0 {
+		return true, nil
+	}
+	stored, err := w.storedBlocks(ctx, t, id, draft, published)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range blocksFields(t) {
+		languages := []string{""}
+		if f.Translated {
+			languages = w.languages
+		}
+		for _, locale := range languages {
+			a, b := stored[draft][locale][f.ID], stored[published][locale][f.ID]
+			if !reflect.DeepEqual(a, b) && !reflect.DeepEqual(w.prune(a, live), w.prune(b, live)) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // status compares the draft with the published version.
@@ -531,6 +744,12 @@ func (w *work) status(ctx context.Context, t schema.ContentType, id uuid.UUID) (
 		" WHERE doc_id = @doc AND state = 'published') THEN '"+statusDraft+"' WHEN "+versionSQL(t, draft)+" = "+
 		versionSQL(t, published)+" THEN '"+statusPublished+"' ELSE '"+statusChanged+"' END",
 		noCache, w.versionArgs(t, id)).Scan(&status)
+	if err == nil && status == statusPublished {
+		var same bool
+		if same, err = w.sameBlocks(ctx, t, id); err == nil && !same {
+			status = statusChanged
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("compare the draft: %w", err)
 	}
@@ -590,7 +809,7 @@ func (w *work) create(
 		// Before the checks of the values: the first request passed them.
 		return id, err
 	}
-	c, problems, err := w.decodeChanges(t, in, nil)
+	c, problems, err := w.decodeChanges(t, in, nil, nil)
 	if err != nil {
 		return none, err
 	}
@@ -653,7 +872,12 @@ func (w *work) save(
 	if err != nil {
 		return err
 	}
-	c, problems, err := w.decodeChanges(t, in, remove)
+	// The hidden parts of blocks stay, so the new values need the stored ones.
+	stored, err := w.storedBlocks(ctx, t, id, draft)
+	if err != nil {
+		return fmt.Errorf("read the blocks: %w", err)
+	}
+	c, problems, err := w.decodeChanges(t, in, remove, stored[draft])
 	if err != nil {
 		return err
 	}

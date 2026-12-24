@@ -12,6 +12,8 @@ import {
 import { ErrorDetailSchema, ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import { LocaleSchema } from "@/gen/cmsy/v1/locales_pb";
 import { ContentTypeKind, ContentTypeSchema } from "@/gen/cmsy/v1/schema_pb";
+import { type Block, isBlockList } from "@/pages/tenant/entries/blocks";
+import { applyChanges, type Changes, type Draft } from "@/pages/tenant/entries/values";
 
 export const ids = {
   article: "0199c000-0000-7000-8000-0000000000b1",
@@ -176,3 +178,32 @@ export const everything = create(ContentTypeSchema, {
     },
   ],
 });
+
+const kept = (blocks: Block[]): Block[] =>
+  blocks.map((block) => ({
+    ...block,
+    data: Object.fromEntries(
+      Object.entries(block.data).flatMap(([field, value]) =>
+        value === null ? [] : [[field, isBlockList(value) ? kept(value) : value]],
+      ),
+    ),
+  }));
+
+const keptValues = (values: Draft["shared"]) =>
+  Object.fromEntries(
+    Object.entries(values).map(([field, value]) => [
+      field,
+      isBlockList(value) ? kept(value) : value,
+    ]),
+  );
+
+/** The draft that the server has after a save. A null in a block removes the value. */
+export function savedDraft(draft: Draft, changes: Changes): Draft {
+  const next = applyChanges(draft, changes);
+  return {
+    shared: keptValues(next.shared),
+    locales: Object.fromEntries(
+      Object.entries(next.locales).map(([code, values]) => [code, keptValues(values)]),
+    ),
+  };
+}

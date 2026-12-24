@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"uuid"
 
@@ -40,10 +42,12 @@ func (w *work) announce(
 }
 
 // copyRows copies the columns of the fields from the draft rows of a table to
-// the published rows. It never deletes a row, so the values of hidden fields
+// the published rows. A blocks field gets the value of row in place of the
+// value of the draft. It never deletes a row, so the values of hidden fields
 // stay.
 func copyRows(
 	ctx context.Context, tx pgx.Tx, table string, fields []schema.Field, translated bool, args pgx.NamedArgs,
+	row values,
 ) error {
 	keys := []string{"doc_id", "state"}
 	where := " WHERE doc_id = @doc AND state = 'draft'"
@@ -51,35 +55,92 @@ func copyRows(
 		keys = append(keys, "locale")
 		where += " AND locale = ANY(@locales)"
 	}
-	var columns []string
+	var columns, from []string
 	for _, f := range fields {
-		if !f.Linked() {
-			columns = append(columns, quote(f.Name))
+		if f.Linked() {
+			continue
 		}
+		columns = append(columns, quote(f.Name))
+		if f.Kind != schema.Blocks {
+			from = append(from, quote(f.Name))
+			continue
+		}
+		var body []byte
+		if value, ok := row[f.ID]; ok {
+			var err error
+			if body, err = encodeJSON(value); err != nil {
+				return err
+			}
+		}
+		param := "b" + strconv.Itoa(len(from))
+		args[param] = body
+		from = append(from, "@"+param+"::jsonb")
 	}
-	values := append([]string{"doc_id", "'published'"}, append(slices.Clone(keys[2:]), columns...)...)
+	selected := append([]string{"doc_id", "'published'"}, append(slices.Clone(keys[2:]), from...)...)
 	sql := "INSERT INTO " + quote(table) + " (" + strings.Join(append(slices.Clone(keys), columns...), ", ") +
-		") SELECT " + strings.Join(values, ", ") + " FROM " + quote(table) + where +
+		") SELECT " + strings.Join(selected, ", ") + " FROM " + quote(table) + where +
 		" ON CONFLICT (" + strings.Join(keys, ", ") + ") " + update(columns)
 	_, err := execute(ctx, tx, sql, args)
 	return err
 }
 
 // publishRows makes the draft of the visible fields the published version, in
-// the shared fields and in the locales.
-func publishRows(ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.UUID, locales []string) error {
+// the shared fields and in the locales. v is the draft as it goes to the
+// website.
+func (c *catalog) publishRows(
+	ctx context.Context, tx pgx.Tx, t schema.ContentType, id uuid.UUID, locales []string, v *version,
+) error {
 	args := pgx.NamedArgs{"doc": id, "locales": locales}
-	if err := copyRows(ctx, tx, t.Table(), visibleFields(t, false), false, args); err != nil {
+	shared, translated := visibleFields(t, false), visibleFields(t, true)
+	if err := copyRows(ctx, tx, t.Table(), shared, false, args, v.shared); err != nil {
 		return fmt.Errorf("publish the entry: %w", err)
 	}
 	if t.Translated() {
-		if err := copyRows(ctx, tx, t.LanguageTable(), visibleFields(t, true), true, args); err != nil {
-			return fmt.Errorf("publish the languages: %w", err)
+		// The blocks are different in each language, so each one has its own
+		// statement.
+		groups := [][]string{locales}
+		if slices.ContainsFunc(translated, func(f schema.Field) bool { return f.Kind == schema.Blocks }) {
+			groups = nil
+			for _, code := range locales {
+				groups = append(groups, []string{code})
+			}
+		}
+		for _, group := range groups {
+			args := pgx.NamedArgs{"doc": id, "locales": group}
+			var row values
+			if len(group) == 1 {
+				row = v.locales[group[0]]
+			}
+			if err := copyRows(ctx, tx, t.LanguageTable(), translated, true, args, row); err != nil {
+				return fmt.Errorf("publish the languages: %w", err)
+			}
 		}
 	}
+
+	// The links of the blocks come from the value that goes to the website.
+	for _, f := range t.Fields {
+		if f.Kind != schema.Blocks || f.Hidden {
+			continue
+		}
+		rows := map[string]values{"": v.shared}
+		if f.Translated {
+			rows = map[string]values{}
+			for _, code := range locales {
+				rows[code] = v.locales[code]
+			}
+		}
+		for _, locale := range slices.Sorted(maps.Keys(rows)) {
+			refs := c.references(f, rows[locale][f.ID])
+			if _, err := syncLinks(ctx, tx, id, published, locale, f.ID, refs); err != nil {
+				return fmt.Errorf("publish the links of the blocks: %w", err)
+			}
+		}
+	}
+
+	// The other links are the same as in the draft.
 	var fields []uuid.UUID
 	for _, f := range t.Fields {
-		if f.Linked() && !f.Hidden {
+		if (f.Linked() || f.Kind == schema.RichText) && !f.Hidden {
 			fields = append(fields, f.ID)
 		}
 	}
@@ -129,10 +190,11 @@ func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locale
 	if err != nil {
 		return err
 	}
-	v := versions[draft]
-	if v == nil {
+	if versions[draft] == nil {
 		return errors.New("the entry has no draft")
 	}
+	// The website gets no hidden parts of blocks, so they are not checked.
+	v := w.pruneVersion(t, versions[draft], live)
 	for _, code := range locales {
 		if hasLanguages(t) && v.locales[code] == nil {
 			return rpcerr.Invalid("the draft does not have one of the languages")
@@ -140,7 +202,7 @@ func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locale
 	}
 	// The errors of all fields and languages, not only the first.
 	locales = w.sorted(locales)
-	problems := validate(t, v, locales)
+	problems := w.validate(t, v, locales)
 	wrong, err := w.wrongAssets(ctx, t, v, locales)
 	if err != nil {
 		return err
@@ -154,7 +216,7 @@ func (w *work) publish(ctx context.Context, id uuid.UUID, revision int64, locale
 		return invalidEntry(connect.CodeFailedPrecondition, problems)
 	}
 
-	err = w.savepoint(ctx, func(tx pgx.Tx) error { return publishRows(ctx, tx, t, id, locales) })
+	err = w.savepoint(ctx, func(tx pgx.Tx) error { return w.publishRows(ctx, tx, t, id, locales, v) })
 	if f, duplicate := duplicateField(t, err); duplicate {
 		// Another entry was published with the same value just now.
 		taken, err := w.duplicates(ctx, t, id, locales)

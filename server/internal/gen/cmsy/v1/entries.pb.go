@@ -100,6 +100,8 @@ const (
 	FieldErrorKind_FIELD_ERROR_KIND_TARGET FieldErrorKind = 11
 	// The field does not accept this kind of file.
 	FieldErrorKind_FIELD_ERROR_KIND_ASSET_KIND FieldErrorKind = 12
+	// The field does not accept this type of block. See block_id.
+	FieldErrorKind_FIELD_ERROR_KIND_BLOCK_TYPE FieldErrorKind = 13
 )
 
 // Enum value maps for FieldErrorKind.
@@ -118,6 +120,7 @@ var (
 		10: "FIELD_ERROR_KIND_NOT_UNIQUE",
 		11: "FIELD_ERROR_KIND_TARGET",
 		12: "FIELD_ERROR_KIND_ASSET_KIND",
+		13: "FIELD_ERROR_KIND_BLOCK_TYPE",
 	}
 	FieldErrorKind_value = map[string]int32{
 		"FIELD_ERROR_KIND_UNSPECIFIED": 0,
@@ -133,6 +136,7 @@ var (
 		"FIELD_ERROR_KIND_NOT_UNIQUE":  10,
 		"FIELD_ERROR_KIND_TARGET":      11,
 		"FIELD_ERROR_KIND_ASSET_KIND":  12,
+		"FIELD_ERROR_KIND_BLOCK_TYPE":  13,
 	}
 )
 
@@ -639,8 +643,12 @@ type FieldError struct {
 	Locale string         `protobuf:"bytes,2,opt,name=locale,proto3" json:"locale,omitempty"`
 	Kind   FieldErrorKind `protobuf:"varint,3,opt,name=kind,proto3,enum=cmsy.v1.FieldErrorKind" json:"kind,omitempty"`
 	// The limit, for the kinds that have one.
-	Limit         string `protobuf:"bytes,4,opt,name=limit,proto3" json:"limit,omitempty"`
-	EntryId       string `protobuf:"bytes,5,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	Limit   string `protobuf:"bytes,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	EntryId string `protobuf:"bytes,5,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
+	// For a value inside a block: the innermost block, and the blocks field of the
+	// entry. field_id is then the field of the block type.
+	BlockId       string `protobuf:"bytes,6,opt,name=block_id,json=blockId,proto3" json:"block_id,omitempty"`
+	BlocksFieldId string `protobuf:"bytes,7,opt,name=blocks_field_id,json=blocksFieldId,proto3" json:"blocks_field_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -706,6 +714,20 @@ func (x *FieldError) GetLimit() string {
 func (x *FieldError) GetEntryId() string {
 	if x != nil {
 		return x.EntryId
+	}
+	return ""
+}
+
+func (x *FieldError) GetBlockId() string {
+	if x != nil {
+		return x.BlockId
+	}
+	return ""
+}
+
+func (x *FieldError) GetBlocksFieldId() string {
+	if x != nil {
+		return x.BlocksFieldId
 	}
 	return ""
 }
@@ -1312,9 +1334,10 @@ func (*DeleteEntryResponse) Descriptor() ([]byte, []int) {
 }
 
 type EntryUse struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Entry      *EntrySummary          `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
-	FieldLabel string                 `protobuf:"bytes,2,opt,name=field_label,json=fieldLabel,proto3" json:"field_label,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Entry *EntrySummary          `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	// For a link inside a block, the label of the blocks field of the entry.
+	FieldLabel string `protobuf:"bytes,2,opt,name=field_label,json=fieldLabel,proto3" json:"field_label,omitempty"`
 	// The link is in the draft, in the published version, or in both.
 	InDraft       bool `protobuf:"varint,3,opt,name=in_draft,json=inDraft,proto3" json:"in_draft,omitempty"`
 	InPublished   bool `protobuf:"varint,4,opt,name=in_published,json=inPublished,proto3" json:"in_published,omitempty"`
@@ -2421,14 +2444,16 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\alocales\x18\x02 \x03(\v2\x15.cmsy.v1.LocaleValuesR\alocales\"b\n" +
 	"\fLocaleValues\x12!\n" +
 	"\x06locale\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x02\x18#R\x06locale\x12/\n" +
-	"\x06values\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06values\"\x9d\x01\n" +
+	"\x06values\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06values\"\xe0\x01\n" +
 	"\n" +
 	"FieldError\x12\x19\n" +
 	"\bfield_id\x18\x01 \x01(\tR\afieldId\x12\x16\n" +
 	"\x06locale\x18\x02 \x01(\tR\x06locale\x12+\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x17.cmsy.v1.FieldErrorKindR\x04kind\x12\x14\n" +
 	"\x05limit\x18\x04 \x01(\tR\x05limit\x12\x19\n" +
-	"\bentry_id\x18\x05 \x01(\tR\aentryId\"\xc1\x02\n" +
+	"\bentry_id\x18\x05 \x01(\tR\aentryId\x12\x19\n" +
+	"\bblock_id\x18\x06 \x01(\tR\ablockId\x12&\n" +
+	"\x0fblocks_field_id\x18\a \x01(\tR\rblocksFieldId\"\xc1\x02\n" +
 	"\x12ListEntriesRequest\x12!\n" +
 	"\atype_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06typeId\x12,\n" +
 	"\x06search\x18\x02 \x01(\tB\x14\xbaH\x11r\x0f\x18\xc8\x012\n" +
@@ -2540,7 +2565,7 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\x18ENTRY_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ENTRY_STATUS_DRAFT\x10\x01\x12\x1a\n" +
 	"\x16ENTRY_STATUS_PUBLISHED\x10\x02\x12\x18\n" +
-	"\x14ENTRY_STATUS_CHANGED\x10\x03*\x9e\x03\n" +
+	"\x14ENTRY_STATUS_CHANGED\x10\x03*\xbf\x03\n" +
 	"\x0eFieldErrorKind\x12 \n" +
 	"\x1cFIELD_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19FIELD_ERROR_KIND_REQUIRED\x10\x01\x12\x1c\n" +
@@ -2555,7 +2580,8 @@ const file_cmsy_v1_entries_proto_rawDesc = "" +
 	"\x1bFIELD_ERROR_KIND_NOT_UNIQUE\x10\n" +
 	"\x12\x1b\n" +
 	"\x17FIELD_ERROR_KIND_TARGET\x10\v\x12\x1f\n" +
-	"\x1bFIELD_ERROR_KIND_ASSET_KIND\x10\f*x\n" +
+	"\x1bFIELD_ERROR_KIND_ASSET_KIND\x10\f\x12\x1f\n" +
+	"\x1bFIELD_ERROR_KIND_BLOCK_TYPE\x10\r*x\n" +
 	"\tEntrySort\x12\x1a\n" +
 	"\x16ENTRY_SORT_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ENTRY_SORT_UPDATED_ASC\x10\x01\x12\x18\n" +

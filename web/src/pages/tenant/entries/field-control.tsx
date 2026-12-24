@@ -1,5 +1,6 @@
 /** One control for each kind of field. */
 import type { JsonValue } from "@bufbuild/protobuf";
+import { cn } from "cn";
 import { type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useScope } from "@/api/scope-context";
@@ -11,11 +12,19 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import type { EntrySummary, FieldError as ServerError } from "@/gen/cmsy/v1/entries_pb";
 import type { Asset } from "@/gen/cmsy/v1/media_pb";
-import type { ContentType, Field as SchemaField, SelectOption } from "@/gen/cmsy/v1/schema_pb";
+import {
+  type ContentType,
+  ContentTypeKind,
+  type Field as SchemaField,
+  type SelectOption,
+} from "@/gen/cmsy/v1/schema_pb";
 import { homePath } from "@/lib/paths";
 import type { NotTaken } from "./entry-store";
 import { useFieldErrorText } from "./field-error-text";
-import { fromLocalInput, hintFor, toLocalInput } from "./model";
+import type { ChangeBlocks } from "./blocks-control";
+import type { InsertPicture } from "./entry-store";
+import { controlId } from "./focus";
+import { fromLocalInput, hintFor, toLocalInput, visibleFields } from "./model";
 import { RelationControl } from "./relation-control";
 
 /**
@@ -47,21 +56,29 @@ const { Control: RichTextEditor, preload: preloadRichText } = lazyControl(
 const { Control: MediaControl, preload: preloadMedia } = lazyControl(
   () => import("../media/media-control"),
 );
+const { Control: BlocksControl, preload: preloadBlocks } = lazyControl(
+  () => import("./blocks-control"),
+);
 
 /**
  * Loads the code of the controls of the type. The form waits for it, because a
  * control that comes later moves the form, and a click can miss its button.
  */
-export async function loadControls(type: ContentType) {
+export async function loadControls(type: ContentType, types: ContentType[]) {
+  const fields = visibleFields(type);
+  if (fields.some((field) => field.settings.case === "blocks")) {
+    const blockTypes = types.filter((item) => item.kind === ContentTypeKind.BLOCK);
+    fields.push(...blockTypes.flatMap(visibleFields));
+  }
   const has = (kind: SchemaField["settings"]["case"]) =>
-    type.fields.some((field) => !field.hidden && field.settings.case === kind);
-  await Promise.all([has("richText") && preloadRichText(), has("media") && preloadMedia()]);
+    fields.some((field) => field.settings.case === kind);
+  await Promise.all([
+    has("richText") && preloadRichText(),
+    has("media") && preloadMedia(),
+    has("blocks") && preloadBlocks(),
+  ]);
   return true;
 }
-
-/** The ID of the control of a field, for links that go to it. */
-export const controlId = (locale: string, fieldId: string) =>
-  `field-${locale || "shared"}-${fieldId}`;
 
 /** From this number of options, a filter helps. */
 const manyOptions = 10;
@@ -87,6 +104,14 @@ export interface ControlProps {
   /** Uploads files for this field. Gives their IDs. */
   onUpload: (files: File[]) => number[];
   onRemakeSlug: () => void;
+  /** For a field of a block: the ID of the block. */
+  blockId?: string;
+  /** For a blocks field: the problems of the values inside its blocks. */
+  blockErrors?: ServerError[] | undefined;
+  /** For a blocks field inside a block: the list that has the block. */
+  updateBlocks?: ChangeBlocks;
+  /** For rich text: the open editor puts uploaded pictures into its text. */
+  registerEditor: (insert: InsertPicture) => () => void;
 }
 
 const asText = (value: JsonValue | undefined) => (typeof value === "string" ? value : "");
@@ -125,8 +150,11 @@ interface FrameProps {
   hint?: string;
   /** The address of the entry that has the same value. */
   other?: string;
-  /** For a group of controls, and for the editor, which a label cannot name. */
-  as?: "label" | "group" | "text";
+  /**
+   * For a group of controls, and for the editor, which a label cannot name. A
+   * list of blocks is a group whose error does not color the blocks.
+   */
+  as?: "label" | "group" | "list" | "text";
   children: (aria: Aria) => ReactNode;
 }
 
@@ -181,13 +209,16 @@ function Frame({ field, id, error, hint, other, as = "label", children }: FrameP
     </>
   );
 
-  if (as === "group") {
+  if (as === "group" || as === "list") {
     return (
       <fieldset
         id={id}
         tabIndex={-1}
         aria-describedby={aria["aria-describedby"]}
-        className="min-w-0 space-y-2 rounded-sm data-invalid:text-destructive"
+        className={cn(
+          "min-w-0 space-y-2 rounded-sm",
+          as === "group" && "data-invalid:text-destructive",
+        )}
         data-invalid={error ? true : undefined}
       >
         <legend className="mb-2 flex gap-1 text-sm font-medium">{name}</legend>
@@ -325,7 +356,7 @@ export function FieldControl(props: ControlProps) {
   const { field, locale, value, error, type, types, related } = props;
   const { onChange, onSelect, onRemakeSlug } = props;
   const { t } = useTranslation();
-  const id = controlId(locale, field.id);
+  const id = controlId(locale, field.id, props.blockId);
   const hint = useHint(field, value);
   const { settings } = field;
   const text = (next: string) => onChange(next === "" ? null : next);
@@ -520,6 +551,34 @@ export function FieldControl(props: ControlProps) {
                 required={aria["aria-required"]}
                 value={value}
                 onChange={onChange}
+                assets={props.assets}
+                locale={props.formLocale.code}
+                localeName={props.formLocale.name}
+                uploads={props.uploads}
+                notTaken={props.notTaken}
+                onUpload={props.onUpload}
+                onSelectAsset={props.onSelectAsset}
+                register={props.registerEditor}
+              />
+            </Suspense>
+          )}
+        </Frame>
+      );
+    case "blocks":
+      return (
+        <Frame {...common} as="list">
+          {() => (
+            <Suspense fallback={<Loading />}>
+              <BlocksControl
+                field={field}
+                locale={locale}
+                value={value}
+                errors={props.blockErrors}
+                inner={
+                  props.blockId && props.updateBlocks
+                    ? { block: props.blockId, update: props.updateBlocks }
+                    : undefined
+                }
               />
             </Suspense>
           )}

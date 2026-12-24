@@ -100,6 +100,8 @@ export function TypeSettings({ editor, dispatch, errors, isAdmin }: Props) {
     dispatch({ type: "set", values });
   // Only an admin can turn it on. Keeping the saved value is no change.
   const publicLocked = !isAdmin && !saved?.public;
+  // A block type has no entries, so it has no address and is never public.
+  const isBlock = edit.kind === ContentTypeKind.BLOCK;
 
   return (
     <div className="max-w-lg space-y-5">
@@ -140,11 +142,17 @@ export function TypeSettings({ editor, dispatch, errors, isAdmin }: Props) {
           </Alert>
         )}
       </div>
-      {saved ? (
+      {saved || isBlock ? (
         <div className="space-y-1 text-sm">
           <p className="font-medium">{t("types.kind")}</p>
           <p className="text-muted-foreground">
-            {saved.kind === ContentTypeKind.SINGLE ? t("types.single") : t("types.collection")}
+            {t(
+              isBlock
+                ? "types.block"
+                : edit.kind === ContentTypeKind.SINGLE
+                  ? "types.single"
+                  : "types.collection",
+            )}
           </p>
         </div>
       ) : (
@@ -173,7 +181,10 @@ export function TypeSettings({ editor, dispatch, errors, isAdmin }: Props) {
           )}
         </Row>
       )}
-      <Row label={t("types.titleField")} help={t("types.titleFieldHelp")}>
+      <Row
+        label={t("types.titleField")}
+        help={t(isBlock ? "types.blockTitleFieldHelp" : "types.titleFieldHelp")}
+      >
         {(control) => (
           <NativeSelect
             {...control}
@@ -190,27 +201,35 @@ export function TypeSettings({ editor, dispatch, errors, isAdmin }: Props) {
           </NativeSelect>
         )}
       </Row>
-      <Row label={t("types.previewUrl")} help={t("types.previewUrlHelp")} error={errors.previewUrl}>
-        {(control) => (
-          <Input
-            {...control}
-            type="url"
-            autoComplete="off"
-            value={edit.previewUrl}
-            onChange={(event) => set({ previewUrl: event.target.value })}
+      {!isBlock && (
+        <>
+          <Row
+            label={t("types.previewUrl")}
+            help={t("types.previewUrlHelp")}
+            error={errors.previewUrl}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                type="url"
+                autoComplete="off"
+                value={edit.previewUrl}
+                onChange={(event) => set({ previewUrl: event.target.value })}
+              />
+            )}
+          </Row>
+          <Check
+            label={t("types.public")}
+            help={publicLocked ? t("types.publicAdminOnly") : t("types.publicHelp")}
+            checked={edit.public}
+            disabled={publicLocked}
+            onChange={(checked) => set({ public: checked })}
           />
-        )}
-      </Row>
-      <Check
-        label={t("types.public")}
-        help={publicLocked ? t("types.publicAdminOnly") : t("types.publicHelp")}
-        checked={edit.public}
-        disabled={publicLocked}
-        onChange={(checked) => set({ public: checked })}
-      />
+        </>
+      )}
       <Check
         label={t("types.hidden")}
-        help={t("types.hiddenHelp")}
+        help={t(isBlock ? "types.blockHiddenHelp" : "types.hiddenHelp")}
         checked={edit.hidden}
         onChange={(hidden) => set({ hidden })}
       />

@@ -32,4 +32,5 @@ export const list = (...types: (typeof product)[]) => ({
   types,
   maxTypes: 30,
   maxFields: 100,
+  maxBlockTypes: 50,
 });

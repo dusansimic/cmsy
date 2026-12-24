@@ -226,7 +226,7 @@ func TestTenantLimits(t *testing.T) {
 	root := a.admin(t)
 	tenant := a.tenant(t, root, "a")
 	editor := a.member(t, root, "a", cmsyv1.Role_ROLE_EDITOR)
-	if tenant.GetLimits().GetMaxContentTypes() != 30 || tenant.GetLimits().GetMaxFields() != 100 {
+	if l := tenant.GetLimits(); l.GetMaxContentTypes() != 30 || l.GetMaxFields() != 100 || l.GetMaxBlockTypes() != 50 {
 		t.Errorf("limits of a new tenant = %v", tenant.GetLimits())
 	}
 	list := func() *cmsyv1.ListTenantsResponse {
@@ -252,7 +252,7 @@ func TestTenantLimits(t *testing.T) {
 	must(t, create("one"))
 
 	set, err := root.tenants.SetTenantLimits(ctx, &cmsyv1.SetTenantLimitsRequest{
-		TenantId: tenant.GetId(), Limits: &cmsyv1.TenantLimits{MaxContentTypes: 1, MaxFields: 300},
+		TenantId: tenant.GetId(), Limits: &cmsyv1.TenantLimits{MaxContentTypes: 1, MaxFields: 300, MaxBlockTypes: 500},
 	})
 	must(t, err)
 	if set.GetTenant().GetLimits().GetMaxContentTypes() != 1 || set.GetTenant().GetUserCount() != 1 {
@@ -274,7 +274,12 @@ func TestTenantLimits(t *testing.T) {
 	if version := a.strings(t, "SELECT schema_version::text FROM platform.tenants"); version[0] != "2" {
 		t.Errorf("schema version = %v", version)
 	}
-	for _, bad := range []*cmsyv1.TenantLimits{{MaxContentTypes: 0, MaxFields: 1}, {MaxContentTypes: 1, MaxFields: 301}} {
+	for _, bad := range []*cmsyv1.TenantLimits{
+		{MaxContentTypes: 0, MaxFields: 1, MaxBlockTypes: 1},
+		{MaxContentTypes: 1, MaxFields: 301, MaxBlockTypes: 1},
+		{MaxContentTypes: 1, MaxFields: 1, MaxBlockTypes: 0},
+		{MaxContentTypes: 1, MaxFields: 1, MaxBlockTypes: 501},
+	} {
 		_, err := root.tenants.SetTenantLimits(ctx, &cmsyv1.SetTenantLimitsRequest{TenantId: tenant.GetId(), Limits: bad})
 		wantCode(t, "bad limits", err, connect.CodeInvalidArgument)
 	}

@@ -41,6 +41,11 @@ enum ContentTypeKind {
   CONTENT_TYPE_KIND_COLLECTION = 1;
   // Exactly one entry, for example site settings.
   CONTENT_TYPE_KIND_SINGLE = 2;
+  // A part of a page, for example a hero with a title and a picture. It has no
+  // entries: the values of blocks fields have the blocks. It has no preview
+  // address, is not public, and its fields are not translated and not unique.
+  // It cannot have a slug.
+  CONTENT_TYPE_KIND_BLOCK = 3;
 }
 
 // ContentType is a type as it is, and also the type that a client requests.
@@ -122,6 +127,7 @@ message Field {
     SelectSettings select = 19;
     RelationSettings relation = 20;
     MediaSettings media = 21;
+    BlocksSettings blocks = 22;
   }
 }
 
@@ -222,6 +228,22 @@ message MediaSettings {
         defined_only: true
         not_in: [0]
       }
+    }
+  }];
+}
+
+// BlocksSettings is for a list of blocks, for example the parts of a page.
+message BlocksSettings {
+  // The block types that the field accepts. Entries keep a block of a removed
+  // type until somebody publishes them again. A blocks field of a block type
+  // accepts only block types that have no blocks field, so there is one level
+  // of blocks inside a block.
+  repeated string block_type_ids = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 500
+    unique: true
+    items: {
+      string: {uuid: true}
     }
   }];
 }
@@ -327,6 +349,8 @@ message ListContentTypesResponse {
   // The limits of the tenant. Hidden types and fields also count.
   int32 max_types = 2;
   int32 max_fields = 3;
+  // The limit of block types. They do not count for max_types.
+  int32 max_block_types = 4;
 }
 
 message PlanChangeRequest {
@@ -370,9 +394,11 @@ message PlanTypeDeletionRequest {
 }
 
 message PlanTypeDeletionResponse {
+  // For a block type: the entries that have such a block in the draft or in the
+  // published version. The type cannot be deleted while there are any.
   int64 entry_count = 1;
-  // Relation fields of other types that link to this type. The type cannot be
-  // deleted while there are any, also hidden ones.
+  // Relation fields of other types that link to this type, or blocks fields that
+  // accept it. The type cannot be deleted while there are any, also hidden ones.
   repeated FieldUse used_by = 2;
 }
 

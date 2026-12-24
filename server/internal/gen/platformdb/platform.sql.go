@@ -117,7 +117,7 @@ func (q *Queries) EnterTenant(ctx context.Context, arg EnterTenantParams) (Enter
 }
 
 const getTenant = `-- name: GetTenant :one
-SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE id = $1
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types FROM platform.tenants WHERE id = $1
 `
 
 func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (PlatformTenant, error) {
@@ -133,12 +133,13 @@ func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (PlatformTenant, 
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }
 
 const getTenantByKey = `-- name: GetTenantByKey :one
-SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE key = $1
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types FROM platform.tenants WHERE key = $1
 `
 
 func (q *Queries) GetTenantByKey(ctx context.Context, key string) (PlatformTenant, error) {
@@ -154,12 +155,13 @@ func (q *Queries) GetTenantByKey(ctx context.Context, key string) (PlatformTenan
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }
 
 const getTenantBySlug = `-- name: GetTenantBySlug :one
-SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE slug = $1
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types FROM platform.tenants WHERE slug = $1
 `
 
 func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (PlatformTenant, error) {
@@ -175,23 +177,25 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (PlatformTen
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }
 
 const getTenantLimits = `-- name: GetTenantLimits :one
-SELECT max_content_types, max_fields FROM platform.tenants WHERE id = $1
+SELECT max_content_types, max_fields, max_block_types FROM platform.tenants WHERE id = $1
 `
 
 type GetTenantLimitsRow struct {
 	MaxContentTypes int32
 	MaxFields       int32
+	MaxBlockTypes   int32
 }
 
 func (q *Queries) GetTenantLimits(ctx context.Context, id uuid.UUID) (GetTenantLimitsRow, error) {
 	row := q.db.QueryRow(ctx, getTenantLimits, id)
 	var i GetTenantLimitsRow
-	err := row.Scan(&i.MaxContentTypes, &i.MaxFields)
+	err := row.Scan(&i.MaxContentTypes, &i.MaxFields, &i.MaxBlockTypes)
 	return i, err
 }
 
@@ -233,7 +237,7 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 }
 
 const insertTenant = `-- name: InsertTenant :one
-INSERT INTO platform.tenants (key, slug, name) VALUES ($1, $2, $3) RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields
+INSERT INTO platform.tenants (key, slug, name) VALUES ($1, $2, $3) RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types
 `
 
 type InsertTenantParams struct {
@@ -255,6 +259,7 @@ func (q *Queries) InsertTenant(ctx context.Context, arg InsertTenantParams) (Pla
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }
@@ -338,7 +343,7 @@ func (q *Queries) ListOutdatedTenants(ctx context.Context, newest int64) ([]List
 }
 
 const listTenants = `-- name: ListTenants :many
-SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants ORDER BY slug
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types FROM platform.tenants ORDER BY slug
 `
 
 func (q *Queries) ListTenants(ctx context.Context) ([]PlatformTenant, error) {
@@ -360,6 +365,7 @@ func (q *Queries) ListTenants(ctx context.Context) ([]PlatformTenant, error) {
 			&i.SchemaVersion,
 			&i.MaxContentTypes,
 			&i.MaxFields,
+			&i.MaxBlockTypes,
 		); err != nil {
 			return nil, err
 		}
@@ -401,7 +407,7 @@ func (q *Queries) ListUnfinishedTenants(ctx context.Context) ([]ListUnfinishedTe
 }
 
 const lockTenantSchema = `-- name: LockTenantSchema :one
-SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields FROM platform.tenants WHERE id = $1 AND key = $2 FOR NO KEY UPDATE
+SELECT id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types FROM platform.tenants WHERE id = $1 AND key = $2 FOR NO KEY UPDATE
 `
 
 type LockTenantSchemaParams struct {
@@ -424,6 +430,7 @@ func (q *Queries) LockTenantSchema(ctx context.Context, arg LockTenantSchemaPara
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }
@@ -438,18 +445,25 @@ func (q *Queries) NextSchemaVersion(ctx context.Context, id uuid.UUID) error {
 }
 
 const setTenantLimits = `-- name: SetTenantLimits :one
-UPDATE platform.tenants SET max_content_types = $1, max_fields = $2
-WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields
+UPDATE platform.tenants SET max_content_types = $1, max_fields = $2,
+    max_block_types = $3
+WHERE id = $4 RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types
 `
 
 type SetTenantLimitsParams struct {
 	MaxContentTypes int32
 	MaxFields       int32
+	MaxBlockTypes   int32
 	ID              uuid.UUID
 }
 
 func (q *Queries) SetTenantLimits(ctx context.Context, arg SetTenantLimitsParams) (PlatformTenant, error) {
-	row := q.db.QueryRow(ctx, setTenantLimits, arg.MaxContentTypes, arg.MaxFields, arg.ID)
+	row := q.db.QueryRow(ctx, setTenantLimits,
+		arg.MaxContentTypes,
+		arg.MaxFields,
+		arg.MaxBlockTypes,
+		arg.ID,
+	)
 	var i PlatformTenant
 	err := row.Scan(
 		&i.ID,
@@ -461,6 +475,7 @@ func (q *Queries) SetTenantLimits(ctx context.Context, arg SetTenantLimitsParams
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }
@@ -480,7 +495,7 @@ func (q *Queries) SetTenantMigrationVersion(ctx context.Context, arg SetTenantMi
 }
 
 const updateTenant = `-- name: UpdateTenant :one
-UPDATE platform.tenants SET slug = $1, name = $2 WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields
+UPDATE platform.tenants SET slug = $1, name = $2 WHERE id = $3 RETURNING id, key, slug, name, migration_version, created_at, schema_version, max_content_types, max_fields, max_block_types
 `
 
 type UpdateTenantParams struct {
@@ -502,6 +517,7 @@ func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (Pla
 		&i.SchemaVersion,
 		&i.MaxContentTypes,
 		&i.MaxFields,
+		&i.MaxBlockTypes,
 	)
 	return i, err
 }

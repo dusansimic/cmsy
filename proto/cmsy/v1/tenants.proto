@@ -58,6 +58,10 @@ message TenantLimits {
     gte: 1
     lte: 300
   }];
+  int32 max_block_types = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 500
+  }];
 }
 
 message ListTenantsRequest {}

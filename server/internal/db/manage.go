@@ -171,6 +171,7 @@ func (d *DB) SetTenantLimits(ctx context.Context, id uuid.UUID, limits Limits) (
 			ID:              id,
 			MaxContentTypes: limits.ContentTypes,
 			MaxFields:       limits.Fields,
+			MaxBlockTypes:   limits.BlockTypes,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrTenantNotFound
@@ -182,6 +183,7 @@ func (d *DB) SetTenantLimits(ctx context.Context, id uuid.UUID, limits Limits) (
 		return AddAuditEvent(ctx, tx, &row.ID, "tenant.limits_changed", map[string]string{
 			"max_content_types": strconv.Itoa(int(limits.ContentTypes)),
 			"max_fields":        strconv.Itoa(int(limits.Fields)),
+			"max_block_types":   strconv.Itoa(int(limits.BlockTypes)),
 		})
 	})
 	if err != nil {

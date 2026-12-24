@@ -50,7 +50,9 @@ func tenantMessage(t db.Tenant, c userCounts) *cmsyv1.Tenant {
 		UserCount:    c.active,
 		PendingCount: c.pending,
 		CreatedAt:    timestamppb.New(t.CreatedAt),
-		Limits:       &cmsyv1.TenantLimits{MaxContentTypes: t.Limits.ContentTypes, MaxFields: t.Limits.Fields},
+		Limits: &cmsyv1.TenantLimits{
+			MaxContentTypes: t.Limits.ContentTypes, MaxFields: t.Limits.Fields, MaxBlockTypes: t.Limits.BlockTypes,
+		},
 	}
 }
 
@@ -109,6 +111,7 @@ func (s tenantService) SetTenantLimits(ctx context.Context, req *cmsyv1.SetTenan
 	tenant, err := s.db.SetTenantLimits(ctx, id, db.Limits{
 		ContentTypes: req.GetLimits().GetMaxContentTypes(),
 		Fields:       req.GetLimits().GetMaxFields(),
+		BlockTypes:   req.GetLimits().GetMaxBlockTypes(),
 	})
 	if err != nil {
 		return nil, err

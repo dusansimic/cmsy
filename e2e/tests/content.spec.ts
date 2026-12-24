@@ -9,6 +9,7 @@ import {
   refused,
   session,
   signIn,
+  type Tenant,
   test,
   unique,
   visit,
@@ -53,17 +54,56 @@ async function addField(
   await expect(dialog).toBeHidden();
 }
 
-test("creates a type with a field of each kind, and keeps each setting", async ({
+// A field of each kind is in one of three types. One test for all of them is too
+// slow in WebKit.
+
+/** Starts the form of the type "Product". */
+async function startProduct(page: Page, tenant: Tenant) {
+  await visit(page, `/t/${tenant.slug}/types`);
+  await page.getByRole("link", { name: "New content type" }).click();
+  await input(page, "Label").fill("Product");
+  await expect(input(page, "API name")).toHaveValue("product");
+}
+
+/** Creates the type, loads it again and checks the values of the type. */
+async function createProduct(page: Page, tenant: Tenant, names: string[]) {
+  const dialog = await review(page);
+  await expect(dialog.getByRole("listitem")).toHaveText(["Create the content type."]);
+  await apply(page, "The content type Product is created.");
+  await expect(page).toHaveURL(`/t/${tenant.slug}/types/product`);
+
+  await reload(page);
+  await expect(heading(page, "Product")).toBeVisible();
+  await expect(input(page, "Label")).toHaveValue("Product");
+  await expect(input(page, "API name")).toHaveValue("product");
+  await expect(input(page, "Hidden")).not.toBeChecked();
+  await expect(input(page, "Public without a token")).not.toBeChecked();
+  await expect(fieldItems(page)).toContainText(names);
+}
+
+/** Opens a field and checks its settings. */
+async function checkField(
+  page: Page,
+  label: string,
+  kind: string,
+  check: (dialog: Locator) => unknown,
+) {
+  await expect(fieldItem(page, label)).toContainText(kind);
+  await button(page, `Edit ${label}`).click();
+  const edit = page.getByRole("dialog", { name: `Edit field ${label}` });
+  await expect(input(edit, "Label")).toHaveValue(label);
+  await check(edit);
+  await button(edit, "Cancel").click();
+  await expect(edit).toBeHidden();
+}
+
+test("creates a type with each kind of text field, and keeps each setting", async ({
   page,
   api,
   tenant,
 }) => {
   await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
-  await createType(page.request, tenant, { name: "category", label: "Category" });
-  await visit(page, `/t/${tenant.slug}/types`);
-  await page.getByRole("link", { name: "New content type" }).click();
-  await input(page, "Label").fill("Product");
-  await expect(input(page, "API name")).toHaveValue("product");
+  await startProduct(page, tenant);
   const preview = "https://example.com/{locale}/products/{slug}";
   await input(page, "Preview address").fill(preview);
 
@@ -84,6 +124,45 @@ test("creates a type with a field of each kind, and keeps each setting", async (
   await addField(page, "Slug", "Address", (dialog) =>
     input(dialog, "Made from").selectOption({ label: "Title" }),
   );
+  await input(page, "Title field").selectOption({ label: "Title" });
+
+  await createProduct(page, tenant, ["title", "contact", "summary", "body", "address"]);
+  await expect(input(page, "Preview address")).toHaveValue(preview);
+  await expect(selected(input(page, "Title field"))).toHaveText("Title");
+
+  await checkField(page, "Title", "Text", async (edit) => {
+    await expect(input(edit, "Maximum length")).toHaveValue("80");
+    await expect(input(edit, "Pattern")).toHaveValue("[A-Z].*");
+    await expect(input(edit, "Unique")).toBeChecked();
+    await expect(input(edit, "Required")).toBeChecked();
+    await expect(input(edit, "Translated")).not.toBeChecked();
+  });
+  await checkField(page, "Contact", "Text", (edit) =>
+    expect(selected(input(edit, "Format"))).toHaveText("Email address"),
+  );
+  await checkField(page, "Summary", "Long text", async (edit) => {
+    await expect(input(edit, "Maximum length")).toHaveValue("1000");
+    await expect(input(edit, "Translated")).toBeChecked();
+    await expect(input(edit, "Required")).not.toBeChecked();
+  });
+  await checkField(page, "Body", "Rich text", (edit) =>
+    expect(input(edit, "API name")).toHaveValue("body"),
+  );
+  await checkField(page, "Address", "Slug", (edit) =>
+    expect(selected(input(edit, "Made from"))).toHaveText("Title"),
+  );
+  // The server gives back exactly what the page sends.
+  await expect((await review(page)).getByText("There are no changes.")).toBeVisible();
+});
+
+test("creates a type with number, yes or no and date fields, and keeps each setting", async ({
+  page,
+  api,
+  tenant,
+}) => {
+  await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
+  await startProduct(page, tenant);
+
   await addField(page, "Integer", "Stock", async (dialog) => {
     await input(dialog, "Minimum").fill("0");
     await input(dialog, "Maximum").fill("100");
@@ -97,6 +176,39 @@ test("creates a type with a field of each kind, and keeps each setting", async (
   await addField(page, "Date and time", "Checked on", (dialog) =>
     input(dialog, "Help text").fill("The last check of the stock."),
   );
+
+  await createProduct(page, tenant, ["stock", "price", "available", "released", "checked_on"]);
+
+  await checkField(page, "Stock", "Integer", async (edit) => {
+    await expect(input(edit, "Minimum")).toHaveValue("0");
+    await expect(input(edit, "Maximum")).toHaveValue("100");
+  });
+  await checkField(page, "Price", "Decimal number", async (edit) => {
+    await expect(input(edit, "Minimum")).toHaveValue("0.5");
+    await expect(input(edit, "Maximum")).toHaveValue("99.95");
+  });
+  await checkField(page, "Available", "Yes or no", (edit) =>
+    expect(input(edit, "API name")).toHaveValue("available"),
+  );
+  await checkField(page, "Released", "Date", (edit) =>
+    expect(input(edit, "API name")).toHaveValue("released"),
+  );
+  await checkField(page, "Checked on", "Date and time", (edit) =>
+    expect(input(edit, "Help text")).toHaveValue("The last check of the stock."),
+  );
+  // The server gives back exactly what the page sends.
+  await expect((await review(page)).getByText("There are no changes.")).toBeVisible();
+});
+
+test("creates a type with select and relation fields, and keeps each setting", async ({
+  page,
+  api,
+  tenant,
+}) => {
+  await signIn(page, tenant, await createUser(api, tenant, "ROLE_EDITOR"));
+  await createType(page.request, tenant, { name: "category", label: "Category" });
+  await startProduct(page, tenant);
+
   await addField(page, "Select", "Colors", async (dialog) => {
     await input(dialog, "Value 1").fill("red");
     await input(dialog, "Label 1").fill("Red");
@@ -109,91 +221,17 @@ test("creates a type with a field of each kind, and keeps each setting", async (
     await input(dialog, "Target content type").selectOption({ label: "Category" });
     await input(dialog, "More than one entry").check();
   });
-  await input(page, "Title field").selectOption({ label: "Title" });
 
-  const dialog = await review(page);
-  await expect(dialog.getByRole("listitem")).toHaveText(["Create the content type."]);
-  await apply(page, "The content type Product is created.");
-  await expect(page).toHaveURL(`/t/${tenant.slug}/types/product`);
+  await createProduct(page, tenant, ["colors", "categories"]);
 
-  await reload(page);
-  await expect(heading(page, "Product")).toBeVisible();
-  await expect(input(page, "Label")).toHaveValue("Product");
-  await expect(input(page, "API name")).toHaveValue("product");
-  await expect(input(page, "Preview address")).toHaveValue(preview);
-  await expect(selected(input(page, "Title field"))).toHaveText("Title");
-  await expect(input(page, "Hidden")).not.toBeChecked();
-  await expect(input(page, "Public without a token")).not.toBeChecked();
-  await expect(fieldItems(page)).toContainText([
-    "title",
-    "contact",
-    "summary",
-    "body",
-    "address",
-    "stock",
-    "price",
-    "available",
-    "released",
-    "checked_on",
-    "colors",
-    "categories",
-  ]);
-
-  const settings = async (label: string, kind: string, check: (dialog: Locator) => unknown) => {
-    await expect(fieldItem(page, label)).toContainText(kind);
-    await button(page, `Edit ${label}`).click();
-    const edit = page.getByRole("dialog", { name: `Edit field ${label}` });
-    await expect(input(edit, "Label")).toHaveValue(label);
-    await check(edit);
-    await button(edit, "Cancel").click();
-    await expect(edit).toBeHidden();
-  };
-  await settings("Title", "Text", async (edit) => {
-    await expect(input(edit, "Maximum length")).toHaveValue("80");
-    await expect(input(edit, "Pattern")).toHaveValue("[A-Z].*");
-    await expect(input(edit, "Unique")).toBeChecked();
-    await expect(input(edit, "Required")).toBeChecked();
-    await expect(input(edit, "Translated")).not.toBeChecked();
-  });
-  await settings("Contact", "Text", (edit) =>
-    expect(selected(input(edit, "Format"))).toHaveText("Email address"),
-  );
-  await settings("Summary", "Long text", async (edit) => {
-    await expect(input(edit, "Maximum length")).toHaveValue("1000");
-    await expect(input(edit, "Translated")).toBeChecked();
-    await expect(input(edit, "Required")).not.toBeChecked();
-  });
-  await settings("Body", "Rich text", (edit) =>
-    expect(input(edit, "API name")).toHaveValue("body"),
-  );
-  await settings("Address", "Slug", (edit) =>
-    expect(selected(input(edit, "Made from"))).toHaveText("Title"),
-  );
-  await settings("Stock", "Integer", async (edit) => {
-    await expect(input(edit, "Minimum")).toHaveValue("0");
-    await expect(input(edit, "Maximum")).toHaveValue("100");
-  });
-  await settings("Price", "Decimal number", async (edit) => {
-    await expect(input(edit, "Minimum")).toHaveValue("0.5");
-    await expect(input(edit, "Maximum")).toHaveValue("99.95");
-  });
-  await settings("Available", "Yes or no", (edit) =>
-    expect(input(edit, "API name")).toHaveValue("available"),
-  );
-  await settings("Released", "Date", (edit) =>
-    expect(input(edit, "API name")).toHaveValue("released"),
-  );
-  await settings("Checked on", "Date and time", (edit) =>
-    expect(input(edit, "Help text")).toHaveValue("The last check of the stock."),
-  );
-  await settings("Colors", "Select", async (edit) => {
+  await checkField(page, "Colors", "Select", async (edit) => {
     await expect(input(edit, "Value 1")).toHaveValue("red");
     await expect(input(edit, "Label 1")).toHaveValue("Red");
     await expect(input(edit, "Value 2")).toHaveValue("blue");
     await expect(input(edit, "Label 2")).toHaveValue("Blue");
     await expect(input(edit, "More than one option")).toBeChecked();
   });
-  await settings("Categories", "Relation", async (edit) => {
+  await checkField(page, "Categories", "Relation", async (edit) => {
     await expect(selected(input(edit, "Target content type"))).toHaveText("Category");
     await expect(input(edit, "More than one entry")).toBeChecked();
   });

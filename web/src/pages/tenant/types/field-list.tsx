@@ -236,6 +236,7 @@ export function FieldList({ editor, dispatch, types, maxFields, isAdmin }: Props
           saved={open.field && savedFields.get(open.field.key)}
           fields={edit.fields}
           types={types}
+          type={{ id: edit.id, kind: edit.kind }}
           newType={!saved}
           onSave={(field) => {
             dispatch({ type: "saveField", field });

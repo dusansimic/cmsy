@@ -30,7 +30,9 @@ export default defineConfig({
   // any other container on the computer starts or stops. See web/scripts/test.sh.
   retries: 1,
   failOnFlakyTests: ci,
-  globalTimeout: ci ? 10 * 60_000 : 0,
+  // The speed of the runners of GitHub differs by half. WebKit needs 8 to 12
+  // minutes.
+  globalTimeout: ci ? (browser === "chromium" ? 10 : 20) * 60_000 : 0,
   // A local run leaves two CPU cores free, and uses at most six.
   ...(!ci && { workers: Math.max(1, Math.min(6, availableParallelism() - 2)) }),
   reporter: [[ci ? "github" : "list"], ["html", { open: "never" }]],

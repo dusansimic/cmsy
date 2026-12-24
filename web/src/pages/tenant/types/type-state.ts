@@ -13,6 +13,7 @@ import {
 } from "@/gen/cmsy/v1/schema_pb";
 import type { AssetKind } from "@/gen/cmsy/v1/media_pb";
 import { apiName } from "@/lib/slug";
+import { maxBlockDepth } from "../entries/blocks";
 
 export type FieldKind = NonNullable<Field["settings"]["case"]>;
 
@@ -30,6 +31,7 @@ export const fieldKinds: readonly FieldKind[] = [
   "select",
   "relation",
   "media",
+  "blocks",
 ];
 
 export interface Option {
@@ -67,6 +69,8 @@ export interface FieldState {
   target: string;
   /** The kinds of files that a media field accepts. Empty means all. */
   accepts: AssetKind[];
+  /** The IDs of the block types that a blocks field accepts. */
+  blocks: string[];
 }
 
 export interface TypeState {
@@ -108,6 +112,7 @@ export function newField(key: string): FieldState {
     multiple: false,
     target: "",
     accepts: [],
+    blocks: [],
   };
 }
 
@@ -162,6 +167,9 @@ function fromField(field: Field, keyOf: (name: string) => string): FieldState {
       state.accepts = [...settings.value.kinds];
       state.multiple = settings.value.multiple;
       break;
+    case "blocks":
+      state.blocks = [...settings.value.blockTypeIds];
+      break;
     case "richText":
     case "boolean":
     case "date":
@@ -171,8 +179,11 @@ function fromField(field: Field, keyOf: (name: string) => string): FieldState {
   return state;
 }
 
-/** Without a type, gives the empty state of a new type. */
-export function fromType(type?: ContentType): TypeState {
+/** Without a type, gives the empty state of a new type of the kind. */
+export function fromType(
+  type?: ContentType,
+  newKind: ContentTypeKind = ContentTypeKind.COLLECTION,
+): TypeState {
   const keys = new Map(type?.fields.map((field) => [field.name, field.id]));
   const keyOf = (name: string) => keys.get(name) ?? "";
   return {
@@ -180,7 +191,7 @@ export function fromType(type?: ContentType): TypeState {
     name: type?.name ?? "",
     nameEdited: type !== undefined,
     label: type?.label ?? "",
-    kind: type?.kind ?? ContentTypeKind.COLLECTION,
+    kind: type?.kind ?? newKind,
     titleKey: keyOf(type?.titleField ?? ""),
     previewUrl: type?.previewUrl ?? "",
     public: type?.public ?? false,
@@ -237,6 +248,8 @@ function toSettings(
       };
     case "media":
       return { case: "media", value: { multiple: field.multiple, kinds: field.accepts } };
+    case "blocks":
+      return { case: "blocks", value: { blockTypeIds: field.blocks } };
     // The other kinds have no settings. The default is for the linter.
     case "richText":
     case "boolean":
@@ -294,7 +307,7 @@ export function fieldChanged(field: FieldState, saved: FieldState): boolean {
 }
 
 export function hasEdits(state: TypeState, saved: ContentType | undefined): boolean {
-  return !equals(TypeChangeSchema, toChange(state), toChange(fromType(saved)));
+  return !equals(TypeChangeSchema, toChange(state), toChange(fromType(saved, state.kind)));
 }
 
 export interface Editor {
@@ -319,9 +332,9 @@ export type TypeAction =
   | { type: "deleteField"; key: string; deleted: boolean }
   | { type: "moveField"; key: string; by: -1 | 1 };
 
-export const openEditor = (saved: ContentType | undefined): Editor => ({
+export const openEditor = (saved: ContentType | undefined, newKind?: ContentTypeKind): Editor => ({
   saved,
-  edit: fromType(saved),
+  edit: fromType(saved, newKind),
 });
 
 function change(state: TypeState, action: Exclude<TypeAction, { type: "load" }>): TypeState {
@@ -379,6 +392,52 @@ export function kindsFor(saved: FieldState | undefined): readonly FieldKind[] {
     return ["integer", "decimal"];
   }
   return saved.kind === "text" ? ["text", "longText"] : [saved.kind];
+}
+
+/** The block types that the blocks fields of a type accept, hidden fields too. */
+const acceptedBy = (type: ContentType): string[] =>
+  type.fields.flatMap((field) =>
+    field.settings.case === "blocks" ? field.settings.value.blockTypeIds : [],
+  );
+
+/** The levels of blocks that a block of the type can have inside it. */
+function levelsInside(id: string, types: ContentType[], seen: string[] = []): number {
+  const type = types.find((item) => item.id === id);
+  if (!type || seen.includes(id)) {
+    return 0;
+  }
+  const inner = acceptedBy(type).map((other) => levelsInside(other, types, [...seen, id]) + 1);
+  return Math.max(0, ...inner);
+}
+
+/** The levels of block types that accept the block type, above it. */
+export function levelsAbove(id: string, types: ContentType[], seen: string[] = []): number {
+  if (!id || seen.includes(id)) {
+    return 0;
+  }
+  const outer = types
+    .filter((item) => item.kind === ContentTypeKind.BLOCK && acceptedBy(item).includes(id))
+    .map((item) => levelsAbove(item.id, types, [...seen, id]) + 1);
+  return Math.max(0, ...outer);
+}
+
+/**
+ * The block types that a blocks field of a type can accept. A block type can
+ * only accept what keeps the number of levels.
+ */
+export function acceptableBlockTypes(
+  typeId: string,
+  kind: ContentTypeKind,
+  types: ContentType[],
+): ContentType[] {
+  const blockTypes = types.filter((item) => item.kind === ContentTypeKind.BLOCK);
+  if (kind !== ContentTypeKind.BLOCK) {
+    return blockTypes;
+  }
+  const above = levelsAbove(typeId, types);
+  return blockTypes.filter(
+    (item) => item.id !== typeId && above + 1 + levelsInside(item.id, types) <= maxBlockDepth,
+  );
 }
 
 export const apiNamePattern = /^[a-z][a-z0-9_]{0,39}$/;

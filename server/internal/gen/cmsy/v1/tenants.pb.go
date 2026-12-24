@@ -129,6 +129,7 @@ type TenantLimits struct {
 	MaxContentTypes int32                  `protobuf:"varint,1,opt,name=max_content_types,json=maxContentTypes,proto3" json:"max_content_types,omitempty"`
 	// For each content type. A Postgres row cannot hold many more.
 	MaxFields     int32 `protobuf:"varint,2,opt,name=max_fields,json=maxFields,proto3" json:"max_fields,omitempty"`
+	MaxBlockTypes int32 `protobuf:"varint,3,opt,name=max_block_types,json=maxBlockTypes,proto3" json:"max_block_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -173,6 +174,13 @@ func (x *TenantLimits) GetMaxContentTypes() int32 {
 func (x *TenantLimits) GetMaxFields() int32 {
 	if x != nil {
 		return x.MaxFields
+	}
+	return 0
+}
+
+func (x *TenantLimits) GetMaxBlockTypes() int32 {
+	if x != nil {
+		return x.MaxBlockTypes
 	}
 	return 0
 }
@@ -824,13 +832,15 @@ const file_cmsy_v1_tenants_proto_rawDesc = "" +
 	"\rpending_count\x18\x06 \x01(\x03R\fpendingCount\x129\n" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12-\n" +
-	"\x06limits\x18\b \x01(\v2\x15.cmsy.v1.TenantLimitsR\x06limits\"q\n" +
+	"\x06limits\x18\b \x01(\v2\x15.cmsy.v1.TenantLimitsR\x06limits\"\xa5\x01\n" +
 	"\fTenantLimits\x126\n" +
 	"\x11max_content_types\x18\x01 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xf4\x03(\x01R\x0fmaxContentTypes\x12)\n" +
 	"\n" +
 	"max_fields\x18\x02 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xac\x02(\x01R\tmaxFields\"\x14\n" +
+	"\xbaH\a\x1a\x05\x18\xac\x02(\x01R\tmaxFields\x122\n" +
+	"\x0fmax_block_types\x18\x03 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xf4\x03(\x01R\rmaxBlockTypes\"\x14\n" +
 	"\x12ListTenantsRequest\"a\n" +
 	"\x13ListTenantsResponse\x12)\n" +
 	"\atenants\x18\x01 \x03(\v2\x0f.cmsy.v1.TenantR\atenants\x12\x1f\n" +

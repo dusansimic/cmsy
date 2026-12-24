@@ -1,15 +1,18 @@
 /** The editor of rich text. Only a form with such a field loads this file. */
 import type { JsonValue } from "@bufbuild/protobuf";
 import { Toolbar } from "@base-ui/react/toolbar";
+import { NodeSelection } from "@tiptap/pm/state";
 import { type Editor, EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import {
   Bold,
   Code,
   CornerDownLeft,
+  ExternalLink,
   Heading2,
   Heading3,
   Heading4,
+  Image as ImageIcon,
   Italic,
   Link as LinkIcon,
   List,
@@ -24,12 +27,19 @@ import {
   Underline,
   Undo2,
 } from "lucide-react";
-import { type MouseEvent, useId, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useScope } from "@/api/scope-context";
 import { DialogButtons, ModalDialog } from "@/components/dialogs";
 import { buttonVariants, Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { type Asset, AssetKind } from "@/gen/cmsy/v1/media_pb";
+import { homePath } from "@/lib/paths";
+import { AssetPicker } from "../media/asset-picker";
+import { UploadList } from "../media/upload-list";
+import type { InsertPicture, NotTaken } from "./entry-store";
+import { Picture, PictureContext } from "./picture";
 import { cleanDoc, isAllowedLink } from "./rich-text";
 
 const extensions = [
@@ -45,6 +55,7 @@ const extensions = [
     // It adds a paragraph by itself, which would look like an edit of the user.
     trailingNode: false,
   }),
+  Picture,
 ];
 
 /** A click with the mouse goes back to the text. The keyboard stays in the toolbar. */
@@ -240,8 +251,24 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
   );
 }
 
-function Tools({ editor, label, onLink }: { editor: Editor; label: string; onLink: () => void }) {
+/** The asset of the selected picture, or an empty text. */
+function selectedPicture(editor: Editor): string {
+  const { selection } = editor.state;
+  return selection instanceof NodeSelection && selection.node.type.name === Picture.name
+    ? String(selection.node.attrs.asset)
+    : "";
+}
+
+interface ToolsProps {
+  editor: Editor;
+  label: string;
+  onLink: () => void;
+  onPicture: () => void;
+}
+
+function Tools({ editor, label, onLink, onPicture }: ToolsProps) {
   const { t } = useTranslation();
+  const home = homePath(useScope());
   const state = useEditorState({
     editor,
     selector: ({ editor: now }) => ({
@@ -254,6 +281,7 @@ function Tools({ editor, label, onLink }: { editor: Editor; label: string; onLin
         .filter((item) => item.enabled?.(now) === false)
         .map((i) => i.name),
       link: now.isActive("link"),
+      picture: selectedPicture(now),
     }),
   });
 
@@ -292,6 +320,29 @@ function Tools({ editor, label, onLink }: { editor: Editor; label: string; onLin
               <LinkIcon aria-hidden="true" />
             </Toolbar.Button>
           )}
+          {/* The picture is with the other blocks of the text. */}
+          {index === 2 && (
+            <Toolbar.Button
+              className={buttonClass}
+              aria-label={t("richText.picture")}
+              title={t("richText.picture")}
+              onClick={onPicture}
+            >
+              <ImageIcon aria-hidden="true" />
+            </Toolbar.Button>
+          )}
+          {index === 2 && state.picture && (
+            <Toolbar.Link
+              className={buttonClass}
+              aria-label={t("richText.pictureDetails")}
+              title={t("richText.pictureDetails")}
+              href={`${home}/media/${state.picture}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink aria-hidden="true" />
+            </Toolbar.Link>
+          )}
         </Toolbar.Group>
       ))}
     </Toolbar.Root>
@@ -310,12 +361,48 @@ export interface RichTextEditorProps {
   /** The document at the start. A new key shows another document. */
   value: JsonValue | undefined;
   onChange: (value: JsonValue | null) => void;
+  /** The assets of the entry, by ID. */
+  assets: Record<string, Asset>;
+  /** The language of the form, for the alternative texts. */
+  locale: string;
+  localeName: string;
+  /** The uploads that the field waits for. */
+  uploads: number[];
+  notTaken: NotTaken[];
+  /** Uploads files for the field. */
+  onUpload: (files: File[]) => number[];
+  onSelectAsset: (asset: Asset) => void;
+  /** Gives the form the function that puts a ready upload into the text. */
+  register: (insert: InsertPicture) => () => void;
 }
+
+/** A drag of a block, which must not put anything into the text. */
+const draggedBlock = "application/vnd.pdnd";
 
 export default function RichTextEditor(props: RichTextEditorProps) {
   const { id, labelledBy, field, describedBy, invalid, required, value, onChange } = props;
+  const { assets, locale, localeName, uploads, notTaken } = props;
   const { t } = useTranslation();
   const [linking, setLinking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [notPicture, setNotPicture] = useState(false);
+  // The editor keeps its first functions, so they read the newest props here.
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+  // Where the file of each pasted or dropped upload goes.
+  const places = useRef(new Map<number, number>());
+
+  const upload = (files: File[], place: number) => {
+    const pictures = files.filter((file) => file.type.startsWith("image/"));
+    setNotPicture(pictures.length < files.length);
+    if (pictures.length > 0) {
+      for (const added of latest.current.onUpload(pictures)) {
+        places.current.set(added, place);
+      }
+    }
+  };
   const frame = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => value ?? "");
   // Without the focus, a command cannot move the cursor of the browser. The
@@ -358,6 +445,27 @@ export default function RichTextEditor(props: RichTextEditorProps) {
           return false;
         },
       },
+      handlePaste: (view, event) => {
+        const data = event.clipboardData;
+        // A copy from a document also has a picture of the text.
+        if (!data?.files.length || data.getData("text/plain")) {
+          return false;
+        }
+        event.preventDefault();
+        upload([...data.files], view.state.selection.to);
+        return true;
+      },
+      handleDrop: (view, event) => {
+        const data = event.dataTransfer;
+        const files = [...(data?.files ?? [])];
+        if (!files.length && !data?.types.includes(draggedBlock)) {
+          return false;
+        }
+        event.preventDefault();
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        upload(files, at?.pos ?? view.state.selection.to);
+        return true;
+      },
       handleKeyDown: (_, event) => {
         if (event.altKey && event.key === "F10") {
           frame.current?.querySelector<HTMLElement>('[role="toolbar"] [tabindex="0"]')?.focus();
@@ -366,13 +474,55 @@ export default function RichTextEditor(props: RichTextEditorProps) {
         return false;
       },
     },
-    onTransaction: ({ editor: now }) => {
+    onTransaction: ({ editor: now, transaction }) => {
+      for (const [waiting, place] of places.current) {
+        places.current.set(waiting, transaction.mapping.map(place));
+      }
       if (!now.view.hasFocus()) {
         cursorIsOld.current = true;
       }
     },
     onUpdate: ({ editor: now }) => onChange(now.isEmpty ? null : cleanDoc(now.getJSON())),
   });
+
+  /** Puts a picture at the place of its upload, or at the cursor. */
+  const insert = useCallback(
+    (asset: Asset, added?: number) => {
+      const { selection, doc } = editor.state;
+      const place = added === undefined ? undefined : places.current.get(added);
+      // A selected picture stays.
+      const range =
+        place !== undefined
+          ? Math.min(place, doc.content.size)
+          : selection instanceof NodeSelection
+            ? selection.to
+            : { from: selection.from, to: selection.to };
+      editor.commands.insertContentAt(range, { type: Picture.name, attrs: { asset: asset.id } });
+      if (added !== undefined) {
+        places.current.delete(added);
+      }
+      // Without a line after a last picture, the next text would replace it.
+      if (editor.state.doc.lastChild?.type.name === Picture.name) {
+        const end = editor.state.doc.content.size;
+        editor.commands.insertContentAt(end, { type: "paragraph" });
+      }
+      const after = editor.state.selection;
+      if (after instanceof NodeSelection) {
+        editor.commands.setTextSelection(after.to);
+      }
+    },
+    [editor],
+  );
+
+  useEffect(() => latest.current.register(insert), [insert]);
+
+  const pictures = useMemo(() => ({ assets, locale, localeName }), [assets, locale, localeName]);
+  const picked = (added: Asset[]) => {
+    for (const asset of added) {
+      latest.current.onSelectAsset(asset);
+      insert(asset);
+    }
+  };
 
   return (
     <div
@@ -383,12 +533,37 @@ export default function RichTextEditor(props: RichTextEditorProps) {
         editor={editor}
         label={t("richText.toolbar", { field })}
         onLink={() => setLinking(true)}
+        onPicture={() => setChoosing(true)}
       />
-      <EditorContent editor={editor} />
+      <PictureContext value={pictures}>
+        <EditorContent editor={editor} />
+      </PictureContext>
       <span id={helpId} className="sr-only">
         {t("richText.help")}
       </span>
+      <output className="block px-3 pb-2 text-sm text-muted-foreground empty:hidden">
+        {notPicture ? t("richText.onlyPictures") : ""}
+      </output>
+      {/* The dialog has its own list while it is open. */}
+      <div className="px-2 has-[ul]:pb-2">
+        {!choosing && <UploadList show={(item) => uploads.includes(item.id)} />}
+      </div>
       {linking && <LinkDialog editor={editor} onClose={() => setLinking(false)} />}
+      {choosing && (
+        <AssetPicker
+          title={t("richText.pictureTitle", { field })}
+          kinds={[AssetKind.IMAGE]}
+          multiple={false}
+          selected={[]}
+          uploads={uploads}
+          notTaken={notTaken}
+          onUpload={props.onUpload}
+          onAdd={picked}
+          onRemove={() => {}}
+          onClose={() => setChoosing(false)}
+          returnFocus={() => editor.view.dom}
+        />
+      )}
     </div>
   );
 }

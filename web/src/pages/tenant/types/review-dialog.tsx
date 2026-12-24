@@ -16,6 +16,7 @@ import {
   type ChangeProblem,
   type ChangePlan,
   type ContentType,
+  ContentTypeKind,
   SchemaService,
   type TypeChange,
 } from "@/gen/cmsy/v1/schema_pb";
@@ -146,7 +147,9 @@ export function ReviewDialog({
             return (
               // A plan does not change, so the index names its steps.
               <li key={index} className="space-y-2 p-3">
-                <p className="wrap-anywhere">{stepText(t, step)}</p>
+                <p className="wrap-anywhere">
+                  {stepText(t, step, change.type?.kind === ContentTypeKind.BLOCK)}
+                </p>
                 {(step.deletesData || step.needsAdmin) && (
                   <p className="flex flex-wrap gap-1">
                     {step.deletesData && (

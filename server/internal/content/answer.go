@@ -129,7 +129,7 @@ func (w *work) entryMessage(ctx context.Context, user caller, id uuid.UUID) (*cm
 	if err != nil {
 		return nil, err
 	}
-	linked := targets(t, versions[draft], versions[published])
+	linked := w.targets(t, versions[draft], versions[published])
 	// Entries of hidden types cannot be read.
 	for typeID := range linked {
 		if _, ok := w.visibleType(typeID); !ok {
@@ -141,7 +141,7 @@ func (w *work) entryMessage(ctx context.Context, user caller, id uuid.UUID) (*cm
 		return nil, err
 	}
 	assets, err := media.Describe(ctx, w.tx, media.Viewer{Tenant: w.tenant, User: user.id, Editor: user.editor},
-		w.types, w.languages, assetIDs(t, versions[draft], versions[published]))
+		w.types, w.languages, w.assetIDs(t, versions[draft], versions[published]))
 	if err != nil {
 		return nil, err
 	}

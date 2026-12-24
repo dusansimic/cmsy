@@ -7,6 +7,7 @@ package schematest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,7 +53,7 @@ func columnType(f schema.Field) string {
 		if f.Settings.Multiple {
 			return "text[]"
 		}
-	case schema.RichText:
+	case schema.RichText, schema.Blocks:
 		return "jsonb"
 	case schema.Integer:
 		return "bigint"
@@ -87,6 +88,10 @@ func InsertEntry(ctx context.Context, tx pgx.Tx, t schema.ContentType, e Entry) 
 			return id, fmt.Errorf("publish the document: %w", err)
 		}
 	}
+	types, err := schema.Load(ctx, tx)
+	if err != nil {
+		return id, err
+	}
 	for _, state := range []string{"draft", "published"} {
 		s := e.states()[state]
 		if s == nil {
@@ -96,7 +101,7 @@ func InsertEntry(ctx context.Context, tx pgx.Tx, t schema.ContentType, e Entry) 
 		if err != nil {
 			return id, err
 		}
-		if err := insertLinks(ctx, tx, t, id, state, nil, s.Shared); err != nil {
+		if err := insertLinks(ctx, tx, types, t, id, state, nil, s.Shared); err != nil {
 			return id, err
 		}
 		for locale, values := range s.Languages {
@@ -105,7 +110,7 @@ func InsertEntry(ctx context.Context, tx pgx.Tx, t schema.ContentType, e Entry) 
 			if err != nil {
 				return id, err
 			}
-			if err := insertLinks(ctx, tx, t, id, state, &locale, values); err != nil {
+			if err := insertLinks(ctx, tx, types, t, id, state, &locale, values); err != nil {
 				return id, err
 			}
 		}
@@ -148,9 +153,15 @@ func insertRow(
 }
 
 func insertLinks(
-	ctx context.Context, tx pgx.Tx, t schema.ContentType, source uuid.UUID, state string, locale *string, values Values,
+	ctx context.Context, tx pgx.Tx, types []schema.ContentType, t schema.ContentType, source uuid.UUID, state string,
+	locale *string, values Values,
 ) error {
 	for _, f := range t.Fields {
+		if text, ok := values[f.Name].(string); ok && f.HasReferences() {
+			if err := insertReferences(ctx, tx, types, f, source, state, locale, text); err != nil {
+				return err
+			}
+		}
 		targets, ok := values[f.Name].([]uuid.UUID)
 		if !ok || !f.Linked() {
 			continue
@@ -165,6 +176,38 @@ func insertLinks(
 			if err != nil {
 				return fmt.Errorf("insert a link: %w", err)
 			}
+		}
+	}
+	return nil
+}
+
+func insertReferences(
+	ctx context.Context, tx pgx.Tx, types []schema.ContentType, f schema.Field, source uuid.UUID, state string,
+	locale *string, text string,
+) error {
+	var value any
+	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		return err
+	}
+	refs, err := References(types, f, value)
+	if err != nil {
+		return err
+	}
+	for _, r := range refs {
+		var block, root *uuid.UUID
+		if r.Block != uuid.Nil() {
+			block, root = &r.Block, &f.ID
+		}
+		column := "target_id"
+		if r.Asset {
+			column = "target_asset"
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO links
+			(source_id, state, field_id, locale, position, `+column+`, block_id, blocks_field_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			source, state, r.Field, locale, r.Position, r.Target, block, root)
+		if err != nil {
+			return fmt.Errorf("insert a reference: %w", err)
 		}
 	}
 	return nil
@@ -210,10 +253,18 @@ func ReadEntries(ctx context.Context, tx pgx.Tx, t schema.ContentType) (map[uuid
 		}
 	}
 
+	// checkReferences compares the links of the rich texts.
+	rich := []uuid.UUID{}
+	for _, f := range t.Fields {
+		if f.Kind == schema.RichText {
+			rich = append(rich, f.ID)
+		}
+	}
 	rows, err := tx.Query(ctx, `SELECT k.source_id, k.state, k.field_id, coalesce(k.locale, ''),
 			coalesce(k.target_id, k.target_asset), k.target_asset IS NOT NULL
 		FROM links k JOIN documents d ON d.id = k.source_id WHERE d.type_id = $1
-		ORDER BY k.source_id, k.state, k.field_id, k.locale, k.position`, t.ID)
+		AND k.blocks_field_id IS NULL AND NOT k.field_id = ANY($2)
+		ORDER BY k.source_id, k.state, k.field_id, k.locale, k.position`, t.ID, rich)
 	if err != nil {
 		return nil, err
 	}

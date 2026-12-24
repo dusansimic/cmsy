@@ -25,12 +25,18 @@ type use struct {
 // published version, also through hidden fields, hidden languages and hidden
 // types. It returns at most limit of them, and the total.
 func (w *work) uses(ctx context.Context, t schema.ContentType, id uuid.UUID, limit uint) ([]use, int64, error) {
-	// Relations with many targets. A link to an asset has no target_id.
+	// Relations with many targets, and relations inside blocks, whose use has the
+	// blocks field of the entry. A link to an asset has no target_id.
 	parts := postgres.From("links").
-		Select(goqu.C("source_id").As("doc_id"), goqu.C("field_id"), goqu.C("state")).
+		Select(goqu.C("source_id").As("doc_id"), goqu.L("coalesce(blocks_field_id, field_id)").As("field_id"),
+			goqu.C("state")).
 		Where(goqu.C("target_id").Eq(id), goqu.C("source_id").Neq(id))
 	// Relations with one target are columns of their types.
 	for _, source := range w.types {
+		// A block type has no table.
+		if source.Kind == schema.Block {
+			continue
+		}
 		for _, f := range source.Fields {
 			if f.Kind != schema.Relation || f.Linked() || f.Settings.Target != t.ID {
 				continue

@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dusansimic/cmsy/server/internal/db"
 	"github.com/dusansimic/cmsy/server/internal/schema"
+	"github.com/dusansimic/cmsy/server/internal/schema/schematest"
 	"github.com/dusansimic/cmsy/server/internal/testenv"
 	"github.com/dusansimic/cmsy/server/migrations"
 )
@@ -54,12 +56,18 @@ func wantReadOnlyDefinitions(t *testing.T, d *db.DB, tenant db.Tenant) {
 // migrationsOfP4 are the tenant migrations before the media library.
 func migrationsOfP4(t *testing.T) fs.FS {
 	t.Helper()
+	return someMigrations(t, "00001_locales.sql", "00002_content_types.sql", "00003_entries.sql")
+}
+
+// someMigrations are the tenant migrations with the names.
+func someMigrations(t *testing.T, names ...string) fs.FS {
+	t.Helper()
 	files, err := migrations.Tenant()
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := fstest.MapFS{}
-	for _, name := range []string{"00001_locales.sql", "00002_content_types.sql", "00003_entries.sql"} {
+	for _, name := range names {
 		data, err := fs.ReadFile(files, name)
 		if err != nil {
 			t.Fatal(err)
@@ -168,6 +176,90 @@ func TestUpgradeFromP4(t *testing.T) {
 	}
 }
 
+// A tenant with rich texts and links keeps them, and then has blocks.
+func TestUpgradeFromEntriesWithRichText(t *testing.T) {
+	ctx := t.Context()
+	url := testenv.Database(t)
+	old := open(t, url)
+	err := old.SetTenantMigrations(someMigrations(t,
+		"00001_locales.sql", "00002_content_types.sql", "00003_entries.sql", "00004_assets.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := create(t, old, "a", "en")
+	apply := func(d *db.DB, change schema.Change) schema.ContentType {
+		t.Helper()
+		engine := schema.NewEngine(d)
+		plan, err := engine.Plan(ctx, a, change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := engine.Apply(ctx, a, change, plan.Hash, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	page := apply(old, schema.Change{Type: schema.ContentType{
+		Kind: schema.Collection, Name: "page", Label: "Page",
+		Fields: []schema.Field{
+			{Name: "body", Label: "Body", Kind: schema.RichText},
+			{Name: "files", Label: "Files", Kind: schema.Media, Settings: schema.Settings{Multiple: true}},
+		},
+	}})
+	const (
+		home = "'01920000-0000-7000-8000-00000000000b'"
+		file = "'01920000-0000-7000-8000-00000000000c'"
+		text = `{"type": "doc", "content": [{"type": "paragraph", "content": [{"text": "old", "type": "text"}]}]}`
+	)
+	for _, statement := range []string{
+		"INSERT INTO documents (id, type_id) VALUES (" + home + ", '" + page.ID.String() + "')",
+		"INSERT INTO " + page.Table() + " (doc_id, state, body) VALUES (" + home + ", 'draft', '" + text + "')",
+		"INSERT INTO assets (id, kind) VALUES (" + file + ", 'file')",
+		"INSERT INTO links (source_id, state, field_id, position, target_asset) VALUES (" + home + ", 'draft', '" +
+			page.Fields[1].ID.String() + "', 0, " + file + ")",
+	} {
+		if err := run(t, old, a, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+
+	d := open(t, url)
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !online(t, d, "a") {
+		t.Fatal("the tenant is offline")
+	}
+	a, err = d.TenantBySlug(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hero := apply(d, schema.Change{Type: schema.ContentType{
+		Kind: schema.Block, Name: "hero", Label: "Hero",
+		Fields: []schema.Field{{Name: "heading", Label: "Heading", Kind: schema.Text}},
+	}})
+	next := page.Named()
+	next.Fields = append(next.Fields, schema.Field{
+		Name: "sections", Label: "Sections", Kind: schema.Blocks,
+		Settings: schema.Settings{BlockTypes: []uuid.UUID{hero.ID}},
+	})
+	// The rich text also gets languages.
+	next.Fields[0].Translated = true
+	page = apply(d, schema.Change{Type: next})
+	got := values(t, d, a, "SELECT body::text FROM "+page.LanguageTable()+" WHERE locale = 'en'")
+	if !slices.Equal(got, []string{text}) {
+		t.Errorf("body = %v", got)
+	}
+	if got := values(t, d, a, "SELECT count(*)::text FROM links"); !slices.Equal(got, []string{"1"}) {
+		t.Errorf("links = %v", got)
+	}
+	if err := d.InTenantSchema(ctx, a, func(tx pgx.Tx, _ int64) error { return schematest.Check(ctx, tx) }); err != nil {
+		t.Error(err)
+	}
+}
+
 // migrationsOfP2 are the tenant migrations before content types.
 func migrationsOfP2(t *testing.T) fs.FS {
 	t.Helper()
@@ -215,7 +307,7 @@ func TestUpgradeFromP2(t *testing.T) {
 		t.Errorf("locales = %v", got)
 	}
 	current, err := d.TenantBySlug(ctx, "a")
-	if err != nil || current.Limits != (db.Limits{ContentTypes: 30, Fields: 100}) {
+	if err != nil || current.Limits != (db.Limits{ContentTypes: 30, Fields: 100, BlockTypes: 50}) {
 		t.Errorf("limits = %+v, %v", current.Limits, err)
 	}
 

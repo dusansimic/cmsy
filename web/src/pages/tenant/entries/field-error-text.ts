@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { type FieldError, FieldErrorKind } from "@/gen/cmsy/v1/entries_pb";
 import type { Field } from "@/gen/cmsy/v1/schema_pb";
+import { maxBlocks } from "./blocks";
 
 export function useFieldErrorText() {
   const { t } = useTranslation();
@@ -8,9 +9,21 @@ export function useFieldErrorText() {
   return ({ kind, limit }: FieldError, field: Field | undefined): string => {
     switch (kind) {
       case FieldErrorKind.REQUIRED:
-        return t("fieldError.required");
+        return field?.settings.case === "blocks"
+          ? t("fieldError.requiredBlocks")
+          : t("fieldError.required");
       case FieldErrorKind.TOO_LONG:
-        return t("fieldError.tooLong", { limit });
+        if (field?.settings.case === "richText") {
+          // The limit is in bytes, not in characters.
+          return t("fieldError.richTextTooLarge");
+        }
+        if (field?.settings.case !== "blocks") {
+          return t("fieldError.tooLong", { limit });
+        }
+        // The server gives the most blocks, or the most bytes of them.
+        return Number(limit) > maxBlocks
+          ? t("fieldError.blocksTooLarge")
+          : t("fieldError.tooManyBlocks", { limit });
       case FieldErrorKind.PATTERN:
         return t("fieldError.pattern");
       case FieldErrorKind.EMAIL:
@@ -31,6 +44,8 @@ export function useFieldErrorText() {
           : t("fieldError.target");
       case FieldErrorKind.ASSET_KIND:
         return t("fieldError.assetKind");
+      case FieldErrorKind.BLOCK_TYPE:
+        return t("fieldError.blockType");
       case FieldErrorKind.UNSPECIFIED:
       case FieldErrorKind.INVALID:
         // The kind of the field tells what a valid value looks like.

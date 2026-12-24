@@ -32,6 +32,7 @@ function useEventText() {
       type: details.type ?? "",
       maxTypes: details.max_content_types ?? "",
       maxFields: details.max_fields ?? "",
+      maxBlockTypes: details.max_block_types ?? "",
       email: details.email ?? "",
       name: details.name ?? "",
       slug: details.slug ?? "",
@@ -91,7 +92,12 @@ function useEventText() {
       case "tenant.deleted":
         return t("audit.actions.tenant_deleted", values);
       case "tenant.limits_changed":
-        return t("audit.actions.tenant_limits_changed", values);
+        return t(
+          details.max_block_types
+            ? "audit.actions.tenant_limits_changed_blocks"
+            : "audit.actions.tenant_limits_changed",
+          values,
+        );
       case "content_type.created":
         return t("audit.actions.content_type_created", values);
       case "content_type.changed":

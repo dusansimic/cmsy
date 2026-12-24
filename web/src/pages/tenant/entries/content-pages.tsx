@@ -55,6 +55,10 @@ interface Opened {
   unsavedKey: Omit<UnsavedKey, "entry">;
 }
 
+/** The content type of an address. A block type has no entries. */
+const findType = (types: ContentType[] | undefined, name: string) =>
+  types?.find((item) => item.name === name && !item.hidden && item.kind !== ContentTypeKind.BLOCK);
+
 /** Loads the type, the languages and the entry, and then keeps them. */
 function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: string }) {
   const { t } = useTranslation();
@@ -67,7 +71,7 @@ function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: 
 
   const types = useQuery(SchemaService.method.listContentTypes);
   const locales = useQuery(LocaleService.method.listLocales);
-  const type = types.data?.types.find((item) => item.name === typeName && !item.hidden);
+  const type = findType(types.data?.types, typeName);
   const single = type?.kind === ContentTypeKind.SINGLE;
   const wanted = entryParam !== "new";
   const entry = useQuery(
@@ -82,7 +86,7 @@ function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: 
   // After an error the form opens too, and the control shows the problem.
   const controls = useAnyQuery({
     queryKey: ["entry-controls", type?.id, type?.revision.toString()],
-    queryFn: () => loadControls(type!),
+    queryFn: () => loadControls(type!, types.data!.types),
     enabled: type !== undefined,
     retry: false,
   });
@@ -112,10 +116,20 @@ function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: 
         }),
       ]);
       const next = list.types.find((item) => item.id === found.id && !item.hidden);
-      return next && { type: next, locales: languages.locales.filter((item) => !item.hidden) };
+      return (
+        next && {
+          type: next,
+          types: list.types,
+          locales: languages.locales.filter((item) => !item.hidden),
+        }
+      );
     };
     const store = createEntryStore({
-      context: { type: found, locales: locales.data!.locales.filter((item) => !item.hidden) },
+      context: {
+        type: found,
+        types: types.data!.types,
+        locales: locales.data!.locales.filter((item) => !item.hidden),
+      },
       entry: current,
       notify: (notice: Notice) => show(t(`entry.${notice}`)),
       api: {
@@ -201,7 +215,7 @@ function EntryLoader({ typeName, entryParam }: { typeName: string; entryParam?: 
 function TypeContent({ typeName }: { typeName: string }) {
   const { t } = useTranslation();
   const types = useQuery(SchemaService.method.listContentTypes);
-  const found = types.data?.types.find((item) => item.name === typeName && !item.hidden);
+  const found = findType(types.data?.types, typeName);
   // The page stays if the type changes while the user works.
   const [first, setFirst] = useState<ContentType>();
   if (!first && found && types.isFetchedAfterMount) {

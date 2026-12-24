@@ -16,9 +16,16 @@ const prefix = (tenant: string, user: string) => `cmsy.unsaved:${tenant}:${user}
 const name = ({ tenant, user, type, entry }: UnsavedKey) =>
   `${prefix(tenant, user)}${type}:${entry}`;
 
+/** The server values are kept only if they differ from the base values. */
+type Kept = Omit<Unsaved, "server"> & { server?: Unsaved["server"] };
+
 function write(key: UnsavedKey, unsaved: Unsaved): boolean {
   try {
-    sessionStorage.setItem(name(key), JSON.stringify(unsaved));
+    const { server, ...rest } = unsaved;
+    // Blocks can be large, and the two are mostly the same.
+    const kept: Kept =
+      JSON.stringify(server) === JSON.stringify(unsaved.base) ? rest : { ...rest, server };
+    sessionStorage.setItem(name(key), JSON.stringify(kept));
     return true;
   } catch {
     // The storage is full or turned off.
@@ -34,8 +41,8 @@ export function keepUnsaved(key: UnsavedKey, unsaved: Unsaved): boolean {
 export function readUnsaved(key: UnsavedKey): Unsaved | undefined {
   try {
     const text = sessionStorage.getItem(name(key));
-    const unsaved: Unsaved | undefined = text ? JSON.parse(text) : undefined;
-    return unsaved;
+    const kept: Kept | undefined = text ? JSON.parse(text) : undefined;
+    return kept && { ...kept, server: kept.server ?? kept.base };
   } catch {
     return undefined;
   }

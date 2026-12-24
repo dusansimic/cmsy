@@ -56,6 +56,7 @@ func tooLong(limit int) *problem {
 //
 // The arguments are: string, []string (select with many values), []byte (rich
 // text), int64, bool, time.Time, uuid.UUID and []uuid.UUID (relations and media).
+// Blocks fields need the types, see decodeBlocks.
 func decode(f schema.Field, value any) (any, *problem) {
 	if value == nil {
 		return nil, nil
@@ -113,7 +114,7 @@ func decode(f schema.Field, value any) (any, *problem) {
 		if _, ok := schema.ParseDecimal(text); !ok {
 			return nil, wrongForm()
 		}
-		return text, nil
+		return canonicalDecimal(text), nil
 	case schema.Date:
 		day, err := time.Parse(time.DateOnly, text)
 		// Postgres has no year 0.
@@ -140,6 +141,55 @@ func decode(f schema.Field, value any) (any, *problem) {
 		return id, nil
 	default:
 		return nil, wrongForm()
+	}
+}
+
+// canonicalDecimal writes a decimal number as Postgres writes a numeric: no
+// zeros before the first digit and no negative zero. The digits after the point
+// stay.
+func canonicalDecimal(text string) string {
+	digits, negative := strings.CutPrefix(text, "-")
+	whole, fraction, point := strings.Cut(digits, ".")
+	if whole = strings.TrimLeft(whole, "0"); whole == "" {
+		whole = "0"
+	}
+	out := whole
+	if point {
+		out += "." + fraction
+	}
+	if negative && strings.Trim(out, "0.") != "" {
+		return "-" + out
+	}
+	return out
+}
+
+// jsonForm gives the JSON value of an argument of decode, in the form of the
+// API. So two forms of one value are the same inside blocks.
+func jsonForm(arg any) any {
+	switch v := arg.(type) {
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case time.Time:
+		return v.UTC().Format(time.RFC3339Nano)
+	case uuid.UUID:
+		return v.String()
+	case []string:
+		return anyList(v)
+	case []uuid.UUID:
+		out := make([]any, len(v))
+		for i, id := range v {
+			out[i] = id.String()
+		}
+		return out
+	case []byte:
+		// Written by decodeRichText.
+		var doc map[string]any
+		if err := json.Unmarshal(v, &doc); err != nil {
+			return nil
+		}
+		return doc
+	default:
+		return v
 	}
 }
 
@@ -244,7 +294,7 @@ func scanTarget(f schema.Field) any {
 		return new(*bool)
 	case f.Kind == schema.DateTime:
 		return new(*time.Time)
-	case f.Kind == schema.RichText:
+	case f.HasReferences():
 		return new([]byte)
 	case f.Kind == schema.Select && f.Settings.Multiple:
 		return new([]string)
@@ -266,10 +316,11 @@ func jsonValue(target any) (any, bool, error) {
 			return (*v).UTC().Format(time.RFC3339Nano), true, nil
 		}
 	case *[]byte:
+		// A rich text or blocks.
 		if *v != nil {
-			var doc map[string]any
+			var doc any
 			if err := json.Unmarshal(*v, &doc); err != nil {
-				return nil, false, fmt.Errorf("read a rich text: %w", err)
+				return nil, false, fmt.Errorf("read a JSON value: %w", err)
 			}
 			return doc, true, nil
 		}

@@ -14,7 +14,7 @@ import (
 	cmsyv1 "github.com/dusansimic/cmsy/server/internal/gen/cmsy/v1"
 )
 
-var limits = db.Limits{ContentTypes: 30, Fields: 100}
+var limits = db.Limits{ContentTypes: 30, Fields: 100, BlockTypes: 50}
 
 // stored makes the type that a change of a new type gives.
 func stored(t *testing.T, in ContentType) ContentType {
@@ -268,7 +268,7 @@ func TestPlanHash(t *testing.T) {
 
 func TestLimitsAndReasons(t *testing.T) {
 	current := product(t)
-	low := db.Limits{ContentTypes: 1, Fields: 1}
+	low := db.Limits{ContentTypes: 1, Fields: 1, BlockTypes: 1}
 	// A change that adds nothing works over a lowered limit.
 	change := Change{Type: current.Named()}
 	change.Type.Label = "New"

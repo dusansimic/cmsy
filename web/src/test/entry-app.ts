@@ -10,7 +10,7 @@ import {
 } from "@/gen/cmsy/v1/entries_pb";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import { Role } from "@/gen/cmsy/v1/types_pb";
-import { applyChanges, type Changes, toDraft, toVersion } from "@/pages/tenant/entries/values";
+import { type Changes, toDraft, toVersion } from "@/pages/tenant/entries/values";
 import { member } from "./content";
 import {
   article,
@@ -21,6 +21,7 @@ import {
   ids,
   locales,
   person,
+  savedDraft,
   settings,
   summary,
 } from "./entries";
@@ -68,7 +69,7 @@ export function memory(start?: EntryInit) {
       if (request.revision !== current!.revision) {
         throw entryError(ErrorReason.ENTRY_CHANGED);
       }
-      const draft = applyChanges(toDraft(current!.draft), changesOf(request));
+      const draft = savedDraft(toDraft(current!.draft), changesOf(request));
       return { entry: set({ revision: request.revision + 1n, draft: toVersion(draft) }) };
     },
     getReviewCounts: () => ({ ready: 0n, sentBack: 0n }),
@@ -100,7 +101,9 @@ export function openApp(
     ...base,
     assets,
     auth: { ...base.auth, logout: () => ({}) },
-    schema: { listContentTypes: () => ({ types: list, maxTypes: 30, maxFields: 100 }) },
+    schema: {
+      listContentTypes: () => ({ types: list, maxTypes: 30, maxFields: 100, maxBlockTypes: 50 }),
+    },
     locales: { listLocales: () => ({ locales }) },
     entries,
   });

@@ -23,6 +23,26 @@ import "google/protobuf/timestamp.proto";
 //   select with multiple: list of strings
 //   relation: ID of the entry; with multiple a list of IDs
 //   media: ID of the asset; with multiple a list of IDs
+//   blocks: list of {"id": ID, "type": ID of the block type, "data": values}.
+//     The client makes the ID of a new block. No two blocks of the value have
+//     the same ID, also not on different levels. "data" has the values of the
+//     visible fields, with the ID of the field as the key.
+//
+// A picture in a rich text is the node "image" with the attribute "asset", the
+// ID of the asset.
+//
+// Hidden parts of blocks: an answer has no values of hidden fields. A block of a
+// hidden type has empty data. When the client saves the blocks, the server keeps
+// the hidden values of each block that has the same ID and type as before.
+//
+// A client with old types does not know a value that is shown again, so a
+// missing key does not remove a value. In a block that the draft has with the
+// same ID and type, each visible field with a stored value must have a key in
+// the request: null if the user removed the value, also for a blocks field
+// whose list is now empty. This also holds for a block whose type was hidden
+// when the client loaded it. A missing key is SCHEMA_CHANGED, and nothing is
+// saved. A missing key without a stored value, and each missing key in a new
+// block, means no value.
 service EntryService {
   rpc ListEntries(ListEntriesRequest) returns (ListEntriesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -186,6 +206,8 @@ enum FieldErrorKind {
   FIELD_ERROR_KIND_TARGET = 11;
   // The field does not accept this kind of file.
   FIELD_ERROR_KIND_ASSET_KIND = 12;
+  // The field does not accept this type of block. See block_id.
+  FIELD_ERROR_KIND_BLOCK_TYPE = 13;
 }
 
 message FieldError {
@@ -196,6 +218,10 @@ message FieldError {
   // The limit, for the kinds that have one.
   string limit = 4;
   string entry_id = 5;
+  // For a value inside a block: the innermost block, and the blocks field of the
+  // entry. field_id is then the field of the block type.
+  string block_id = 6;
+  string blocks_field_id = 7;
 }
 
 enum EntrySort {
@@ -298,6 +324,7 @@ message DeleteEntryResponse {}
 
 message EntryUse {
   EntrySummary entry = 1;
+  // For a link inside a block, the label of the blocks field of the entry.
   string field_label = 2;
   // The link is in the draft, in the published version, or in both.
   bool in_draft = 3;

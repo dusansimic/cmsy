@@ -169,6 +169,7 @@ function RenameForm({ tenant }: { tenant: Tenant }) {
 // The server has the same ranges.
 const maxTypesLimit = 500;
 const maxFieldsLimit = 300;
+const maxBlockTypesLimit = 500;
 
 function LimitsForm({ tenant }: { tenant: Tenant }) {
   const { t } = useTranslation();
@@ -181,6 +182,7 @@ function LimitsForm({ tenant }: { tenant: Tenant }) {
     defaultValues: {
       maxContentTypes: String(tenant.limits?.maxContentTypes ?? ""),
       maxFields: String(tenant.limits?.maxFields ?? ""),
+      maxBlockTypes: String(tenant.limits?.maxBlockTypes ?? ""),
     },
     validationLogic,
     onSubmit: async ({ value }) => {
@@ -190,6 +192,7 @@ function LimitsForm({ tenant }: { tenant: Tenant }) {
           limits: {
             maxContentTypes: Number(value.maxContentTypes),
             maxFields: Number(value.maxFields),
+            maxBlockTypes: Number(value.maxBlockTypes),
           },
         });
         await queryClient.invalidateQueries();
@@ -213,6 +216,16 @@ function LimitsForm({ tenant }: { tenant: Tenant }) {
           {(field) => (
             <field.TextField
               label={t("tenants.maxTypes")}
+              inputMode="numeric"
+              autoComplete="off"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="maxBlockTypes" validators={{ onDynamic: limit(maxBlockTypesLimit) }}>
+          {(field) => (
+            <field.TextField
+              label={t("tenants.maxBlockTypes")}
               inputMode="numeric"
               autoComplete="off"
               required

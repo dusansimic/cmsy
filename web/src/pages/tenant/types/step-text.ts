@@ -28,12 +28,20 @@ const keys = {
 
 const byKind: Partial<Record<number, (typeof keys)[keyof typeof keys]>> = keys;
 
+/** The steps with another text for a block type. */
+const blockKeys: Partial<
+  Record<number, "createBlock" | "hideBlock" | "showBlock" | "changeBlock">
+> = {
+  [ChangeStepKind.CREATE_TYPE]: "createBlock",
+  [ChangeStepKind.HIDE_TYPE]: "hideBlock",
+  [ChangeStepKind.SHOW_TYPE]: "showBlock",
+  [ChangeStepKind.CHANGE_TYPE_SETTINGS]: "changeBlock",
+};
+
 /** What one step of a plan does. */
-export function stepText(t: TFunction, step: ChangeStep): string {
-  const text = t(`steps.${byKind[step.kind] ?? "unknown"}`, {
-    field: step.fieldName,
-    name: step.newName,
-  });
+export function stepText(t: TFunction, step: ChangeStep, block = false): string {
+  const key = (block ? blockKeys[step.kind] : undefined) ?? byKind[step.kind] ?? "unknown";
+  const text = t(`steps.${key}`, { field: step.fieldName, name: step.newName });
   const count = Number(step.affectedEntries);
   return count > 0 ? `${text} ${t("steps.entries", { count })}` : text;
 }

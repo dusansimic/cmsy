@@ -410,11 +410,11 @@ func TestFieldLimitHasAMaximum(t *testing.T) {
 	ctx := t.Context()
 	d := open(t, testenv.Database(t))
 	a := create(t, d, "a", "en")
-	got, err := d.SetTenantLimits(ctx, a.ID, db.Limits{ContentTypes: 500, Fields: 300})
+	got, err := d.SetTenantLimits(ctx, a.ID, db.Limits{ContentTypes: 500, Fields: 300, BlockTypes: 500})
 	if err != nil || got.Limits.Fields != 300 {
 		t.Errorf("300 fields = %+v, %v", got.Limits, err)
 	}
-	_, err = d.SetTenantLimits(ctx, a.ID, db.Limits{ContentTypes: 500, Fields: 301})
+	_, err = d.SetTenantLimits(ctx, a.ID, db.Limits{ContentTypes: 500, Fields: 301, BlockTypes: 500})
 	wantCode(t, "401 fields", checkViolation, err)
 }
 

@@ -1,6 +1,10 @@
 /** Shows a rich text document without the editor, such as to compare versions. */
 import type { JsonValue } from "@bufbuild/protobuf";
 import { createElement, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { Asset } from "@/gen/cmsy/v1/media_pb";
+import { AssetThumb } from "../media/asset-thumb";
+import { shortId } from "./model";
 import { linkAddress, type Node } from "./rich-text";
 
 const blocks: Record<string, string> = {
@@ -36,9 +40,28 @@ function text(node: Node): ReactNode {
   return content;
 }
 
-function render(node: Node, key: number): ReactNode {
-  const children = node.content?.map(render);
+function PictureName({ id, asset }: { id: string; asset: Asset | undefined }) {
+  const { t } = useTranslation();
+
+  return (
+    <figure className="flex items-center gap-2">
+      {asset && (
+        <AssetThumb asset={asset} sizes="48px" className="size-12 shrink-0 object-contain" />
+      )}
+      <figcaption className="min-w-0 wrap-anywhere">
+        {asset?.fileName ?? t("media.unknownAsset", { id: shortId(id) })}
+      </figcaption>
+    </figure>
+  );
+}
+
+function render(node: Node, key: number, assets: Record<string, Asset>): ReactNode {
+  const children = node.content?.map((child, index) => render(child, index, assets));
   switch (node.type ?? "") {
+    case "image": {
+      const id = String(node.attrs?.asset);
+      return <PictureName key={key} id={id} asset={assets[id]} />;
+    }
     case "text":
       return <span key={key}>{text(node)}</span>;
     case "hardBreak":
@@ -58,9 +81,19 @@ function render(node: Node, key: number): ReactNode {
   }
 }
 
-export function RichTextView({ value }: { value: JsonValue }) {
+interface Props {
+  value: JsonValue;
+  /** The assets of the pictures, by ID. */
+  assets: Record<string, Asset>;
+}
+
+export function RichTextView({ value, assets }: Props) {
   const doc: Node =
     typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 
-  return <div className="rich-text">{doc.content?.map(render)}</div>;
+  return (
+    <div className="rich-text">
+      {doc.content?.map((node, index) => render(node, index, assets))}
+    </div>
+  );
 }

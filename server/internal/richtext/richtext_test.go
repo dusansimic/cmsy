@@ -32,7 +32,12 @@ const full = `{"type":"doc","content":[
 	{"type":"orderedList","attrs":{"start":3,"type":"a"},"content":[{"type":"listItem","content":[
 		{"type":"paragraph"},{"type":"blockquote","content":[{"type":"paragraph"}]}]}]},
 	{"type":"codeBlock","attrs":{"language":"go"},"content":[{"type":"text","text":"x := 1"}]},
-	{"type":"horizontalRule"}]}`
+	{"type":"horizontalRule"},
+	{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000001"}},
+	{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph"},
+		{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000002"}}]}]},
+	{"type":"blockquote","content":[
+		{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000001"}}]}]}`
 
 func TestClean(t *testing.T) {
 	in := read(t, full)
@@ -83,6 +88,17 @@ func TestClean(t *testing.T) {
 		inDoc(`{"type":"horizontalRule","content":[{"type":"paragraph"}]}`),
 		inDoc(`{"type":"codeBlock","content":[{"type":"text","text":"a","marks":[{"type":"bold"}]}]}`),
 		inDoc(`{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"horizontalRule"}]}]}`),
+		inDoc(`{"type":"image"}`), inDoc(`{"type":"image","attrs":{"asset":"x"}}`),
+		inDoc(`{"type":"image","attrs":{"asset":1}}`),
+		inDoc(`{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000001","src":""}}`),
+		inDoc(`{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000001","srcset":"x"}}`),
+		inDoc(`{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000001","href":"/a"}}`),
+		inDoc(`{"type":"image","attrs":{"asset":"01890000-0000-7000-8000-000000000001"},
+			"content":[{"type":"paragraph"}]}`),
+		inDoc(`{"type":"paragraph","content":[{"type":"image",
+			"attrs":{"asset":"01890000-0000-7000-8000-000000000001"}}]}`),
+		inDoc(`{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"image",
+			"attrs":{"asset":"01890000-0000-7000-8000-000000000001"}}]}]}`),
 		inText(`{"type":"textStyle"}`), inText(`{"type":"bold"},{"type":"bold"}`), inText(`"bold"`),
 		inText(`{"type":"link"}`), inText(`{"type":"link","attrs":{"href":"javascript:alert(1)"}}`),
 		inText(`{"type":"link","attrs":{"href":"/a","title":"a\u0000"}}`),
@@ -90,6 +106,33 @@ func TestClean(t *testing.T) {
 		if out, err := Clean(read(t, wrong)); !errors.Is(err, ErrInvalid) {
 			t.Errorf("Clean(%s) = %v, %v; want ErrInvalid", wrong, out, err)
 		}
+	}
+}
+
+func TestPictures(t *testing.T) {
+	// A picture alone is content. Other attributes go away, and the ID has one
+	// form.
+	out, err := Clean(read(t, `{"type":"doc","content":[{"type":"image","attrs":
+		{"asset":"01890000-0000-7000-8000-00000000000A","alt":"x","src":null,"width":3}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(out)
+	want := `{"content":[{"attrs":{"asset":"01890000-0000-7000-8000-00000000000a"},"type":"image"}],"type":"doc"}`
+	if string(body) != want {
+		t.Errorf("got %s", body)
+	}
+
+	out, err = Clean(read(t, full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, id := range Assets(out) {
+		got = append(got, id.String()[35:])
+	}
+	if strings.Join(got, "") != "121" {
+		t.Errorf("Assets = %v", got)
 	}
 }
 

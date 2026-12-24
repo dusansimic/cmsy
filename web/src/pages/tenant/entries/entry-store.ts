@@ -10,13 +10,38 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { createStore } from "zustand/vanilla";
 import { errorDetail, isNotFound } from "@/api/errors";
-import type { Entry, EntrySummary, FieldError } from "@/gen/cmsy/v1/entries_pb";
+import {
+  type Entry,
+  type EntrySummary,
+  type FieldError,
+  FieldErrorKind,
+} from "@/gen/cmsy/v1/entries_pb";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import type { Locale } from "@/gen/cmsy/v1/locales_pb";
-import type { Asset } from "@/gen/cmsy/v1/media_pb";
+import { type Asset, AssetKind } from "@/gen/cmsy/v1/media_pb";
 import type { ContentType } from "@/gen/cmsy/v1/schema_pb";
 import { uuidv7 } from "@/lib/uuid";
 import { accepts } from "../media/asset-kinds";
+import {
+  allBlocks,
+  asBlocks,
+  blockIds,
+  changedBlockValues,
+  copyable,
+  errorKey,
+  errorTop,
+  findBlock,
+  hidesValues,
+  isBlockList,
+  isObject,
+  listValue,
+  pruneBlocks,
+  setData,
+  typeIds,
+  updateBlock,
+  valueKey,
+  withoutRefused,
+} from "./blocks";
 import {
   followingSlugs,
   isTranslatedType,
@@ -27,6 +52,7 @@ import {
 } from "./model";
 import {
   applyChanges,
+  blockLists,
   changedKeys,
   type Changes,
   type Conflict,
@@ -35,11 +61,13 @@ import {
   emptyDraft,
   equal,
   fieldKey,
+  forServer,
   getValue,
   hasChanges,
   hasValues,
   merge,
   openConflicts,
+  pruneChanges,
   pruneDraft,
   setValue,
   takeTheirs,
@@ -55,6 +83,8 @@ export interface EntryContext {
   type: ContentType;
   /** The visible languages, the default first. */
   locales: Locale[];
+  /** All content types, for the block types of blocks fields. */
+  types?: ContentType[];
 }
 
 export interface EntryApi {
@@ -74,7 +104,12 @@ export type SaveState =
   | { kind: "failed"; problem: "fields" | "gone" | "error"; error?: unknown };
 
 export type Notice =
-  "merged" | "schemaChanged" | "markRemoved" | "localePublished" | "languagesRestored";
+  | "merged"
+  | "schemaChanged"
+  | "markRemoved"
+  | "localePublished"
+  | "languagesRestored"
+  | "hiddenNotCopied";
 
 /** A value that the server refused. It is not sent again until it changes. */
 export interface Rejected {
@@ -91,7 +126,19 @@ export interface FieldUpload {
   name: string;
   /** The value of a field with one file when the upload started. */
   before: JsonValue | undefined;
+  /** For a field of a block: the block, and the field of its block type. */
+  block?: string;
+  inner?: string;
 }
+
+/** A field inside a block. */
+export interface Inner {
+  block: string;
+  field: string;
+}
+
+/** Puts an uploaded picture into the text of an editor that is open. */
+export type InsertPicture = (asset: Asset, upload: number) => void;
 
 /**
  * An uploaded file that stays only in the library. "kind" means that the field
@@ -119,6 +166,11 @@ export interface Unsaved {
   lost: Changes[];
   /** The ID of a new entry, so that it is not made two times. */
   createId?: string;
+  /**
+   * The IDs of the types and fields that the form knew, to tell which of them
+   * were deleted since. Edits that were kept before do not have it.
+   */
+  known?: string[];
 }
 
 export interface EntryState {
@@ -154,9 +206,56 @@ const fieldsOf = (context: EntryContext) => visibleFields(context.type);
 
 const shape = (context: EntryContext) => ({
   fields: context.type.fields,
+  types: context.types,
   defaultLocale: defaultLocale(context),
   locales: context.locales.map((locale) => locale.code),
 });
+
+/** The known types and fields that the context does not have. */
+function goneIds(known: string[], context: EntryContext): Set<string> {
+  if (!context.types) {
+    return new Set();
+  }
+  const now = new Set(typeIds(context.types));
+  return new Set(known.filter((id) => !now.has(id)));
+}
+
+/** Names the blocks of a draft and their values. */
+const blockPlaces = (draft: Draft) =>
+  blockLists(draft).flatMap((list) =>
+    allBlocks(list).flatMap((block) => [
+      block.id,
+      ...Object.keys(block.data).map((field) => `${block.id}/${field}`),
+    ]),
+  );
+
+/**
+ * What a refused value is now. An error shows, and its value is not sent, only
+ * while this stays the same.
+ */
+export function errorValue(values: Draft, error: FieldError): JsonValue | undefined {
+  const value = getValue(values, error.locale, errorTop(error));
+  if (!error.blockId) {
+    return value;
+  }
+  const block = findBlock(value, error.blockId)?.at(-1);
+  return block ? [block.type, block.data[error.fieldId] ?? null] : [];
+}
+
+/** True if the server refuses the block, not one of its values. */
+export function isBlockError(error: FieldError, types: ContentType[], values: Draft): boolean {
+  const value = getValue(values, error.locale, errorTop(error));
+  const block = findBlock(value, error.blockId)?.at(-1);
+  const type = types.find((item) => item.id === block?.type);
+  return (
+    error.kind === FieldErrorKind.BLOCK_TYPE ||
+    !type?.fields.some((field) => field.id === error.fieldId)
+  );
+}
+
+/** The key of the value that an upload is for. */
+const uploadKey = (item: Pick<FieldUpload, "locale" | "fieldId" | "block" | "inner">) =>
+  valueKey(item.locale, item.fieldId, item.block, item.inner);
 
 /** The request can have reached the server, although no answer arrived. */
 const unanswered = new Set([Code.Unknown, Code.Unavailable, Code.DeadlineExceeded, Code.Canceled]);
@@ -184,6 +283,25 @@ const bump = (versions: Record<string, number>, keys: string[]) => {
   }
   return next;
 };
+
+/**
+ * The inputs of the replaced values start again. In a blocks value, only the
+ * inputs of the values that differ.
+ */
+function replacedVersions(
+  versions: Record<string, number>,
+  keys: string[],
+  before: Draft,
+  after: Draft,
+) {
+  const inner = keys.flatMap((key) => {
+    const [locale = "", field = ""] = key.split("/");
+    return changedBlockValues(getValue(before, locale, field), getValue(after, locale, field)).map(
+      (value) => `${key}/${value}`,
+    );
+  });
+  return bump(versions, [...keys, ...inner]);
+}
 
 /** The server is there, but it cannot do the request now. */
 function isBusy(error: unknown): boolean {
@@ -237,6 +355,9 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
   let lost: Changes[] = [];
+  // The last request that the server refused. It gets the same answer again.
+  let refusedRequest = "";
+  const editors = new Map<string, InsertPicture>();
   // How often changes of another user came into the form, and how often that
   // had happened when the user last saw the form.
   let merges = 0;
@@ -274,20 +395,56 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     return conflicts.length > 0 || lost.length > 0 || hasChanges(diff(base, values));
   };
 
-  /** The keys of refused values that did not change. */
-  const held = () => {
+  /** The refused values that did not change. */
+  const refused = () => {
     const { rejected, values } = get();
-    return new Set(
-      Object.entries(rejected)
-        .filter(([, { error, value }]) =>
-          equal(value, getValue(values, error.locale, error.fieldId)),
-        )
+    return Object.entries(rejected).filter(([, { error, value }]) =>
+      equal(value, errorValue(values, error)),
+    );
+  };
+
+  /**
+   * The keys of the refused fields. A refused value in a block does not hold the
+   * other blocks of its field, see "sendable".
+   */
+  const held = () =>
+    new Set(
+      refused()
+        .filter(([, { error }]) => !error.blockId)
         .map(([key]) => key),
     );
+
+  /** The changes without the refused values. */
+  const sendable = (): Changes => {
+    const { base, values, context: now } = get();
+    const changes = without(diff(base, values), held(), base);
+    for (const [, { error }] of refused()) {
+      const { locale, blockId, fieldId } = error;
+      const top = errorTop(error);
+      const given = locale ? changes.locales[locale] : changes.shared;
+      if (!blockId || !given || !(top in given)) {
+        continue;
+      }
+      const field = isBlockError(error, now.types ?? [], values) ? undefined : fieldId;
+      const old = getValue(base, locale, top);
+      const next = listValue(withoutRefused(asBlocks(given[top]), old, blockId, field));
+      const { [top]: _value, ...rest } = given;
+      const kept = equal(old, next ?? undefined) ? rest : { ...rest, [top]: next };
+      if (!locale) {
+        changes.shared = kept;
+      } else if (Object.keys(kept).length > 0 || !(locale in base.locales)) {
+        changes.locales = { ...changes.locales, [locale]: kept };
+      } else {
+        const { [locale]: _empty, ...locales } = changes.locales;
+        changes.locales = locales;
+      }
+    }
+    return changes;
   };
 
   const edited = (values: Draft) => {
     const { save, conflicts, server, context: now } = get();
+    refusedRequest = "";
     set({
       values,
       conflicts: openConflicts(conflicts, values, server, fieldsOf(now)),
@@ -323,6 +480,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     const theirs = pruneDraft(toDraft(next.draft), shape(state.context));
     let { server, base } = state;
     let touched: Set<string> | undefined;
+    let unknown: Changes[] = [];
     if (hasChanges(diff(server, theirs))) {
       // A save whose answer was lost can be in the new version. Its values are
       // then not the values of somebody else.
@@ -333,10 +491,18 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       } else {
         // The user can have taken a sent value back. It is still an edit.
         touched = new Set(lost.flatMap(changedKeys));
+        unknown = lost;
       }
       lost = [];
     }
-    const merged = merge({ server, base, mine: state.values, theirs, edited: touched });
+    const merged = merge({
+      server,
+      base,
+      mine: state.values,
+      theirs,
+      edited: touched,
+      lost: unknown,
+    });
     const kept = keepLanguage(merged.values, merged.base, theirs);
     const values = kept?.values ?? merged.values;
     const replaced = [...merged.replaced, ...(kept?.keys ?? [])];
@@ -359,7 +525,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       base: kept?.base ?? merged.base,
       values,
       conflicts,
-      versions: bump(state.versions, replaced),
+      versions: replacedVersions(state.versions, replaced, state.values, values),
       related: { ...state.related, ...byId(next.related) },
       assets: { ...state.assets, ...byId(next.relatedAssets) },
     });
@@ -391,7 +557,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       server,
       base: merged.base,
       values: merged.values,
-      versions: bump(state.versions, merged.replaced),
+      versions: replacedVersions(state.versions, merged.replaced, state.values, merged.values),
       related: { ...state.related, ...byId(next.related) },
       assets: { ...state.assets, ...byId(next.relatedAssets) },
       save: hasChanges(diff(merged.base, merged.values))
@@ -437,13 +603,10 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     let found = false;
     for (const error of errors) {
       const values = error.locale ? changes.locales[error.locale] : changes.shared;
-      if (values && error.fieldId in values) {
+      if (values && errorTop(error) in values) {
         found = true;
       }
-      rejected[fieldKey(error.locale, error.fieldId)] = {
-        error,
-        value: getValue(sent, error.locale, error.fieldId),
-      };
+      rejected[errorKey(error)] = { error, value: errorValue(sent, error) };
     }
     set({ rejected });
     return found;
@@ -456,10 +619,20 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       return false;
     }
     const state = get();
-    const fit = (draft: Draft) => pruneDraft(draft, shape(next));
+    // The new types are current, so all that they do not have is deleted.
+    const gone = goneIds(
+      [
+        ...typeIds(state.context.types ?? []),
+        ...[state.values, state.base, state.server].flatMap(blockLists).flatMap(blockIds),
+      ],
+      next,
+    );
+    refusedRequest = "";
+    const fit = (draft: Draft) => pruneDraft(draft, { ...shape(next), gone });
     const server = fit(state.server);
     let values = fit(state.values);
     let base = fit(state.base);
+    lost = lost.map((changes) => pruneChanges(changes, { ...shape(next), gone }));
     // For example, the language of the only translation in the form is hidden.
     const kept = keepLanguage(values, base, server);
     if (kept) {
@@ -482,6 +655,24 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     if (!kept) {
       tell("schemaChanged");
     }
+    return true;
+  };
+
+  /**
+   * Takes an answer with changes of other users. An answer has no hidden values.
+   * If it has a value that the types of the form hide, the types are old: they
+   * are loaded first, so that the value is not left out. Gives false if the type
+   * is gone.
+   */
+  const take = async (next: Entry) => {
+    const { entry: current, context: now } = get();
+    const old = blockLists(toDraft(next.draft)).some(
+      (list) => pruneBlocks(list, now.types ?? []) !== list,
+    );
+    if (current && old) {
+      return reloadSchema();
+    }
+    receive(next);
     return true;
   };
 
@@ -518,7 +709,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
         set({ save: { kind: "edited" } });
         return false;
       }
-      const changes = without(diff(state.base, state.values), held(), state.base);
+      const changes = sendable();
       // After a lost answer, the server can have values that the user took back.
       const unsure = !hasChanges(changes) && lost.length > 0;
       if (!hasChanges(changes) && !unsure) {
@@ -531,6 +722,10 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
         return true;
       }
       const sent = applyChanges(state.base, changes);
+      const request = JSON.stringify([String(state.entry?.revision), changes]);
+      if (!unsure && request === refusedRequest) {
+        return fail("fields");
+      }
       set({ save: { kind: "saving" } });
       try {
         if (!state.entry) {
@@ -539,7 +734,8 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
           receive(await api.get(state.entry.id));
           lost = [];
         } else {
-          saved(await api.save(state.entry.id, state.entry.revision, changes), sent, changes);
+          const given = forServer(changes, state.base);
+          saved(await api.save(state.entry.id, state.entry.revision, given), sent, changes);
         }
         busy = 0;
       } catch (error) {
@@ -553,11 +749,14 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
             if (changed++ >= retries) {
               return fail("error", error);
             }
-            receive(await api.get(state.entry?.id));
+            if (!(await take(await api.get(state.entry?.id)))) {
+              return fail("gone");
+            }
           } else if (reason === ErrorReason.ENTRY_INVALID) {
             if (!reject(detail!.fieldErrors, sent, changes)) {
               return fail("error", error);
             }
+            refusedRequest = request;
           } else if (reason === ErrorReason.SCHEMA_CHANGED) {
             if (changed++ >= retries) {
               return fail("error", error);
@@ -622,44 +821,107 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     edited(values);
   };
 
+  /** Changes a value with a function of the value of now. */
+  const updateValue = (
+    locale: string,
+    field: string,
+    next: (value: JsonValue | undefined) => JsonValue | null,
+  ) => {
+    const { values } = get();
+    if (locale && !(locale in values.locales)) {
+      return;
+    }
+    const before = getValue(values, locale, field);
+    const after = next(before);
+    if (!equal(before, after ?? undefined)) {
+      change(locale, field, after);
+    }
+  };
+
   const dropUpload = (id: number) =>
     set({ uploads: get().uploads.filter((upload) => upload.id !== id) });
 
-  /** Puts the file of an upload into its field, if the field still takes it. */
-  const takeUpload = (id: number, asset: Asset) => {
+  /**
+   * The field of the value of a key, and the value. Undefined if the field, its
+   * block or its language is gone.
+   */
+  const target = (locale: string, fieldId: string, block?: string, inner?: string) => {
     const state = get();
-    const upload = state.uploads.find((item) => item.id === id);
-    if (!upload) {
-      return;
-    }
-    dropUpload(id);
-    const { locale, fieldId, before, name } = upload;
-    const refuse = (reason: NotTaken["reason"]) =>
-      set({ notTaken: [...get().notTaken, { id, name, reason }] });
-
-    const field = fieldsOf(state.context).find((item) => item.id === fieldId);
+    let field = fieldsOf(state.context).find((item) => item.id === fieldId);
     const languageGone =
       locale !== "" &&
       (!(locale in state.values.locales) ||
         !state.context.locales.some((item) => item.code === locale));
-    if (field?.settings.case !== "media" || field.translated !== (locale !== "") || languageGone) {
+    if (!field || field.translated !== (locale !== "") || languageGone) {
+      return undefined;
+    }
+    let value = getValue(state.values, locale, fieldId);
+    if (block !== undefined) {
+      const found = findBlock(value, block)?.at(-1);
+      const type = state.context.types?.find((item) => item.id === found?.type && !item.hidden);
+      field = type?.fields.find((item) => item.id === inner && !item.hidden);
+      value = field && found!.data[field.id];
+    }
+    return field && { field, value };
+  };
+
+  /** Puts the file of an upload into its field, if the field still takes it. */
+  const takeUpload = (id: number, asset: Asset) => {
+    const upload = get().uploads.find((item) => item.id === id);
+    if (!upload) {
+      return;
+    }
+    dropUpload(id);
+    const { locale, fieldId, block, inner, before, name } = upload;
+    const refuse = (reason: NotTaken["reason"]) =>
+      set({ notTaken: [...get().notTaken, { id, name, reason }] });
+    const write = (value: JsonValue) => {
+      set({ assets: { ...get().assets, [asset.id]: asset } });
+      if (block === undefined) {
+        change(locale, fieldId, value);
+        return;
+      }
+      updateValue(locale, fieldId, (list) =>
+        updateBlock(asBlocks(list), block, (item) => setData(item, inner!, value)),
+      );
+    };
+
+    const found = target(locale, fieldId, block, inner);
+    const settings = found?.field.settings;
+    if (settings?.case === "richText") {
+      if (asset.kind !== AssetKind.IMAGE) {
+        refuse("kind");
+        return;
+      }
+      const editor = editors.get(valueKey(locale, fieldId, block, inner));
+      if (editor) {
+        set({ assets: { ...get().assets, [asset.id]: asset } });
+        editor(asset, id);
+        return;
+      }
+      const doc = isObject(found!.value) ? found!.value : { type: "doc" };
+      const content = Array.isArray(doc.content) ? doc.content : [];
+      const picture = { type: "image", attrs: { asset: asset.id } };
+      write({ ...doc, content: [...content, picture] });
+      return;
+    }
+    if (settings?.case !== "media") {
       refuse("changed");
       return;
     }
-    const { multiple, kinds } = field.settings.value;
+    const { multiple, kinds } = settings.value;
     if (!accepts(kinds, asset.kind)) {
       refuse("kind");
       return;
     }
-    const value = getValue(state.values, locale, fieldId);
+    const value = found!.value;
     // Another file that the user or somebody else chose stays.
     if (!multiple && !equal(value, before)) {
       refuse("changed");
       return;
     }
-    set({ assets: { ...get().assets, [asset.id]: asset } });
     const list = Array.isArray(value) ? value.filter((item) => item !== asset.id) : [];
-    change(locale, fieldId, multiple ? [...list, asset.id] : asset.id);
+    write(multiple ? [...list, asset.id] : asset.id);
   };
 
   const unseen = () => {
@@ -676,6 +938,17 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     flush,
     receive,
     change,
+    updateValue,
+
+    /** An open editor takes the pictures of its uploads itself. */
+    registerEditor(key: string, insert: InsertPicture) {
+      editors.set(key, insert);
+      return () => {
+        if (editors.get(key) === insert) {
+          editors.delete(key);
+        }
+      };
+    },
 
     /** Makes the slug from its source again, and lets it follow. */
     remakeSlug(locale: string, field: string) {
@@ -696,7 +969,20 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     /** Adds a translation, empty or as a copy of another one. */
     addLocale(code: string, from?: string) {
       const { values, context: now, entry: current } = get();
-      const copy = from ? { ...values.locales[from] } : {};
+      const source = from ? (values.locales[from] ?? {}) : {};
+      const types = now.types ?? [];
+      const copy = Object.fromEntries(
+        Object.entries(source).flatMap(([field, value]) => {
+          const kept = isBlockList(value) ? listValue(copyable(value, types)) : value;
+          return kept === null ? [] : [[field, kept]];
+        }),
+      );
+      const hidden = Object.values(source).some((value) =>
+        allBlocks(value).some((block) => hidesValues(block, types)),
+      );
+      if (hidden) {
+        tell("hiddenNotCopied");
+      }
       const next = { ...values, locales: { ...values.locales, [code]: copy } };
       const slugs = followingSlugs(
         now.type,
@@ -742,7 +1028,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
         values: next,
         base: nextBase,
         conflicts: [],
-        versions: bump(versions, keys),
+        versions: replacedVersions(versions, keys, values, next),
         save: { kind: "edited" },
       });
       return flush();
@@ -809,7 +1095,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       return exclusive(async () => {
         const current = get().entry;
         if (current) {
-          receive(await api.get(current.id));
+          await take(await api.get(current.id));
           seen = merges;
         }
       });
@@ -824,17 +1110,24 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
     },
 
     /** Remembers for which field the uploads are. */
-    expectUploads(locale: string, fieldId: string, added: { id: number; name: string }[]) {
+    expectUploads(
+      locale: string,
+      fieldId: string,
+      added: { id: number; name: string }[],
+      inner?: Inner,
+    ) {
       const state = get();
-      const settings = state.context.type.fields.find((item) => item.id === fieldId)?.settings;
+      const found = target(locale, fieldId, inner?.block, inner?.field);
+      const settings = found?.field.settings;
       const one = settings?.case === "media" && !settings.value.multiple;
-      const before = one ? getValue(state.values, locale, fieldId) : undefined;
+      const before = one ? found?.value : undefined;
+      const place = { locale, fieldId, block: inner?.block, inner: inner?.field };
       // A field with one file waits only for the newest upload.
       const others = state.uploads.filter(
-        (upload) => !one || upload.locale !== locale || upload.fieldId !== fieldId,
+        (upload) => !one || uploadKey(upload) !== uploadKey(place),
       );
       set({
-        uploads: [...others, ...added.map((item) => ({ ...item, locale, fieldId, before }))],
+        uploads: [...others, ...added.map((item) => ({ ...item, ...place, before }))],
       });
     },
     takeUpload,
@@ -857,7 +1150,8 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       if (!dirty()) {
         return undefined;
       }
-      const kept = { values, base, server, conflicts, lost };
+      const known = typeIds(get().context.types ?? []);
+      const kept = { values, base, server, conflicts, lost, known };
       return current ? kept : { ...kept, createId };
     },
 
@@ -867,11 +1161,14 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
      */
     restore(unsaved: Unsaved): Notice | "restored" {
       const state = get();
-      const fit = (draft: Draft) => pruneDraft(draft, shape(state.context));
+      const gone = goneIds(unsaved.known ?? [], state.context);
+      const fit = (draft: Draft) => pruneDraft(draft, { ...shape(state.context), gone });
       const current = state.entry;
       const fields = fieldsOf(state.context);
       createId = unsaved.createId ?? createId;
-      lost = unsaved.lost;
+      lost = unsaved.lost.map((changes) =>
+        pruneChanges(changes, { ...shape(state.context), gone }),
+      );
       told = undefined;
       const values = fit(unsaved.values);
       const server = fit(unsaved.server);
@@ -891,7 +1188,9 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       }
       // Edits of fields or languages that are hidden or gone now are lost.
       const edits = diff(unsaved.base, unsaved.values);
-      const gone =
+      const places = new Set(blockPlaces(values));
+      const dropped =
+        blockPlaces(unsaved.values).some((place) => !places.has(place)) ||
         [edits.shared, ...Object.values(edits.locales)].some((changed) =>
           Object.keys(changed).some((id) => !fields.some((field) => field.id === id)),
         ) ||
@@ -902,7 +1201,7 @@ export function createEntryStore({ api, context, entry, notify = () => {} }: Opt
       if (notice === "languagesRestored") {
         return notice;
       }
-      return gone ? "schemaChanged" : "restored";
+      return dropped ? "schemaChanged" : "restored";
     },
   };
 }

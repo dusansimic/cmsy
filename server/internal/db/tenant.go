@@ -45,8 +45,10 @@ type Tenant struct {
 // Limits is how much the tenant can make.
 type Limits struct {
 	ContentTypes int32
-	// Fields is the limit for each content type.
+	// Fields is the limit for each content type and each block type.
 	Fields int32
+	// BlockTypes do not count for ContentTypes.
+	BlockTypes int32
 }
 
 func (d *DB) tenant(row platformdb.PlatformTenant) Tenant {
@@ -57,7 +59,7 @@ func (d *DB) tenant(row platformdb.PlatformTenant) Tenant {
 		Name:      row.Name,
 		CreatedAt: row.CreatedAt,
 		Online:    row.MigrationVersion >= d.tenantVersion,
-		Limits:    Limits{ContentTypes: row.MaxContentTypes, Fields: row.MaxFields},
+		Limits:    Limits{ContentTypes: row.MaxContentTypes, Fields: row.MaxFields, BlockTypes: row.MaxBlockTypes},
 	}
 }
 

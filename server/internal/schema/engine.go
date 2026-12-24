@@ -73,7 +73,8 @@ type ProblemEntry struct {
 	Locale string
 }
 
-// FieldUse is a relation field that links to a type.
+// FieldUse is a relation field that links to a type, or a blocks field that
+// accepts a block type.
 type FieldUse struct {
 	TypeName, TypeLabel, FieldName, FieldLabel string
 }
@@ -100,11 +101,13 @@ func readLimits(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID) (db.Limits, 
 	if err != nil {
 		return db.Limits{}, fmt.Errorf("read the limits: %w", err)
 	}
-	return db.Limits{ContentTypes: row.MaxContentTypes, Fields: row.MaxFields}, nil
+	return db.Limits{ContentTypes: row.MaxContentTypes, Fields: row.MaxFields, BlockTypes: row.MaxBlockTypes}, nil
 }
 
 // prepared is a change that is checked against the stored types.
 type prepared struct {
+	// types are the types before the change.
+	types   []ContentType
 	current *ContentType
 	next    ContentType
 	steps   []Step
@@ -119,6 +122,7 @@ func prepare(ctx context.Context, tx pgx.Tx, limits db.Limits, change Change) (p
 	if err != nil {
 		return p, err
 	}
+	p.types = types
 	p.current, p.next, err = validate(change, types, limits)
 	if err != nil {
 		return p, err
@@ -134,6 +138,13 @@ func prepare(ctx context.Context, tx pgx.Tx, limits db.Limits, change Change) (p
 	p.hash, err = planHash(change, p.steps, p.locale)
 	if err != nil {
 		return p, err
+	}
+	// A block type has no tables. Only the deletion of a field changes data.
+	if p.next.Kind == Block {
+		if p.current != nil {
+			p.ddl = unlinkInside(types, *p.current, change.DeleteFields)
+		}
+		return p, nil
 	}
 	p.ddl = columnChange(p.current, p.next, p.locale)
 	return p, columnsFit(ctx, tx, p)
@@ -192,7 +203,8 @@ func (c fieldCheck) rows() statement {
 
 // problems finds the entries that stop the change.
 func problems(ctx context.Context, tx pgx.Tx, p prepared) ([]Problem, error) {
-	if p.current == nil {
+	// A required field of a block type is checked at the next publishing.
+	if p.current == nil || p.next.Kind == Block {
 		return nil, nil
 	}
 	var checks []fieldCheck
@@ -364,15 +376,8 @@ func (e Engine) Plan(ctx context.Context, tenant db.Tenant, change Change) (plan
 		if err != nil || len(p.steps) == 0 {
 			return err
 		}
-		for i, step := range p.steps {
-			if p.current == nil {
-				break
-			}
-			if query, ok := affected(*p.current, p.next, step, p.locale); ok {
-				if p.steps[i].Affected, err = count(ctx, tx, query); err != nil {
-					return fmt.Errorf("count the entries of the step %s: %w", step, err)
-				}
-			}
+		if err := countAffected(ctx, tx, p); err != nil {
+			return err
 		}
 		found, err := problems(ctx, tx, p)
 		if err != nil {
@@ -453,6 +458,9 @@ func (e Engine) Apply(
 			return event, errors.New("the content type is not saved")
 		}
 		result = types[i]
+		if err := markShown(ctx, tx, types, result, p.steps); err != nil {
+			return event, err
+		}
 
 		steps := make([]string, len(p.steps))
 		for i, step := range p.steps {
@@ -475,11 +483,50 @@ func (e Engine) Apply(
 	return result, nil
 }
 
+// countAffected sets the number of affected entries of the steps of a change
+// of a stored type.
+func countAffected(ctx context.Context, tx pgx.Tx, p prepared) (err error) {
+	switch {
+	case p.current == nil:
+		return nil
+	case p.next.Kind == Block:
+		return countAffectedBlocks(ctx, tx, p)
+	}
+	for i, step := range p.steps {
+		if query, ok := affected(*p.current, p.next, step, p.locale); ok {
+			if p.steps[i].Affected, err = count(ctx, tx, query); err != nil {
+				return fmt.Errorf("count the entries of the step %s: %w", step, err)
+			}
+		}
+	}
+	return nil
+}
+
+// countAffectedBlocks sets the numbers of the steps of a block type, with one
+// read of all blocks.
+func countAffectedBlocks(ctx context.Context, tx pgx.Tx, p prepared) error {
+	query, steps, ok := blockAffected(p.types, *p.current, p.next, p.steps)
+	if !ok {
+		return nil
+	}
+	counts, targets := make([]int64, len(steps)), make([]any, len(steps))
+	for i := range counts {
+		targets[i] = &counts[i]
+	}
+	if err := tx.QueryRow(ctx, query.sql, noCache, query.args).Scan(targets...); err != nil {
+		return fmt.Errorf("count the entries with blocks: %w", err)
+	}
+	for i, step := range steps {
+		p.steps[step].Affected = counts[i]
+	}
+	return nil
+}
+
 // lockTables stops all work with the entries of the type until the end of the
 // transaction, also work that does not use InTenantSchema. So the checks of the
 // entries stay true.
 func lockTables(ctx context.Context, tx pgx.Tx, t *ContentType) error {
-	if t == nil {
+	if t == nil || t.Kind == Block {
 		return nil
 	}
 	tables := quote(baseName(t.Name))
@@ -500,7 +547,7 @@ func findType(types []ContentType, id uuid.UUID) (ContentType, []FieldUse, error
 	var uses []FieldUse
 	for _, t := range types {
 		for _, f := range t.Fields {
-			if t.ID != id && f.Kind == Relation && f.Settings.Target == id {
+			if t.ID != id && (f.Kind == Relation && f.Settings.Target == id || f.Kind == Blocks && f.AcceptsBlock(id)) {
 				uses = append(uses, FieldUse{TypeName: t.Name, TypeLabel: t.Label, FieldName: f.Name, FieldLabel: f.Label})
 			}
 		}
@@ -509,16 +556,24 @@ func findType(types []ContentType, id uuid.UUID) (ContentType, []FieldUse, error
 }
 
 // PlanTypeDeletion tells how many entries DeleteType would delete, and which
-// fields stop it.
+// fields stop it. For a block type it tells how many entries have such a block,
+// which also stops it.
 func (e Engine) PlanTypeDeletion(
 	ctx context.Context, tenant db.Tenant, id uuid.UUID,
 ) (entries int64, uses []FieldUse, err error) {
+	ctx, done := within(ctx, e.planTimeout)
+	defer done(&err)
 	err = e.db.InTenantSchema(ctx, tenant, func(tx pgx.Tx, _ int64) error {
 		types, err := Load(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if _, uses, err = findType(types, id); err != nil {
+		var t ContentType
+		if t, uses, err = findType(types, id); err != nil {
+			return err
+		}
+		if t.Kind == Block {
+			entries, err = countBlockUses(ctx, tx, types, id)
 			return err
 		}
 		entries, err = tenantdb.New(tx).CountDocuments(ctx, id)
@@ -527,7 +582,8 @@ func (e Engine) PlanTypeDeletion(
 	return entries, uses, err
 }
 
-// DeleteType removes a hidden type and all its entries permanently. confirm is
+// DeleteType removes a hidden type and all its entries permanently. A block
+// type has no entries, and it stays while an entry has a block of it. confirm is
 // the name of the type. Only an admin can call it.
 func (e Engine) DeleteType(ctx context.Context, tenant db.Tenant, id uuid.UUID, confirm string) (err error) {
 	ctx, done := within(ctx, e.changeTimeout)
@@ -554,6 +610,22 @@ func (e Engine) DeleteType(ctx context.Context, tenant db.Tenant, id uuid.UUID, 
 			return event, failed(cmsyv1.ErrorReason_ERROR_REASON_TYPE_IN_USE, t.Name,
 				"fields of other content types link to this type")
 		}
+		deleted := db.SchemaEvent{Action: "content_type.deleted", Details: map[string]string{"type": t.Name}}
+		q := tenantdb.New(tx)
+		if t.Kind == Block {
+			used, err := hasBlockUses(ctx, tx, types, id)
+			if err != nil {
+				return event, fmt.Errorf("find the blocks: %w", err)
+			}
+			if used {
+				return event, failed(cmsyv1.ErrorReason_ERROR_REASON_TYPE_IN_USE, t.Name,
+					"entries have blocks of this type")
+			}
+			if err := q.DeleteContentType(ctx, id); err != nil {
+				return event, fmt.Errorf("delete the block type: %w", err)
+			}
+			return deleted, nil
+		}
 		tables := quote(baseName(t.Name))
 		if t.Translated() {
 			tables = quote(langName(t.Name)) + ", " + tables
@@ -563,14 +635,13 @@ func (e Engine) DeleteType(ctx context.Context, tenant db.Tenant, id uuid.UUID, 
 		}
 		// Only entries of this type can link to each other here. The entries stay
 		// for now, without a type.
-		q := tenantdb.New(tx)
 		if err := q.DeleteTypeLinks(ctx, id); err != nil {
 			return event, fmt.Errorf("delete the links: %w", err)
 		}
 		if err := q.DeleteContentType(ctx, id); err != nil {
 			return event, fmt.Errorf("delete the content type: %w", err)
 		}
-		return db.SchemaEvent{Action: "content_type.deleted", Details: map[string]string{"type": t.Name}}, nil
+		return deleted, nil
 	})
 	if err != nil {
 		return err

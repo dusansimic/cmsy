@@ -2,7 +2,14 @@ import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useBeforeUnload, useBlocker, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  useBeforeUnload,
+  useBlocker,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { errorDetail } from "@/api/errors";
 import { useScope } from "@/api/scope-context";
 import { useErrorText } from "@/api/use-error-text";
@@ -25,6 +32,7 @@ import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
 import {
   type ChangePlan,
   type ContentType,
+  ContentTypeKind,
   type ListContentTypesResponse,
   SchemaService,
   type TypeChange,
@@ -78,11 +86,13 @@ function useLeaveGuard(dirty: boolean) {
 
 interface EditorProps {
   initial: ContentType | undefined;
+  /** The kind of a new type. */
+  newKind: ContentTypeKind | undefined;
   list: ListContentTypesResponse;
   refetch: () => Promise<{ data?: ListContentTypesResponse; error: unknown }>;
 }
 
-function TypeEditor({ initial, list, refetch }: EditorProps) {
+function TypeEditor({ initial, newKind, list, refetch }: EditorProps) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const queryClient = useQueryClient();
@@ -92,7 +102,9 @@ function TypeEditor({ initial, list, refetch }: EditorProps) {
   const base = `${homePath(useScope())}/types`;
   const deleteId = useId();
   const page = useRef<HTMLDivElement>(null);
-  const [editor, dispatch] = useReducer(editorReducer, initial, openEditor);
+  const [editor, dispatch] = useReducer(editorReducer, undefined, () =>
+    openEditor(initial, newKind),
+  );
   const { saved, edit } = editor;
   const dirty = hasEdits(edit, saved);
   const { blocker, goTo } = useLeaveGuard(dirty);
@@ -156,7 +168,14 @@ function TypeEditor({ initial, list, refetch }: EditorProps) {
     setAttempted(false);
     await queryClient.invalidateQueries();
     setReview(undefined);
-    show(t(saved ? "types.saved" : "types.created", { label: type?.label ?? edit.label }));
+    const done = saved
+      ? edit.kind === ContentTypeKind.BLOCK
+        ? "types.blockSaved"
+        : "types.saved"
+      : edit.kind === ContentTypeKind.BLOCK
+        ? "types.blockCreated"
+        : "types.created";
+    show(t(done, { label: type?.label ?? edit.label }));
     if (type && saved?.name === type.name) {
       dispatch({ type: "load", saved: type });
     } else if (type) {
@@ -190,10 +209,11 @@ function TypeEditor({ initial, list, refetch }: EditorProps) {
   const deleted = async () => {
     await goTo(base);
     await queryClient.invalidateQueries();
-    show(t("types.deleted", { label: saved?.label ?? "" }));
+    show(t(isBlock ? "types.blockDeleted" : "types.deleted", { label: saved?.label ?? "" }));
   };
 
   const changed = errorDetail(failure)?.reason === ErrorReason.SCHEMA_CHANGED;
+  const isBlock = edit.kind === ContentTypeKind.BLOCK;
 
   return (
     <div ref={page} className="space-y-8">
@@ -201,7 +221,9 @@ function TypeEditor({ initial, list, refetch }: EditorProps) {
         <Link to={base} className="inline-block rounded-sm text-sm underline underline-offset-4">
           {t("types.back")}
         </Link>
-        <PageHeading title={saved?.label ?? t("types.newTitle")} />
+        <PageHeading
+          title={saved?.label ?? t(isBlock ? "types.newBlockTitle" : "types.newTitle")}
+        />
       </div>
       <TypeSettings
         editor={editor}
@@ -241,9 +263,11 @@ function TypeEditor({ initial, list, refetch }: EditorProps) {
       {isAdmin && saved?.hidden && (
         <section aria-labelledby={deleteId} className="space-y-3 border-t pt-6">
           <h2 id={deleteId} className="text-lg font-medium">
-            {t("types.deleteSection")}
+            {t(isBlock ? "types.deleteBlockSection" : "types.deleteSection")}
           </h2>
-          <p className="text-sm text-muted-foreground">{t("types.deleteLead")}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(isBlock ? "types.deleteBlockLead" : "types.deleteLead")}
+          </p>
           <Button variant="destructive" onClick={(event) => setDeleting(event.currentTarget)}>
             {t("types.delete")}
           </Button>
@@ -289,7 +313,13 @@ function TypeEditor({ initial, list, refetch }: EditorProps) {
 }
 
 /** Loads the type, and keeps it while the user edits it. */
-function TypeLoader({ name }: { name: string | undefined }) {
+function TypeLoader({
+  name,
+  newKind,
+}: {
+  name: string | undefined;
+  newKind: ContentTypeKind | undefined;
+}) {
   const { t } = useTranslation();
   const base = `${homePath(useScope())}/types`;
   const list = useQuery(SchemaService.method.listContentTypes);
@@ -304,7 +334,9 @@ function TypeLoader({ name }: { name: string | undefined }) {
   }
 
   if (loaded && list.data) {
-    return <TypeEditor initial={loaded.type} list={list.data} refetch={list.refetch} />;
+    return (
+      <TypeEditor initial={loaded.type} newKind={newKind} list={list.data} refetch={list.refetch} />
+    );
   }
   if (list.isError && !list.isFetching) {
     return <LoadError error={list.error} onRetry={list.refetch} />;
@@ -324,6 +356,10 @@ function TypeLoader({ name }: { name: string | undefined }) {
 
 export function TypePage() {
   const { type } = useParams();
+  const [params] = useSearchParams();
+  // Only for a new type: the address of a saved type has its name.
+  const newKind = !type && params.get("kind") === "block" ? ContentTypeKind.BLOCK : undefined;
   // The key gives each type its own edits.
-  return <TypeLoader key={type ?? ""} name={type} />;
+  const key = type ?? (newKind ? "?block" : "");
+  return <TypeLoader key={key} name={type} newKind={newKind} />;
 }

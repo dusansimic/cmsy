@@ -3,14 +3,18 @@ import { useTranslation } from "react-i18next";
 import { DialogButtons, ModalDialog, type ReturnFocus } from "@/components/dialogs";
 import { useAppForm, useServerError, useValidators, validationLogic } from "@/components/form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { AssetKind } from "@/gen/cmsy/v1/media_pb";
-import { type ContentType, TextFormat } from "@/gen/cmsy/v1/schema_pb";
+import { type ContentType, ContentTypeKind, TextFormat } from "@/gen/cmsy/v1/schema_pb";
 import { apiName } from "@/lib/slug";
+import { maxBlockDepth } from "../entries/blocks";
 import { assetKinds, kindKey } from "../media/asset-kinds";
 import {
+  acceptableBlockTypes,
   apiNamePattern,
   decimalPattern,
   type FieldKind,
@@ -21,6 +25,7 @@ import {
   isText,
   isVisibleText,
   kindsFor,
+  levelsAbove,
   newField,
   reservedFieldNames,
 } from "./type-state";
@@ -33,21 +38,41 @@ const formats = [TextFormat.UNSPECIFIED, TextFormat.EMAIL, TextFormat.URL] as co
 const toFormat = (value: string): TextFormat =>
   formats.find((format) => String(format) === value) ?? TextFormat.UNSPECIFIED;
 
-function KindChooser({ onSelect }: { onSelect: (kind: FieldKind) => void }) {
+/** From this number of block types, a search helps. */
+const manyBlockTypes = 10;
+
+function KindChooser({
+  kinds,
+  blocked,
+  onSelect,
+}: {
+  kinds: readonly FieldKind[];
+  /** Why a field of blocks is not possible, or an empty text. */
+  blocked: string;
+  onSelect: (kind: FieldKind) => void;
+}) {
   const { t } = useTranslation();
 
   return (
     <ul aria-label={t("fieldDialog.kinds")} className="space-y-2">
-      {fieldKinds.map((kind) => (
-        <li key={kind} className="group relative rounded-lg border px-3 py-2 hover:bg-muted">
+      {kinds.map((kind) => (
+        <li
+          key={kind}
+          className="group relative rounded-lg border px-3 py-2 hover:bg-muted has-disabled:bg-muted/50"
+        >
           {/* The name of the button is its visible text (WCAG 2.5.3), so the
               description is outside. The "after" element makes all of the card
               clickable, and it shows the focus. */}
           <button
             type="button"
             aria-describedby={`kind-${kind}-text`}
+            aria-disabled={(kind === "blocks" && blocked !== "") || undefined}
             className="block w-full text-left font-medium after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none! focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-foreground"
-            onClick={() => onSelect(kind)}
+            onClick={() => {
+              if (kind !== "blocks" || !blocked) {
+                onSelect(kind);
+              }
+            }}
           >
             {t(`fieldKinds.${kind}.name`)}
           </button>
@@ -55,7 +80,7 @@ function KindChooser({ onSelect }: { onSelect: (kind: FieldKind) => void }) {
             id={`kind-${kind}-text`}
             className="block text-muted-foreground group-hover:text-foreground"
           >
-            {t(`fieldKinds.${kind}.text`)}
+            {kind === "blocks" && blocked ? blocked : t(`fieldKinds.${kind}.text`)}
           </span>
         </li>
       ))}
@@ -94,6 +119,76 @@ function FormatSelect({
         </NativeSelectOption>
       </NativeSelect>
     </Field>
+  );
+}
+
+/** The block types that a blocks field accepts. */
+function AcceptedBlocks({
+  types,
+  value,
+  error,
+  note,
+  onChange,
+}: {
+  /** The block types that the list offers. */
+  types: ContentType[];
+  value: string[];
+  error: string | undefined;
+  /** Why some block types are not in the list. */
+  note: string;
+  onChange: (value: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [search, setSearch] = useState("");
+  const wanted = search.trim().toLocaleLowerCase();
+  const shown = types.filter((type) => type.label.toLocaleLowerCase().includes(wanted));
+
+  return (
+    <fieldset
+      aria-describedby={[note && `${id}-note`, error && `${id}-error`].filter(Boolean).join(" ")}
+      className="space-y-2"
+    >
+      <legend className="mb-2 font-medium">{t("fieldDialog.blocks")}</legend>
+      {types.length > manyBlockTypes && (
+        <Input
+          type="search"
+          aria-label={t("fieldDialog.searchBlocks")}
+          placeholder={t("fieldDialog.searchBlocks")}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      {types.length === 0 && <p>{t("fieldDialog.noBlockTypes")}</p>}
+      <div className="max-h-60 space-y-2 overflow-y-auto p-1 empty:hidden">
+        {shown.map((type) => (
+          <label key={type.id} className="flex items-center gap-2 wrap-anywhere">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-primary"
+              aria-invalid={error ? true : undefined}
+              checked={value.includes(type.id)}
+              onChange={(event) => {
+                // Always in the order of the list, so that a change and its undo are equal.
+                const chosen = types.filter((other) =>
+                  other.id === type.id ? event.target.checked : value.includes(other.id),
+                );
+                onChange(chosen.map((other) => other.id));
+              }}
+            />
+            {type.label}
+            {type.hidden && <Badge variant="secondary">{t("types.hiddenBadge")}</Badge>}
+          </label>
+        ))}
+      </div>
+      {types.length > 0 && shown.length === 0 && <p>{t("fieldDialog.noBlockType")}</p>}
+      {note && (
+        <p id={`${id}-note`} className="text-muted-foreground">
+          {note}
+        </p>
+      )}
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </fieldset>
   );
 }
 
@@ -143,8 +238,10 @@ interface Props {
   saved: FieldState | undefined;
   /** All fields of the type. */
   fields: FieldState[];
-  /** All content types of the tenant. */
+  /** All content types of the tenant, with the block types. */
   types: ContentType[];
+  /** The type of the field. The ID is empty for a new type. */
+  type: { id: string; kind: ContentTypeKind };
   newType: boolean;
   onSave: (field: FieldState) => void;
   onClose: () => void;
@@ -156,6 +253,7 @@ export function FieldDialog({
   saved,
   fields,
   types,
+  type: owner,
   newType,
   onSave,
   onClose,
@@ -170,6 +268,16 @@ export function FieldDialog({
   const madeName = useRef(field ? undefined : "");
   const body = useRef<HTMLDivElement>(null);
   const others = fields.filter((other) => other.key !== initial.key);
+  // A block has no slug, and its values are not translated and not unique.
+  const inBlock = owner.kind === ContentTypeKind.BLOCK;
+  const chooserKinds = inBlock ? fieldKinds.filter((kind) => kind !== "slug") : fieldKinds;
+  const blockTypes = acceptableBlockTypes(owner.id, owner.kind, types);
+  const tooDeep = inBlock && levelsAbove(owner.id, types) >= maxBlockDepth;
+  // Selected types stay in the list, so that the user can take them out.
+  const offered = types.filter(
+    (type) => blockTypes.includes(type) || initial.blocks.includes(type.id),
+  );
+  const allBlockTypes = types.filter((type) => type.kind === ContentTypeKind.BLOCK);
 
   const form = useAppForm({
     defaultValues: initial,
@@ -246,7 +354,13 @@ export function FieldDialog({
       {choosing ? (
         <>
           <KindChooser
+            kinds={chooserKinds}
+            blocked={tooDeep ? t("fieldDialog.tooDeep") : ""}
             onSelect={(kind) => {
+              // A new blocks field of an entry is translated at first.
+              if (!inBlock && (kind === "blocks" || form.state.values.kind === "blocks")) {
+                form.setFieldValue("translated", kind === "blocks");
+              }
               form.setFieldValue("kind", kind);
               chose.current = true;
               setChoosing(false);
@@ -368,14 +482,16 @@ export function FieldDialog({
                   />
                 )}
               </form.AppField>
-              <form.AppField name="translated">
-                {(control) => (
-                  <control.CheckboxField
-                    label={t("fieldDialog.translated")}
-                    help={t("fieldDialog.translatedHelp")}
-                  />
-                )}
-              </form.AppField>
+              {!inBlock && (
+                <form.AppField name="translated">
+                  {(control) => (
+                    <control.CheckboxField
+                      label={t("fieldDialog.translated")}
+                      help={t("fieldDialog.translatedHelp")}
+                    />
+                  )}
+                </form.AppField>
+              )}
               <form.Subscribe selector={(state) => state.values.kind}>
                 {(kind) => {
                   switch (kind) {
@@ -418,14 +534,16 @@ export function FieldDialog({
                               />
                             )}
                           </form.Field>
-                          <form.AppField name="unique">
-                            {(control) => (
-                              <control.CheckboxField
-                                label={t("fieldDialog.unique")}
-                                help={t("fieldDialog.uniqueHelp")}
-                              />
-                            )}
-                          </form.AppField>
+                          {!inBlock && (
+                            <form.AppField name="unique">
+                              {(control) => (
+                                <control.CheckboxField
+                                  label={t("fieldDialog.unique")}
+                                  help={t("fieldDialog.uniqueHelp")}
+                                />
+                              )}
+                            </form.AppField>
+                          )}
                         </>
                       );
                     case "longText":
@@ -580,8 +698,11 @@ export function FieldDialog({
                         </>
                       );
                     case "relation": {
+                      // A block type has no entries to link to.
                       const targets = types.filter(
-                        (type) => !type.hidden || type.id === saved?.target,
+                        (type) =>
+                          type.kind !== ContentTypeKind.BLOCK &&
+                          (!type.hidden || type.id === saved?.target),
                       );
                       return (
                         <>
@@ -643,6 +764,30 @@ export function FieldDialog({
                             )}
                           </form.Field>
                         </>
+                      );
+                    case "blocks":
+                      return (
+                        <form.Field
+                          name="blocks"
+                          validators={{
+                            onDynamic: ({ value }) =>
+                              value.length === 0 ? t("fieldDialog.blocksRequired") : undefined,
+                          }}
+                        >
+                          {(control) => (
+                            <AcceptedBlocks
+                              types={offered}
+                              value={control.state.value}
+                              error={control.state.meta.errors[0]}
+                              note={
+                                inBlock && blockTypes.length < allBlockTypes.length
+                                  ? t("fieldDialog.blocksNote")
+                                  : ""
+                              }
+                              onChange={control.handleChange}
+                            />
+                          )}
+                        </form.Field>
                       );
                     case "richText":
                     case "boolean":

@@ -429,6 +429,7 @@ export const en = {
     limitsSection: "Limits",
     maxTypes: "Maximum number of content types",
     maxFields: "Maximum number of fields in each content type",
+    maxBlockTypes: "Maximum number of block types",
     limitsHelp: "Hidden items also count. A lower limit only stops new items.",
     saveLimits: "Save limits",
     limitsSaved: "The limits are saved.",
@@ -495,6 +496,32 @@ export const en = {
     deleteUse: "Field “{{field}}” of “{{type}}”",
     deleteConfirm: "Type the API name “{{name}}” to confirm",
     deleted: "The content type {{label}} is deleted.",
+    block: "Block type",
+    blockTitle: "Block types",
+    blockLead: "Parts of a page, for example a hero with a title and a picture.",
+    addBlock: "New block type",
+    newBlockTitle: "New block type",
+    emptyBlockTitle: "No block types",
+    emptyBlockText:
+      "A block type describes one part of a page. Fields of the kind Blocks use them.",
+    blockLimit:
+      "This site has the maximum number of block types ({{max}}). Hidden types also count.",
+    blockTitleFieldHelp:
+      "Names a block in the entry form. Only a visible text field can be the title.",
+    blockHiddenHelp:
+      "Writers cannot add this block. The website does not show it. Stored blocks stay.",
+    blockCreated: "The block type {{label}} is created.",
+    blockSaved: "The block type {{label}} is saved.",
+    blockDeleted: "The block type {{label}} is deleted.",
+    deleteBlockSection: "Delete block type",
+    deleteBlockLead: "Removes this hidden block type. You cannot undo this.",
+    deleteBlockUsed:
+      "You cannot delete this type, because these fields accept it. Take it out of them first.",
+    deleteBlockEntries_one:
+      "{{count}} entry has a block of this type. You cannot delete the type while an entry has such a block.",
+    deleteBlockEntries_other:
+      "{{count}} entries have a block of this type. You cannot delete the type while an entry has such a block.",
+    deleteNoBlocks: "No entry has a block of this type.",
   },
   fieldKinds: {
     text: { name: "Text", text: "One line of text, for example a title." },
@@ -509,6 +536,7 @@ export const en = {
     select: { name: "Select", text: "One or more options from a list." },
     relation: { name: "Relation", text: "A link to entries of a content type." },
     media: { name: "Media", text: "Pictures or other files from the media library." },
+    blocks: { name: "Blocks", text: "A list of blocks, for example the parts of a page." },
   },
   fieldList: {
     heading: "Fields",
@@ -592,6 +620,14 @@ export const en = {
     multipleEntriesHelp: "You cannot change this later.",
     add: "Add field",
     update: "Update field",
+    blocks: "Accepted block types",
+    searchBlocks: "Search block types",
+    noBlockTypes: "There are no block types that this field can accept. Make a block type first.",
+    noBlockType: "No block type has this name.",
+    blocksNote:
+      "Some block types are not in the list. Blocks can be only one level inside a block.",
+    blocksRequired: "Select one or more block types.",
+    tooDeep: "Not possible here: another block type accepts this one.",
   },
   review: {
     button: "Review changes",
@@ -618,6 +654,10 @@ export const en = {
   },
   steps: {
     createType: "Create the content type.",
+    createBlock: "Create the block type.",
+    hideBlock: "Hide the block type. Stored blocks stay.",
+    showBlock: "Show the block type again.",
+    changeBlock: "Change the label or title field of the type.",
     renameType:
       "Change the API name of the type to “{{name}}”. Websites that use the old name stop getting the data.",
     hideType: "Hide the content type. The data stays.",
@@ -828,6 +868,8 @@ export const en = {
       tenant_deleted: "deleted the tenant {{name}} ({{slug}})",
       tenant_limits_changed:
         "set the limits: {{maxTypes}} content types, {{maxFields}} fields for each type",
+      tenant_limits_changed_blocks:
+        "set the limits: {{maxTypes}} content types, {{maxBlockTypes}} block types, {{maxFields}} fields for each type",
       content_type_created: "created the content type {{type}}",
       content_type_changed: "changed the content type {{type}}",
       content_type_deleted: "deleted the content type {{type}}",
@@ -962,6 +1004,7 @@ export const en = {
       "The content type changed. It is loaded again, and your changes to the current fields stay.",
     localePublished: "Somebody published a translation that you removed. It is back in the form.",
     restored: "Your changes that were not saved are back.",
+    hiddenNotCopied: "Hidden values are not copied.",
     languagesRestored:
       "Somebody else removed a translation too, so none was left. The saved translations are back in the form.",
     kept: "Your changes are not saved. They stay in this tab and come back when you open the entry.",
@@ -1006,8 +1049,13 @@ export const en = {
   },
   fieldError: {
     required: "Enter a value.",
+    requiredBlocks: "Add a block.",
+    blockType: "This field does not accept this type of block. Remove the block.",
     invalid: "This value is not valid.",
     tooLong: "Use at most {{limit}} characters.",
+    richTextTooLarge: "The text is larger than 500 kB. Make it shorter.",
+    tooManyBlocks: "A field can have at most {{limit}} blocks, also inside blocks.",
+    blocksTooLarge: "The blocks of this field are larger than 1 MB. Make the content shorter.",
     pattern: "This value does not match the pattern of this field.",
     email: "Enter a valid email address.",
     url: "Enter an address that starts with https:// or http://.",
@@ -1037,6 +1085,8 @@ export const en = {
     translation: "{{language}} translation",
     removed: "Translation removed",
     empty: "No value",
+    onlyHere: "Only in this version",
+    moved: "Moved",
   },
   publish: {
     title: "Publish",
@@ -1069,6 +1119,44 @@ export const en = {
     confirm: "Send back",
     done: "The draft is sent back.",
   },
+  blocks: {
+    none: "No blocks.",
+    add: "Add block: {{field}}",
+    pickTitle: "Add a block",
+    search: "Search block types",
+    types: "Block types",
+    noType: "No block type has this name.",
+    noTypes: "This field has no block type that you can add.",
+    full: "This field has the maximum number of blocks ({{max}}).",
+    noFields: "This block type has no fields.",
+    unknownType: "Unknown block",
+    titled: "{{type}} “{{title}}”",
+    numbered: "{{type}} {{position}}",
+    numberedTitled: "{{type}} {{position}} “{{title}}”",
+    errors_one: "{{count}} error",
+    errors_other: "{{count}} errors",
+    up: "Move {{name}} up",
+    down: "Move {{name}} down",
+    menu: "More actions for {{name}}",
+    addAbove: "Add block above",
+    addBelow: "Add block below",
+    duplicate: "Duplicate",
+    remove: "Remove",
+    added: "{{name}} added at position {{position}} of {{total}}.",
+    duplicated: "{{name}} duplicated. The copy is at position {{position}} of {{total}}.",
+    moved: "{{name}} moved to position {{position}} of {{total}}.",
+    removed: "{{name}} removed from position {{position}}. Blocks left: {{total}}.",
+    removeTitle: "Remove {{name}}?",
+    removeText: "The content of the block is lost.",
+    removeHidden:
+      "This block type is hidden. The content of the block is lost, also the hidden values.",
+    removeHiddenValues: "The content of the block is lost, also the values of hidden fields.",
+    removeConfirm: "Remove block",
+    hidden: "This block type is hidden. The website does not show the block.",
+    unknown: "This block type does not exist now.",
+    notAccepted:
+      "This field does not accept this type of block now. You cannot publish the entry with it.",
+  },
   richText: {
     toolbar: "Formatting of {{field}}",
     help: "Alt+F10 goes to the toolbar.",
@@ -1097,6 +1185,10 @@ export const en = {
     linkInvalid: "Use an address with http, https, mailto or tel, or a relative address.",
     linkSave: "Save link",
     linkRemove: "Remove link",
+    picture: "Picture",
+    pictureTitle: "Picture for {{field}}",
+    pictureDetails: "Details of the selected picture (new tab)",
+    onlyPictures: "Only pictures can go into the text.",
   },
   media: {
     title: "Media",
@@ -1180,7 +1272,7 @@ export const en = {
       noAlt: "No alternative text in {{language}}.",
       selected: "{{name}} selected.",
       notTaken:
-        "These files are in the library, but not in their field: {{names}}. The field, its value, its language or its accepted kinds changed.",
+        "These files are in the library, but not in their field: {{names}}. The field, its block, its value, its language or its accepted kinds changed.",
     },
     picker: {
       selected_one: "{{name}} selected. {{count}} file in the field.",

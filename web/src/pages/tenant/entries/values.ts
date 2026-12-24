@@ -7,7 +7,11 @@
  * "007" and "7".
  */
 import type { JsonObject, JsonValue } from "@bufbuild/protobuf";
-import type { Field } from "@/gen/cmsy/v1/schema_pb";
+import type { ContentType, Field } from "@/gen/cmsy/v1/schema_pb";
+import { mergeValue } from "./block-merge";
+import { equal, isBlockList, isObject, listValue, pruneBlocks, withRemovals } from "./blocks";
+
+export { equal };
 
 /** The values by field ID. A field without a value has no key. */
 export type Values = Record<string, JsonValue>;
@@ -56,24 +60,6 @@ export const toVersion = (draft: { shared: JsonObject; locales: Record<string, J
   shared: draft.shared,
   locales: Object.entries(draft.locales).map(([locale, values]) => ({ locale, values })),
 });
-
-const isObject = (value: unknown): value is Record<string, JsonValue> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Compares two values. The order of the keys does not count. */
-export function equal(a: JsonValue | undefined, b: JsonValue | undefined): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (Array.isArray(a)) {
-    return Array.isArray(b) && a.length === b.length && a.every((item, i) => equal(item, b[i]));
-  }
-  if (isObject(a) && isObject(b)) {
-    const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length && keys.every((key) => equal(a[key], b[key]));
-  }
-  return (a ?? null) === null && (b ?? null) === null;
-}
 
 const equalLocale = (a: Values | undefined, b: Values | undefined) =>
   a === undefined || b === undefined ? a === b : equal(a, b);
@@ -151,6 +137,30 @@ export function without(changes: Changes, keys: ReadonlySet<string>, base: Draft
   };
 }
 
+/** The values of the blocks fields of a draft, in all languages. */
+export const blockLists = (draft: Draft) =>
+  [draft.shared, ...Object.values(draft.locales)].flatMap((values) =>
+    Object.values(values).filter(isBlockList),
+  );
+
+/** The changes as the request has them, see withRemovals. */
+export function forServer(changes: Changes, base: Draft): Changes {
+  const values = (locale: string, given: JsonObject): JsonObject =>
+    Object.fromEntries(
+      Object.entries(given).map(([field, value]) => [
+        field,
+        isBlockList(value) ? withRemovals(value, getValue(base, locale, field)) : value,
+      ]),
+    );
+  return {
+    ...changes,
+    shared: values("", changes.shared),
+    locales: Object.fromEntries(
+      Object.entries(changes.locales).map(([code, given]) => [code, values(code, given)]),
+    ),
+  };
+}
+
 /** The draft after the changes. */
 export function applyChanges(base: Draft, changes: Changes): Draft {
   let draft: Draft = {
@@ -199,6 +209,8 @@ interface Sides {
   theirs: Draft;
   /** Keys that the user changed, also if the value is the base again. */
   edited?: ReadonlySet<string>;
+  /** The saves whose answer was lost, for the values of blocks. */
+  lost?: Changes[];
 }
 
 /**
@@ -206,7 +218,8 @@ interface Sides {
  * side changed wins. A value that both changed is a conflict: the value of the
  * user stays, and the base has the server value.
  */
-export function merge({ server, base, mine, theirs, edited = new Set() }: Sides): Merged {
+export function merge(sides: Sides): Merged {
+  const { server, base, mine, theirs, edited = new Set(), lost = [] } = sides;
   const conflicts: Conflict[] = [];
   const replaced: string[] = [];
 
@@ -214,23 +227,26 @@ export function merge({ server, base, mine, theirs, edited = new Set() }: Sides)
     let values: Values = {};
     let next: Values = {};
     for (const field of unionKeys(s, b, m, t)) {
-      const mineChanged = !equal(b[field], m[field]) || edited.has(fieldKey(locale, field));
-      const theirsChanged = !equal(s[field], t[field]);
-      let value = m[field];
-      let baseValue = b[field];
-      if (!mineChanged && theirsChanged) {
-        value = baseValue = t[field];
-        if (!equal(m[field], t[field])) {
-          replaced.push(fieldKey(locale, field));
-        }
-      } else if (mineChanged) {
-        baseValue = t[field];
-        if (theirsChanged && !equal(m[field], t[field])) {
-          conflicts.push({ locale, field, mine: m[field], theirs: t[field] });
-        }
+      const sent = lost.flatMap((changes) => {
+        const given = locale ? changes.locales[locale] : changes.shared;
+        return given && field in given ? [given[field] ?? undefined] : [];
+      });
+      const merged = mergeValue({
+        server: s[field],
+        base: b[field],
+        mine: m[field],
+        theirs: t[field],
+        lost: sent,
+        edited: edited.has(fieldKey(locale, field)),
+      });
+      if (!equal(m[field], merged.value)) {
+        replaced.push(fieldKey(locale, field));
       }
-      values = withValue(values, field, value);
-      next = withValue(next, field, baseValue);
+      if (merged.conflict) {
+        conflicts.push({ locale, field, mine: merged.value, theirs: t[field] });
+      }
+      values = withValue(values, field, merged.value);
+      next = withValue(next, field, merged.base);
     }
     return { values, base: next };
   };
@@ -372,22 +388,68 @@ export function takeTheirs(values: Draft, conflicts: Conflict[]): Draft {
 const pick = (values: Values, ids: string[]) =>
   Object.fromEntries(Object.entries(values).filter(([id]) => ids.includes(id)));
 
+const pickBlocks = (
+  values: Values,
+  ids: string[],
+  types: ContentType[],
+  gone: ReadonlySet<string> | undefined,
+): Values =>
+  Object.fromEntries(
+    Object.entries(pick(values, ids)).flatMap(([id, value]) => {
+      const next = isBlockList(value) ? listValue(pruneBlocks(value, types, gone)) : value;
+      return next === null ? [] : [[id, next]];
+    }),
+  );
+
 interface Shape {
   fields: Field[];
+  /** All content types, for the values of blocks. */
+  types?: ContentType[];
+  /** Deleted block types and fields of block types. */
+  gone?: ReadonlySet<string>;
   defaultLocale: string;
   /** The codes of the visible languages. */
   locales: string[];
 }
 
 /**
+ * Leaves the hidden and gone parts out of changes that were sent. The form
+ * forgets them, so an old request must not bring them back into the base: they
+ * would then look removed.
+ */
+export function pruneChanges(changes: Changes, shape: Shape): Changes {
+  const { fields, locales, types = [], gone } = shape;
+  const ids = fields.filter((field) => !field.hidden).map((field) => field.id);
+  const fit = (values: JsonObject): Values =>
+    Object.fromEntries<JsonValue>(
+      Object.entries(values)
+        .filter(([id]) => ids.includes(id))
+        .map(([id, value]) => [
+          id,
+          isBlockList(value) ? listValue(pruneBlocks(value, types, gone)) : value,
+        ]),
+    );
+  return {
+    ...changes,
+    shared: fit(changes.shared),
+    locales: Object.fromEntries(
+      Object.entries(changes.locales)
+        .filter(([code]) => locales.includes(code))
+        .map(([code, values]) => [code, fit(values)]),
+    ),
+  };
+}
+
+/**
  * Makes a draft fit a changed content type. A value of a field that stays is
  * kept, also if the field is now translated or not translated.
  */
-export function pruneDraft(draft: Draft, { fields, defaultLocale, locales }: Shape): Draft {
+export function pruneDraft(draft: Draft, shape: Shape): Draft {
+  const { fields, defaultLocale, locales, types = [], gone } = shape;
   const visible = fields.filter((field) => !field.hidden);
   const plain = visible.filter((field) => !field.translated).map((field) => field.id);
   const translated = visible.filter((field) => field.translated).map((field) => field.id);
-  let shared = pick(draft.shared, plain);
+  let shared = pickBlocks(draft.shared, plain, types, gone);
   const sources = [draft.locales[defaultLocale], ...Object.values(draft.locales)];
   for (const id of plain) {
     if (shared[id] === undefined) {
@@ -402,7 +464,7 @@ export function pruneDraft(draft: Draft, { fields, defaultLocale, locales }: Sha
     locales: Object.fromEntries(
       Object.entries(draft.locales)
         .filter(([code]) => locales.includes(code))
-        .map(([code, values]) => [code, pick(values, translated)]),
+        .map(([code, values]) => [code, pickBlocks(values, translated, types, gone)]),
     ),
   };
   for (const id of translated) {

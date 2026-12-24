@@ -24,7 +24,9 @@ import { homePath } from "@/lib/paths";
 import { useNoticeStore } from "@/stores/notices";
 import type { EntryStore } from "./entry-store";
 import { useEntryTitle } from "./entry-status";
-import { useFieldErrorText } from "./field-error-text";
+import { errorKey, errorTop } from "./blocks";
+import { useProblemText } from "./block-names";
+import { getValue } from "./values";
 import { publishedLocales } from "./model";
 
 interface Props {
@@ -165,7 +167,7 @@ export function PublishDialog(props: PublishProps) {
   const { store, type, types, localeName, onClose, returnFocus, onDone, onProblem } = props;
   const { t } = useTranslation();
   const show = useNoticeStore((state) => state.show);
-  const errorText = useFieldErrorText();
+  const problemText = useProblemText(store.getState().context.types ?? types);
   const action = useAction(store, onClose);
   const transport = useTransport();
   const entry = store.getState().entry!;
@@ -196,15 +198,18 @@ export function PublishDialog(props: PublishProps) {
   const list = (items: ServerError[]) => (
     <ul className="space-y-1 pl-6 text-sm">
       {items.map((problem) => {
-        const field = type.fields.find((item) => item.id === problem.fieldId);
+        // For a problem inside a block, this is the blocks field of the entry.
+        const top = errorTop(problem);
+        const field = type.fields.find((item) => item.id === top);
+        const value = getValue(store.getState().values, problem.locale, top);
         return (
-          <li key={`${problem.locale}/${problem.fieldId}`}>
+          <li key={errorKey(problem)}>
             <button
               type="button"
               className="text-left text-destructive underline underline-offset-4"
               onClick={() => onProblem(problem, problems)}
             >
-              {field?.label}: {errorText(problem, field)}
+              {problemText(problem, field, value)}
             </button>
           </li>
         );

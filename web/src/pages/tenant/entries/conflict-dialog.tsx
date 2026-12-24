@@ -12,13 +12,15 @@ import {
 } from "@/components/ui/dialog";
 import type { EntrySummary } from "@/gen/cmsy/v1/entries_pb";
 import type { Asset } from "@/gen/cmsy/v1/media_pb";
-import type { Field } from "@/gen/cmsy/v1/schema_pb";
+import type { ContentType, Field } from "@/gen/cmsy/v1/schema_pb";
 import { formatDateTime } from "@/lib/format";
 import { AssetThumb } from "../media/asset-thumb";
 import { useEntryTitle } from "./entry-status";
 import { shortId } from "./model";
 import { RichTextView } from "./rich-text-view";
-import type { Conflict } from "./values";
+import { useBlockName } from "./block-names";
+import { asBlocks, type Block } from "./blocks";
+import { type Conflict, equal } from "./values";
 
 /** Names one question: a new saved version is a new question. */
 export const choiceKey = ({ locale, field, theirs }: Conflict) =>
@@ -28,16 +30,123 @@ interface Lookup {
   fields: Field[];
   related: Record<string, EntrySummary>;
   assets: Record<string, Asset>;
+  /** All content types, for the block types. */
+  types: ContentType[];
   localeName: (code: string) => string;
+}
+
+type ViewLookup = Pick<Lookup, "related" | "assets" | "types">;
+
+/**
+ * The blocks that have the same order in both lists: the longest common
+ * subsequence of their IDs. The other blocks of both lists moved.
+ */
+function inOrder(a: Block[], b: Block[]): Set<string> {
+  const length = a.map(() => Array<number>(b.length).fill(0));
+  const at = (i: number, j: number) => length[i]?.[j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      length[i]![j] =
+        a[i]!.id === b[j]!.id ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+    }
+  }
+  const found = new Set<string>();
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i]!.id === b[j]!.id) {
+      found.add(a[i]!.id);
+      i++;
+      j++;
+    } else if (at(i + 1, j) >= at(i, j + 1)) {
+      i++;
+    } else {
+      j++;
+    }
+  }
+  return found;
+}
+
+/**
+ * The blocks of one side, and what is different in them. Without the other side,
+ * it shows all values.
+ */
+function BlocksView({
+  value,
+  other,
+  lookup,
+}: {
+  value: JsonValue;
+  other: JsonValue | undefined;
+  lookup: ViewLookup;
+}) {
+  const { t } = useTranslation();
+  const name = useBlockName(lookup.types);
+  const blocks = asBlocks(value);
+  const others = asBlocks(other ?? null);
+  const ordered = inOrder(blocks, others);
+
+  if (blocks.length === 0) {
+    return <em>{t("conflict.empty")}</em>;
+  }
+  return (
+    <ol className="list-decimal space-y-2 pl-5">
+      {blocks.map((block) => {
+        const match = others.find((item) => item.id === block.id);
+        const fields = (lookup.types.find((item) => item.id === block.type)?.fields ?? []).filter(
+          (field) =>
+            !field.hidden &&
+            (other === undefined
+              ? block.data[field.id] !== undefined
+              : match !== undefined && !equal(block.data[field.id], match.data[field.id])),
+        );
+        return (
+          <li key={block.id}>
+            <span className="font-medium">{name(block)}</span>
+            {other !== undefined && !match && (
+              <span className="text-muted-foreground"> ({t("conflict.onlyHere")})</span>
+            )}
+            {match && !ordered.has(block.id) && (
+              <span className="text-muted-foreground"> ({t("conflict.moved")})</span>
+            )}
+            {fields.length > 0 && (
+              <dl className="space-y-1">
+                {fields.map((field) => (
+                  <div key={field.id}>
+                    <dt className="text-muted-foreground">{field.label}</dt>
+                    <dd>
+                      <ValueView
+                        field={field}
+                        value={block.data[field.id] ?? null}
+                        other={match ? (match.data[field.id] ?? null) : undefined}
+                        lookup={lookup}
+                      />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 /** A value as the user knows it from the form. */
 function ValueView({
   field,
   value,
-  related,
-  assets,
-}: { field: Field; value: JsonValue } & Pick<Lookup, "related" | "assets">) {
+  other,
+  lookup,
+}: {
+  field: Field;
+  value: JsonValue;
+  /** The value of the other side, to mark what is different in blocks. */
+  other?: JsonValue | undefined;
+  lookup: ViewLookup;
+}) {
+  const { related, assets } = lookup;
   const { t } = useTranslation();
   const entryTitle = useEntryTitle();
   const { settings } = field;
@@ -49,7 +158,10 @@ function ValueView({
     return value ? t("entry.yes") : t("entry.no");
   }
   if (settings.case === "richText") {
-    return <RichTextView value={value} />;
+    return <RichTextView value={value} assets={assets} />;
+  }
+  if (settings.case === "blocks") {
+    return <BlocksView value={value} other={other} lookup={lookup} />;
   }
   const items = Array.isArray(value) ? value : [value];
   if (settings.case === "media") {
@@ -96,20 +208,26 @@ function ValueView({
 
 function Side({
   conflict,
-  value,
+  side,
   lookup,
 }: {
   conflict: Conflict;
-  value: JsonValue | undefined;
+  side: "mine" | "theirs";
   lookup: Lookup;
 }) {
   const { t } = useTranslation();
-  const { fields, related, assets } = lookup;
+  const { fields } = lookup;
+  const value = conflict[side];
 
   if (conflict.field) {
     const field = fields.find((item) => item.id === conflict.field);
     return field ? (
-      <ValueView field={field} value={value ?? null} related={related} assets={assets} />
+      <ValueView
+        field={field}
+        value={value ?? null}
+        other={conflict[side === "mine" ? "theirs" : "mine"] ?? null}
+        lookup={lookup}
+      />
     ) : null;
   }
   if (value === undefined) {
@@ -124,12 +242,7 @@ function Side({
           <div key={field.id}>
             <dt className="text-muted-foreground">{field.label}</dt>
             <dd>
-              <ValueView
-                field={field}
-                value={values[field.id]!}
-                related={related}
-                assets={assets}
-              />
+              <ValueView field={field} value={values[field.id]!} lookup={lookup} />
             </dd>
           </div>
         ))}
@@ -189,7 +302,7 @@ export function ConflictDialog({ conflicts, onResolve, onClose, ...lookup }: Pro
                   />
                   <div className="min-w-0 space-y-1 wrap-anywhere">
                     <span className="block font-medium">{t(`conflict.${side}`)}</span>
-                    <Side conflict={conflict} value={conflict[side]} lookup={lookup} />
+                    <Side conflict={conflict} side={side} lookup={lookup} />
                   </div>
                 </label>
               ))}

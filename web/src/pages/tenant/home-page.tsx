@@ -23,7 +23,9 @@ export function HomePage() {
   const list = useQuery(SchemaService.method.listContentTypes);
   const counts = useQuery(EntryService.method.getReviewCounts);
   const editor = user?.role === Role.EDITOR || user?.role === Role.ADMIN;
-  const types = list.data?.types.filter((type) => !type.hidden);
+  const types = list.data?.types.filter(
+    (type) => !type.hidden && type.kind !== ContentTypeKind.BLOCK,
+  );
   const ready = Number(counts.data?.ready ?? 0);
   const sentBack = Number(counts.data?.sentBack ?? 0);
   const linkClass = "rounded-sm underline underline-offset-4";

@@ -1,13 +1,10 @@
 /** The control of a media field in the entry form. */
-import { createQueryOptions, useTransport } from "@connectrpc/connect-query";
-import { useQueries } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ExternalLink, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useScope } from "@/api/scope-context";
 import { returnFocusTo } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
-import { AssetService } from "@/gen/cmsy/v1/assets_pb";
 import { type Asset, AssetKind } from "@/gen/cmsy/v1/media_pb";
 import { homePath } from "@/lib/paths";
 import type { NotTaken } from "../entries/entry-store";
@@ -16,6 +13,7 @@ import { altText, kindKey } from "./asset-kinds";
 import { AssetPicker } from "./asset-picker";
 import { AssetThumb } from "./asset-thumb";
 import { UploadList } from "./upload-list";
+import { useAssets } from "./use-assets";
 
 interface Props {
   label: string;
@@ -34,27 +32,6 @@ interface Props {
   uploads: number[];
   notTaken: NotTaken[];
   onUpload: (files: File[]) => number[];
-}
-
-/**
- * The assets of the value. It asks the server for the ones that the entry does
- * not have, and for pictures without a text: the user can write it in another
- * tab.
- */
-function useAssets(value: string[], assets: Record<string, Asset>, locale: string) {
-  const transport = useTransport();
-  const wanted = value.filter((id) => {
-    const asset = assets[id];
-    return !asset || (asset.kind === AssetKind.IMAGE && !altText(asset, locale));
-  });
-  const results = useQueries({
-    queries: wanted.map((id) => ({
-      ...createQueryOptions(AssetService.method.getAsset, { id }, { transport }),
-      retry: false,
-    })),
-  });
-
-  return (id: string): Asset | undefined => results[wanted.indexOf(id)]?.data?.asset ?? assets[id];
 }
 
 export default function MediaControl(props: Props) {

@@ -64,6 +64,7 @@ const attributes: Record<string, string[]> = {
   heading: ["level"],
   orderedList: ["start"],
   link: ["href"],
+  image: ["asset"],
 };
 
 export function linkAddress(mark: Node): string {

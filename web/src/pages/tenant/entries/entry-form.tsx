@@ -1,5 +1,5 @@
 import type { JsonValue } from "@bufbuild/protobuf";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Link,
@@ -37,10 +37,19 @@ import { useNoticeStore } from "@/stores/notices";
 import { useMe } from "../../shared/me";
 import { isRunning, type UploadStore } from "../media/upload-store";
 import { useUploads } from "../media/use-uploads";
+import { errorKey, errorTop, findBlock, valueKey } from "./blocks";
+import { BlocksFormContext, createBlocksUi, openKey, setOpen } from "./blocks-context";
 import { choiceKey, ConflictDialog } from "./conflict-dialog";
-import type { EntryState, EntryStore, Rejected } from "./entry-store";
+import {
+  type EntryState,
+  type EntryStore,
+  errorValue,
+  isBlockError,
+  type Rejected,
+} from "./entry-store";
 import { StatusBadge, useEntryTitle } from "./entry-status";
-import { controlId, FieldControl } from "./field-control";
+import { FieldControl } from "./field-control";
+import { blockId, controlId, focusWhenReady } from "./focus";
 import { localeState, publishedLocales, visibleFields } from "./model";
 import { StatusPanel } from "./status-panel";
 import { dropUnsaved, keepUnsaved, setOpenForm, type UnsavedKey } from "./unsaved";
@@ -48,19 +57,6 @@ import { equal, fieldKey, getValue } from "./values";
 
 /** "Saved" is announced only this often, so that it does not disturb. */
 const announceEveryMs = 30_000;
-
-/** Waits for a field that is in another tab, or an editor that still loads. */
-function focusWhenReady(id: string, tries = 40) {
-  setTimeout(() => {
-    const element = document.getElementById(id);
-    if (element) {
-      element.focus();
-      element.scrollIntoView({ block: "center" });
-    } else if (tries > 0) {
-      focusWhenReady(id, tries - 1);
-    }
-  }, 50);
-}
 
 /**
  * Shows one of two texts, and always has the room of the longer one. A save can
@@ -367,23 +363,52 @@ export function EntryForm(props: Props) {
       ? typed || t("entries.newTitle", { type: type.label })
       : entryTitle({ id: entry.id, title: typed });
 
-  const goTo = (locale: string, fieldId: string) => {
+  const blockTypes = context.types;
+  const [blocksUi] = useState(createBlocksUi);
+  const tabName = localeName(tab);
+  const blocksForm = useMemo(
+    () => ({
+      store,
+      uploads,
+      ui: blocksUi,
+      types: blockTypes ?? [],
+      tab: { code: tab, name: tabName },
+    }),
+    [store, uploads, blocksUi, blockTypes, tab, tabName],
+  );
+
+  /** Shows the value with the problem, and opens the blocks on the way. */
+  const goTo = (error: FieldError) => {
+    const { locale, fieldId } = error;
     if (locale) {
       setChosen(locale);
     }
-    focusWhenReady(controlId(locale, fieldId));
+    const now = store.getState().values;
+    const path = error.blockId
+      ? findBlock(getValue(now, locale, errorTop(error)), error.blockId)
+      : undefined;
+    let id = controlId(locale, fieldId);
+    if (path) {
+      setOpen(
+        blocksUi,
+        path.map((block) => openKey(locale, block.id)),
+        true,
+      );
+      // A problem of the block itself has no control.
+      id = isBlockError(error, blockTypes ?? [], now)
+        ? blockId(locale, error.blockId)
+        : controlId(locale, fieldId, error.blockId);
+    }
+    focusWhenReady(() => document.getElementById(id));
   };
 
   const showErrors = (problem: FieldError, all: FieldError[]) => {
     setChecked(
       Object.fromEntries(
-        all.map((error) => [
-          fieldKey(error.locale, error.fieldId),
-          { error, value: getValue(values, error.locale, error.fieldId) },
-        ]),
+        all.map((error) => [errorKey(error), { error, value: errorValue(values, error) }]),
       ),
     );
-    goTo(problem.locale, problem.fieldId);
+    goTo(problem);
   };
 
   const errorOf = (locale: string, fieldId: string) => {
@@ -391,6 +416,20 @@ export function EntryForm(props: Props) {
     const value = getValue(values, locale, fieldId);
     const found = rejected[key] ?? checked[key];
     return found && equal(found.value, value) ? found.error : undefined;
+  };
+
+  /** The problems inside the blocks of a field, which still hold. */
+  const blockErrors = (locale: string, fieldId: string) => {
+    const found = Object.values({ ...checked, ...rejected })
+      .filter(
+        ({ error, value }) =>
+          error.blockId &&
+          error.locale === locale &&
+          errorTop(error) === fieldId &&
+          equal(value, errorValue(values, error)),
+      )
+      .map(({ error }) => error);
+    return found.length > 0 ? found : undefined;
   };
 
   const startUploads = (locale: string, field: Field, files: File[]) => {
@@ -406,9 +445,10 @@ export function EntryForm(props: Props) {
   const control = (field: Field, locale: string) => {
     const key = fieldKey(locale, field.id);
     // These controls show the value as it is. A new start would close their
-    // dialog, and the user would lose the search text.
-    const picks = field.settings.case === "relation" || field.settings.case === "media";
-    const version = picks ? "" : `${versions[key] ?? 0}:${versions[fieldKey(locale, "")] ?? 0}`;
+    // dialog, and the user would lose the search text or the focus.
+    const kind = field.settings.case;
+    const keeps = kind === "relation" || kind === "media" || kind === "blocks";
+    const version = keeps ? "" : `${versions[key] ?? 0}:${versions[fieldKey(locale, "")] ?? 0}`;
     return (
       <FieldControl
         // A replaced value or another kind starts the control again.
@@ -417,6 +457,7 @@ export function EntryForm(props: Props) {
         locale={locale}
         value={getValue(values, locale, field.id)}
         error={errorOf(locale, field.id)}
+        blockErrors={kind === "blocks" ? blockErrors(locale, field.id) : undefined}
         type={type}
         types={types}
         related={state.related}
@@ -426,10 +467,13 @@ export function EntryForm(props: Props) {
         onSelect={(found) => store.addRelated(found)}
         onSelectAsset={(asset) => store.addAsset(asset)}
         uploads={state.uploads
-          .filter((upload) => upload.locale === locale && upload.fieldId === field.id)
+          .filter(
+            (upload) => upload.locale === locale && upload.fieldId === field.id && !upload.block,
+          )
           .map((upload) => upload.id)}
         notTaken={state.notTaken}
         onUpload={(files) => startUploads(locale, field, files)}
+        registerEditor={(insert) => store.registerEditor(valueKey(locale, field.id), insert)}
         onRemakeSlug={() => store.remakeSlug(locale, field.id)}
       />
     );
@@ -491,7 +535,7 @@ export function EntryForm(props: Props) {
   const firstError = () => {
     const [found] = Object.values(rejected);
     if (found) {
-      goTo(found.error.locale, found.error.fieldId);
+      goTo(found.error);
     }
   };
 
@@ -504,6 +548,9 @@ export function EntryForm(props: Props) {
   };
 
   const noteAt = toDate(entry?.reviewNoteAt);
+
+  const hasErrors = (locale: string, fieldId: string) =>
+    Boolean(errorOf(locale, fieldId) ?? blockErrors(locale, fieldId));
 
   return (
     <div className="space-y-6">
@@ -574,64 +621,66 @@ export function EntryForm(props: Props) {
         </Alert>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        {/* A change of focus saves. The margin keeps a focused field below the save state. */}
-        <div className="min-w-0 space-y-6 **:scroll-mt-16" onBlur={() => store.leaveField()}>
-          <SaveBar state={state} onRetry={() => void store.flush()} onShowError={firstError} />
-          {fields.some((field) => field.required) && (
-            <p className="text-sm text-muted-foreground">{t("entry.requiredNote")}</p>
-          )}
-          {fields.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t("entry.noFields")}</p>
-          )}
-          {translated.length > 0 && Object.keys(values.locales).length === 0 && (
-            // A deleted or hidden language can leave a draft without any.
-            <Alert>
-              <AlertTitle>{t("entry.noTranslationTitle")}</AlertTitle>
-              <AlertDescription>{t("entry.noTranslationText")}</AlertDescription>
-            </Alert>
-          )}
-          {translated.length > 0 && (
-            <Tabs value={tab} onValueChange={(value) => setChosen(String(value))}>
-              <TabsList aria-label={t("entry.languages")}>
-                {locales.map((locale) => (
-                  <TabsTrigger key={locale.code} value={locale.code}>
-                    <span className="wrap-anywhere">
-                      {locale.code === defaultLocale
-                        ? t("entry.defaultLanguage", { name: locale.name })
-                        : locale.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {t(`entry.state.${localeState(entry, values, locale.code)}`)}
-                    </span>
-                    {translated.some((field) => errorOf(locale.code, field.id)) && (
-                      <span className="text-xs text-destructive">
-                        {t("entry.fieldsWithErrors")}
+        <BlocksFormContext value={blocksForm}>
+          {/* A change of focus saves. The margin keeps a focused field below the save state. */}
+          <div className="min-w-0 space-y-6 **:scroll-mt-16" onBlur={() => store.leaveField()}>
+            <SaveBar state={state} onRetry={() => void store.flush()} onShowError={firstError} />
+            {fields.some((field) => field.required) && (
+              <p className="text-sm text-muted-foreground">{t("entry.requiredNote")}</p>
+            )}
+            {fields.length === 0 && (
+              <p className="text-sm text-muted-foreground">{t("entry.noFields")}</p>
+            )}
+            {translated.length > 0 && Object.keys(values.locales).length === 0 && (
+              // A deleted or hidden language can leave a draft without any.
+              <Alert>
+                <AlertTitle>{t("entry.noTranslationTitle")}</AlertTitle>
+                <AlertDescription>{t("entry.noTranslationText")}</AlertDescription>
+              </Alert>
+            )}
+            {translated.length > 0 && (
+              <Tabs value={tab} onValueChange={(value) => setChosen(String(value))}>
+                <TabsList aria-label={t("entry.languages")}>
+                  {locales.map((locale) => (
+                    <TabsTrigger key={locale.code} value={locale.code}>
+                      <span className="wrap-anywhere">
+                        {locale.code === defaultLocale
+                          ? t("entry.defaultLanguage", { name: locale.name })
+                          : locale.name}
                       </span>
-                    )}
-                  </TabsTrigger>
+                      <span className="text-xs text-muted-foreground">
+                        {t(`entry.state.${localeState(entry, values, locale.code)}`)}
+                      </span>
+                      {translated.some((field) => hasErrors(locale.code, field.id)) && (
+                        <span className="text-xs text-destructive">
+                          {t("entry.fieldsWithErrors")}
+                        </span>
+                      )}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {locales.map((locale) => (
+                  <TabsContent key={locale.code} value={locale.code} className="pt-4">
+                    {panel(locale.code)}
+                  </TabsContent>
                 ))}
-              </TabsList>
-              {locales.map((locale) => (
-                <TabsContent key={locale.code} value={locale.code} className="pt-4">
-                  {panel(locale.code)}
-                </TabsContent>
+              </Tabs>
+            )}
+            {shared.length > 0 &&
+              (translated.length > 0 ? (
+                <fieldset className="min-w-0 rounded-xl border p-4">
+                  <legend className="px-1 font-medium">{t("entry.shared")}</legend>
+                  {/* The space between fields must not start at the legend. */}
+                  <div className="space-y-5">
+                    <p className="text-sm text-muted-foreground">{t("entry.sharedText")}</p>
+                    {shared.map((field) => control(field, ""))}
+                  </div>
+                </fieldset>
+              ) : (
+                <div className="space-y-5">{shared.map((field) => control(field, ""))}</div>
               ))}
-            </Tabs>
-          )}
-          {shared.length > 0 &&
-            (translated.length > 0 ? (
-              <fieldset className="min-w-0 rounded-xl border p-4">
-                <legend className="px-1 font-medium">{t("entry.shared")}</legend>
-                {/* The space between fields must not start at the legend. */}
-                <div className="space-y-5">
-                  <p className="text-sm text-muted-foreground">{t("entry.sharedText")}</p>
-                  {shared.map((field) => control(field, ""))}
-                </div>
-              </fieldset>
-            ) : (
-              <div className="space-y-5">{shared.map((field) => control(field, ""))}</div>
-            ))}
-        </div>
+          </div>
+        </BlocksFormContext>
         <aside className="min-w-0 lg:self-start">
           <StatusPanel
             store={store}
@@ -648,6 +697,7 @@ export function EntryForm(props: Props) {
         <ConflictDialog
           conflicts={conflicts}
           fields={fields}
+          types={blockTypes ?? []}
           related={state.related}
           assets={state.assets}
           localeName={localeName}

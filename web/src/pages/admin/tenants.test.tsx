@@ -175,10 +175,13 @@ test("saves the limits of a tenant", async () => {
     profile,
     tenants: {
       listTenants: () => ({
-        tenants: [{ ...bakery, limits: { maxContentTypes: 30, maxFields: 100 } }],
+        tenants: [
+          { ...bakery, limits: { maxContentTypes: 30, maxFields: 100, maxBlockTypes: 50 } },
+        ],
       }),
       setTenantLimits: (request) => {
-        setLimits(request.tenantId, request.limits?.maxContentTypes, request.limits?.maxFields);
+        const { maxContentTypes, maxFields, maxBlockTypes } = request.limits ?? {};
+        setLimits(request.tenantId, maxContentTypes, maxFields, maxBlockTypes);
         return {};
       },
     },
@@ -203,7 +206,7 @@ test("saves the limits of a tenant", async () => {
   await types.fill("40");
   await screen.getByRole("button", { name: "Save limits" }).click();
   await expect.element(screen.getByText("The limits are saved.")).toBeVisible();
-  expect(setLimits).toHaveBeenCalledExactlyOnceWith("t1", 40, 100);
+  expect(setLimits).toHaveBeenCalledExactlyOnceWith("t1", 40, 100, 50);
 });
 
 test("warns about many database tables", async () => {

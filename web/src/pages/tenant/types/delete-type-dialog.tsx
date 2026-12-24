@@ -5,7 +5,7 @@ import { useAppForm, useServerError, validationLogic } from "@/components/form";
 import { LoadError, Loading } from "@/components/query-state";
 import { Button } from "@/components/ui/button";
 import { ErrorReason } from "@/gen/cmsy/v1/errors_pb";
-import { type ContentType, SchemaService } from "@/gen/cmsy/v1/schema_pb";
+import { type ContentType, ContentTypeKind, SchemaService } from "@/gen/cmsy/v1/schema_pb";
 
 interface Props {
   type: ContentType;
@@ -35,6 +35,8 @@ export function DeleteTypeDialog({ type, onDeleted, onClose, returnFocus }: Prop
     },
   });
 
+  const block = type.kind === ContentTypeKind.BLOCK;
+
   const content = () => {
     if (!plan.data) {
       return plan.isError ? <LoadError error={plan.error} onRetry={plan.refetch} /> : <Loading />;
@@ -43,7 +45,7 @@ export function DeleteTypeDialog({ type, onDeleted, onClose, returnFocus }: Prop
     if (usedBy.length > 0) {
       return (
         <>
-          <p>{t("types.deleteUsed")}</p>
+          <p>{t(block ? "types.deleteBlockUsed" : "types.deleteUsed")}</p>
           <ul className="list-disc pl-5 wrap-anywhere">
             {usedBy.map((use) => (
               <li key={`${use.typeName}.${use.fieldName}`}>
@@ -57,9 +59,24 @@ export function DeleteTypeDialog({ type, onDeleted, onClose, returnFocus }: Prop
         </>
       );
     }
+    // Stored blocks stay, so entries with such blocks keep the type.
+    if (block && entryCount > 0n) {
+      return (
+        <>
+          <p>{t("types.deleteBlockEntries", { count: Number(entryCount) })}</p>
+          <div className="flex justify-end">
+            <Button onClick={onClose}>{t("common.close")}</Button>
+          </div>
+        </>
+      );
+    }
     return (
       <>
-        <p>{t("types.deleteEntries", { count: Number(entryCount) })}</p>
+        <p>
+          {block
+            ? t("types.deleteNoBlocks")
+            : t("types.deleteEntries", { count: Number(entryCount) })}
+        </p>
         <form.AppForm>
           <form.Form server={server}>
             <form.FormError />

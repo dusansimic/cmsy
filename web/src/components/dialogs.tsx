@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/dialog";
 
 /** The element that gets the focus when the dialog closes. */
-export type ReturnFocus = () => HTMLElement | null;
+export type ReturnFocus = () => HTMLElement | false | null;
 
 /**
  * Gives the focus back to the button that opened a dialog. If the button is

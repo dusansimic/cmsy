@@ -298,6 +298,11 @@ func (s assetService) UpdateAsset(
 			return err
 		}
 		q := tenantdb.New(tx)
+		// The webhooks get an event only for a change that the website shows.
+		changed, err := textsChange(ctx, tx, id, req.GetAltTexts())
+		if err != nil {
+			return err
+		}
 		if req.FileName != nil {
 			name, ok := cleanName(req.GetFileName())
 			if !ok {
@@ -307,8 +312,10 @@ func (s assetService) UpdateAsset(
 			if err != nil {
 				return fmt.Errorf("find the file: %w", err)
 			}
+			fitted := fitName(name, current.MimeType)
+			changed = changed || fitted != current.FileName
 			err = q.SetAssetFileName(ctx, tenantdb.SetAssetFileNameParams{
-				AssetID: id, Version: a.Version, FileName: fitName(name, current.MimeType),
+				AssetID: id, Version: a.Version, FileName: fitted,
 			})
 			if err != nil {
 				return fmt.Errorf("rename the file: %w", err)
@@ -318,17 +325,29 @@ func (s assetService) UpdateAsset(
 		if focus := req.GetFocus(); focus != nil {
 			x, y = focus.GetX(), focus.GetY()
 		}
+		changed = changed || x != a.FocusX || y != a.FocusY
 		if err := setTexts(ctx, tx, id, req.GetAltTexts(), languages); err != nil {
 			return err
 		}
 		if err := q.UpdateAsset(ctx, tenantdb.UpdateAssetParams{ID: id, FocusX: x, FocusY: y}); err != nil {
 			return fmt.Errorf("save the asset: %w", err)
 		}
+		if changed {
+			if err := s.library.announceChange(ctx, tx, viewer.Tenant, id); err != nil {
+				return err
+			}
+		}
 		found, err := Describe(ctx, tx, viewer, types, languages, []uuid.UUID{id})
-		if err == nil && len(found) == 1 {
+		if err != nil {
+			return err
+		}
+		if len(found) == 1 {
 			res.Asset = found[0]
 		}
-		return err
+		if changed {
+			return recordChange(ctx, tx, id)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

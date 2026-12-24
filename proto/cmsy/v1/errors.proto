@@ -90,6 +90,9 @@ enum ErrorReason {
   ERROR_REASON_ASSET_IN_USE = 41;
   // A writer can change only an own upload.
   ERROR_REASON_NOT_OWN_ASSET = 42;
+  // The address is in a private or local network, and the server does not allow
+  // it.
+  ERROR_REASON_ADDRESS_NOT_ALLOWED = 43;
 }
 
 // ErrorDetail is in the details of an error of this API.

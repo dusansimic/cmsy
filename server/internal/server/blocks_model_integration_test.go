@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -700,7 +702,7 @@ func (m *blockModel) asset(step string) {
 }
 
 func TestBlocksModel(t *testing.T) {
-	for _, seed := range []uint64{1, 2} {
+	for _, seed := range modelSeeds(t, 2) {
 		t.Run(fmt.Sprint("seed ", seed), func(t *testing.T) {
 			c := newCMS(t)
 			pages(c)
@@ -751,4 +753,22 @@ func TestBlocksModel(t *testing.T) {
 			t.Log(m.counts)
 		})
 	}
+}
+
+// modelSeeds are the seeds of a test with random steps: the first MODEL_SEEDS
+// numbers, or count without the variable.
+func modelSeeds(t *testing.T, count int) []uint64 {
+	t.Helper()
+	if text := os.Getenv("MODEL_SEEDS"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 {
+			t.Fatalf("MODEL_SEEDS is %q, not a positive number", text)
+		}
+		count = n
+	}
+	seeds := make([]uint64, count)
+	for i := range seeds {
+		seeds[i] = uint64(i + 1)
+	}
+	return seeds
 }

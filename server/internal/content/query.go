@@ -1,12 +1,13 @@
 // The read path of the lists. It selects entries of one type with conditions, a
-// sort order, a position and a limit. All reads of many entries use it, so that
-// no other code needs the tables of the types.
+// sort order, a position and a limit. All reads of many entries use it, also
+// those of the content API, so that no other code needs the tables of the types.
 
 package content
 
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -43,8 +44,12 @@ type query struct {
 	// languages is the order of preference for the values of translated
 	// fields, also for the title.
 	languages []string
-	where     []condition
-	sort      cmsyv1.EntrySort
+	// shownIn joins the row of one language as l: the first of these languages
+	// that the entry has. An entry with none of them is not in the result. The
+	// content API uses it, for a type with languages.
+	shownIn []string
+	where   []condition
+	sort    cmsyv1.EntrySort
 	// after is the last entry of the page before.
 	after *cursor
 	// limit 0 means no limit and no order.
@@ -101,6 +106,134 @@ func (q query) descending() bool {
 	return q.sort == cmsyv1.EntrySort_ENTRY_SORT_UNSPECIFIED || q.sort == cmsyv1.EntrySort_ENTRY_SORT_TITLE_DESC
 }
 
+// from is the FROM and WHERE part of all queries of one type: the document, the
+// shared fields of the state and the conditions.
+func (q query) from() *goqu.SelectDataset {
+	document := func(column string) exp.IdentifierExpression { return goqu.T(documentAlias).Col(column) }
+	ds := postgres.From(goqu.T("documents").As(documentAlias)).
+		Join(goqu.T(q.typ.Table()).As(sharedAlias), goqu.On(
+			goqu.T(sharedAlias).Col("doc_id").Eq(document("id")),
+			goqu.T(sharedAlias).Col("state").Eq(string(q.state)),
+		)).
+		Where(document("type_id").Eq(q.typ.ID)).
+		Prepared(true)
+	switch locale := goqu.T(languageAlias).Col("locale"); len(q.shownIn) {
+	case 0:
+	case 1:
+		ds = ds.Join(goqu.T(q.typ.LanguageTable()).As(languageAlias), goqu.On(
+			goqu.T(languageAlias).Col("doc_id").Eq(document("id")),
+			goqu.T(languageAlias).Col("state").Eq(string(q.state)),
+			locale.Eq(q.shownIn[0]),
+		))
+	default:
+		ds = ds.Join(q.preferredRows().As(languageAlias),
+			goqu.On(goqu.T(languageAlias).Col("doc_id").Eq(document("id"))))
+	}
+	for _, c := range q.where {
+		ds = ds.Where(c(q))
+	}
+	return ds
+}
+
+// preferredRows has one language row of each entry: the row of the first
+// language of shownIn that the entry has. It is a row for which no row of an
+// earlier language is there. Postgres can read all these rows in one pass. A
+// LATERAL query for each entry made a sort of 50,000 entries 4 times slower.
+func (q query) preferredRows() *goqu.SelectDataset {
+	const row, earlier = "x", "y"
+	rows := func(alias string) *goqu.SelectDataset {
+		return postgres.From(goqu.T(q.typ.LanguageTable()).As(alias)).Where(
+			goqu.T(alias).Col("locale").In(q.shownIn),
+		)
+	}
+	place := func(alias string) exp.LiteralExpression {
+		return goqu.L("array_position(?::text[], ?)", goqu.Array(q.shownIn), goqu.T(alias).Col("locale"))
+	}
+	better := rows(earlier).Select(goqu.L("1")).Where(
+		goqu.T(earlier).Col("doc_id").Eq(goqu.T(row).Col("doc_id")),
+		goqu.T(earlier).Col("state").Eq(goqu.T(row).Col("state")),
+		goqu.L("? < ?", place(earlier), place(row)),
+	)
+	return rows(row).Select(goqu.T(row).All()).Where(
+		goqu.T(row).Col("state").Eq(string(q.state)),
+		goqu.L("NOT EXISTS ?", better),
+	)
+}
+
+// orderKey is one value that gives the order, before the ID.
+type orderKey struct {
+	value      exp.LiteralExpression
+	descending bool
+	nullable   bool
+	// last is the value of the last entry of the page before. nil means no
+	// value.
+	last exp.Expression
+}
+
+// paged orders the entries by the keys and then by their ID, and keeps one page
+// after the last entry. Entries without a value are last in both directions.
+// after is nil for the first page.
+func paged(
+	ds *goqu.SelectDataset, keys []orderKey, idDescending bool, after *uuid.UUID, limit uint,
+) *goqu.SelectDataset {
+	id := goqu.L("?", goqu.T(documentAlias).Col("id"))
+	all := append(slices.Clone(keys), orderKey{value: id, descending: idDescending})
+	if after != nil {
+		all[len(keys)].last = goqu.L("?::uuid", *after)
+		ds = ds.Where(beyond(all))
+	}
+	order := make([]exp.OrderedExpression, len(all))
+	for i, k := range all {
+		order[i] = k.value.Asc()
+		if k.descending {
+			order[i] = k.value.Desc()
+		}
+		if k.nullable {
+			order[i] = order[i].NullsLast()
+		}
+	}
+	return ds.Order(order...).Limit(limit)
+}
+
+// beyond keeps the entries after the position of the keys. The last key is
+// unique.
+func beyond(keys []orderKey) exp.Expression {
+	// A comparison of rows can use an index.
+	simple := !slices.ContainsFunc(keys, func(k orderKey) bool {
+		return k.nullable || k.descending != keys[0].descending
+	})
+	if simple {
+		marks := strings.TrimSuffix(strings.Repeat("?, ", len(keys)), ", ")
+		direction := ">"
+		if keys[0].descending {
+			direction = "<"
+		}
+		var args, last []any
+		for _, k := range keys {
+			args, last = append(args, k.value), append(last, k.last)
+		}
+		return goqu.L("("+marks+") "+direction+" ("+marks+")", append(args, last...)...)
+	}
+	var equal, out []exp.Expression
+	for _, k := range keys {
+		// Nothing comes after no value, only entries with the same one.
+		if k.last == nil {
+			equal = append(equal, k.value.IsNull())
+			continue
+		}
+		var next exp.Expression = k.value.Gt(k.last)
+		if k.descending {
+			next = k.value.Lt(k.last)
+		}
+		if k.nullable {
+			next = goqu.Or(next, k.value.IsNull())
+		}
+		out = append(out, goqu.And(append(slices.Clone(equal), next)...))
+		equal = append(equal, k.value.Eq(k.last))
+	}
+	return goqu.Or(out...)
+}
+
 // dataset is the SELECT of the query. Its columns are those of entryRow.
 func (q query) dataset() *goqu.SelectDataset {
 	title := exp.Expression(goqu.L("''::text"))
@@ -120,11 +253,7 @@ func (q query) dataset() *goqu.SelectDataset {
 		draftLanguages, publishedLanguages = locales(draft), locales(published)
 	}
 
-	ds := postgres.From(goqu.T("documents").As(documentAlias)).
-		Join(goqu.T(q.typ.Table()).As(sharedAlias), goqu.On(
-			goqu.T(sharedAlias).Col("doc_id").Eq(document("id")),
-			goqu.T(sharedAlias).Col("state").Eq(string(q.state)),
-		)).
+	ds := q.from().
 		// The title is used up to three times, so it is computed one time.
 		CrossJoin(goqu.Lateral(postgres.Select(goqu.L("?", title).As("title")).As(titleAlias))).
 		Select(
@@ -134,32 +263,23 @@ func (q query) dataset() *goqu.SelectDataset {
 			goqu.COALESCE(goqu.T(titleAlias).Col("title"), ""),
 			goqu.L("left(coalesce(?, ''), ?::int)", goqu.T(titleAlias).Col("title"), sortLength),
 			draftLanguages, publishedLanguages,
-		).
-		Where(document("type_id").Eq(q.typ.ID)).
-		Prepared(true)
-	for _, c := range q.where {
-		ds = ds.Where(c(q))
-	}
+		)
 	if q.limit == 0 {
 		return ds
 	}
 
-	key, direction := q.sortKey(), ">"
-	order := []exp.OrderedExpression{key.Asc(), document("id").Asc()}
-	if q.descending() {
-		direction = "<"
-		order = []exp.OrderedExpression{key.Desc(), document("id").Desc()}
-	}
+	key := orderKey{value: q.sortKey(), descending: q.descending()}
+	var after *uuid.UUID
 	if q.after != nil {
+		after = &q.after.id
 		switch q.sort {
 		case cmsyv1.EntrySort_ENTRY_SORT_TITLE_ASC, cmsyv1.EntrySort_ENTRY_SORT_TITLE_DESC:
-			ds = ds.Where(goqu.L("(?, ?) "+direction+" (?::text, ?::uuid)", key, document("id"), q.after.title, q.after.id))
+			key.last = goqu.L("?::text", q.after.title)
 		default:
-			ds = ds.Where(goqu.L("(?, ?) "+direction+" (?::timestamptz, ?::uuid)", key, document("id"),
-				q.after.at, q.after.id))
+			key.last = goqu.L("?::timestamptz", q.after.at)
 		}
 	}
-	return ds.Order(order...).Limit(q.limit)
+	return paged(ds, []orderKey{key}, key.descending, after, q.limit)
 }
 
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)

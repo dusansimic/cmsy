@@ -115,6 +115,18 @@ var rights = map[string][]string{
 	"/cmsy.v1.ProviderService/DeleteProvider":    deploymentOnly,
 	"/cmsy.v1.ProviderService/StartProviderTest": deploymentOnly,
 	"/cmsy.v1.ProviderService/GetProviderTest":   deploymentOnly,
+
+	"/cmsy.v1.ApiTokenService/ListApiTokens":       tenantAdmins,
+	"/cmsy.v1.ApiTokenService/CreateApiToken":      tenantAdmins,
+	"/cmsy.v1.ApiTokenService/DeleteApiToken":      tenantAdmins,
+	"/cmsy.v1.WebhookService/ListWebhooks":         tenantAdmins,
+	"/cmsy.v1.WebhookService/CreateWebhook":        tenantAdmins,
+	"/cmsy.v1.WebhookService/UpdateWebhook":        tenantAdmins,
+	"/cmsy.v1.WebhookService/ReplaceWebhookSecret": tenantAdmins,
+	"/cmsy.v1.WebhookService/DeleteWebhook":        tenantAdmins,
+	"/cmsy.v1.WebhookService/SendTestWebhook":      tenantAdmins,
+	"/cmsy.v1.WebhookService/ListDeliveries":       tenantAdmins,
+	"/cmsy.v1.WebhookService/SendAgain":            tenantAdmins,
 }
 
 func newMessage(t *testing.T, descriptor protoreflect.MessageDescriptor) any {

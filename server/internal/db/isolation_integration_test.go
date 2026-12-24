@@ -479,7 +479,7 @@ func TestCatalog(t *testing.T) {
 	}
 
 	rights := list(`SELECT r || ' on ' || n.nspname
-		FROM pg_namespace n, unnest(ARRAY['cmsy_rt', 'cmsy_deploy']) r
+		FROM pg_namespace n, unnest(ARRAY['cmsy_rt', 'cmsy_deploy', 'cmsy_jobs']) r
 		WHERE n.nspname LIKE 't\_%' AND (
 			has_schema_privilege(r, n.oid, 'USAGE, CREATE')
 			OR EXISTS (SELECT FROM pg_class c WHERE c.relnamespace = n.oid AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -487,6 +487,23 @@ func TestCatalog(t *testing.T) {
 					OR has_any_column_privilege(r, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))))`)
 	if len(rights) > 0 {
 		t.Errorf("rights on tenant schemas: %v", rights)
+	}
+
+	// The role of the jobs finds the work of the webhooks of all tenants. It
+	// reads nothing else of the platform, and writes nothing.
+	jobs := list(`SELECT c.relname || '.' || a.attname FROM pg_class c
+		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+		WHERE c.relnamespace = 'platform'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+			AND (has_column_privilege('cmsy_jobs', c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES')
+				OR has_table_privilege('cmsy_jobs', c.oid, 'DELETE, TRUNCATE, TRIGGER, MAINTAIN'))
+		ORDER BY c.relname, a.attname`)
+	want := []string{
+		"webhook_deliveries.claimed_until", "webhook_deliveries.id", "webhook_deliveries.next_attempt_at",
+		"webhook_deliveries.status", "webhook_deliveries.tenant_id", "webhook_deliveries.webhook_id",
+		"webhook_events.tenant_id", "webhook_events.webhook_id",
+	}
+	if !slices.Equal(jobs, want) {
+		t.Errorf("rights of cmsy_jobs on the platform: %v", jobs)
 	}
 
 	inherited := list(`SELECT a.roleid::regrole::text FROM pg_auth_members a JOIN pg_roles m ON m.oid = a.member

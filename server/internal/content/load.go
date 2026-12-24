@@ -24,47 +24,70 @@ type version struct {
 	locales map[string]values
 }
 
+// entryVersions are the versions of one entry.
+type entryVersions map[state]*version
+
 // load reads the versions of an entry. A version that does not exist is not in
 // the result.
-func (w *work) load(
-	ctx context.Context, t schema.ContentType, id uuid.UUID, states ...state,
-) (map[state]*version, error) {
+func (w *work) load(ctx context.Context, t schema.ContentType, id uuid.UUID, states ...state) (entryVersions, error) {
+	out, err := w.loadMany(ctx, t, []uuid.UUID{id}, w.languages, states...)
+	if found, ok := out[id]; ok || err != nil {
+		return found, err
+	}
+	return entryVersions{}, nil
+}
+
+// loadMany reads the versions of entries of one type, with the languages. The
+// number of queries does not depend on the number of entries. An entry without a
+// version is not in the result. t can have only a part of the fields.
+func (w *work) loadMany(
+	ctx context.Context, t schema.ContentType, ids []uuid.UUID, languages []string, states ...state,
+) (map[uuid.UUID]entryVersions, error) {
+	out := map[uuid.UUID]entryVersions{}
+	if len(ids) == 0 {
+		return out, nil
+	}
 	names := make([]string, len(states))
 	for i, s := range states {
 		names[i] = string(s)
 	}
-	out := map[state]*version{}
-	err := w.loadRows(ctx, t.Table(), visibleFields(t, false), id, names, nil, func(s state, _ string, v values) {
-		out[s] = &version{shared: v, locales: map[string]values{}}
-	})
+	err := w.loadRows(ctx, t.Table(), visibleFields(t, false), ids, names, nil,
+		func(id uuid.UUID, s state, _ string, v values) {
+			if out[id] == nil {
+				out[id] = entryVersions{}
+			}
+			out[id][s] = &version{shared: v, locales: map[string]values{}}
+		})
 	if err != nil {
 		return nil, err
 	}
 	if hasLanguages(t) {
-		err = w.loadRows(ctx, t.LanguageTable(), visibleFields(t, true), id, names, w.languages,
-			func(s state, locale string, v values) {
-				if out[s] != nil {
-					out[s].locales[locale] = v
+		err = w.loadRows(ctx, t.LanguageTable(), visibleFields(t, true), ids, names, languages,
+			func(id uuid.UUID, s state, locale string, v values) {
+				if found := out[id][s]; found != nil {
+					found.locales[locale] = v
 				}
 			})
 		if err != nil {
 			return nil, err
 		}
 	}
-	for s, v := range out {
-		out[s] = w.pruneVersion(t, v, shown)
+	for _, entry := range out {
+		for s, v := range entry {
+			entry[s] = w.pruneVersion(t, v, shown)
+		}
 	}
-	return out, w.loadLinks(ctx, t, id, names, out)
+	return out, w.loadLinks(ctx, t, ids, names, out)
 }
 
 // loadRows reads the columns of the fields from one table of a type. locales is
 // nil for the table of the shared fields.
 func (w *work) loadRows(
-	ctx context.Context, table string, fields []schema.Field, id uuid.UUID, states, locales []string,
-	add func(s state, locale string, v values),
+	ctx context.Context, table string, fields []schema.Field, ids []uuid.UUID, states, locales []string,
+	add func(id uuid.UUID, s state, locale string, v values),
 ) error {
 	const alias = sharedAlias
-	columns := []any{goqu.T(alias).Col("state")}
+	columns := []any{goqu.T(alias).Col("doc_id"), goqu.T(alias).Col("state")}
 	if locales != nil {
 		columns = append(columns, goqu.T(alias).Col("locale"))
 	} else {
@@ -78,7 +101,7 @@ func (w *work) loadRows(
 		}
 	}
 	ds := postgres.From(goqu.T(table).As(alias)).Select(columns...).Where(
-		goqu.T(alias).Col("doc_id").Eq(id),
+		goqu.T(alias).Col("doc_id").In(ids),
 		goqu.T(alias).Col("state").In(states),
 	)
 	if locales != nil {
@@ -86,13 +109,14 @@ func (w *work) loadRows(
 	}
 	_, err := collect(ctx, w.tx, ds, func(row pgx.CollectableRow) (struct{}, error) {
 		var (
+			id           uuid.UUID
 			name, locale string
 			targets      = make([]any, len(read))
 		)
 		for i, f := range read {
 			targets[i] = scanTarget(f)
 		}
-		if err := row.Scan(append([]any{&name, &locale}, targets...)...); err != nil {
+		if err := row.Scan(append([]any{&id, &name, &locale}, targets...)...); err != nil {
 			return struct{}{}, err
 		}
 		v := values{}
@@ -105,7 +129,7 @@ func (w *work) loadRows(
 				v[f.ID] = value
 			}
 		}
-		add(state(name), locale, v)
+		add(id, state(name), locale, v)
 		return struct{}{}, nil
 	})
 	return err
@@ -113,25 +137,27 @@ func (w *work) loadRows(
 
 // loadLinks adds the targets of the fields with many targets.
 func (w *work) loadLinks(
-	ctx context.Context, t schema.ContentType, id uuid.UUID, states []string, out map[state]*version,
+	ctx context.Context, t schema.ContentType, ids []uuid.UUID, states []string, out map[uuid.UUID]entryVersions,
 ) error {
 	if !slices.ContainsFunc(t.Fields, func(f schema.Field) bool { return f.Linked() && !f.Hidden }) {
 		return nil
 	}
 	ds := postgres.From("links").
-		Select("state", "field_id", goqu.COALESCE(goqu.C("locale"), ""), goqu.COALESCE(goqu.C("target_id"), goqu.C("target_asset"))).
-		Where(goqu.C("source_id").Eq(id), goqu.C("state").In(states), goqu.C("blocks_field_id").IsNull()).
-		Order(goqu.C("state").Asc(), goqu.C("field_id").Asc(), goqu.C("locale").Asc(), goqu.C("position").Asc())
+		Select("source_id", "state", "field_id", goqu.COALESCE(goqu.C("locale"), ""),
+			goqu.COALESCE(goqu.C("target_id"), goqu.C("target_asset"))).
+		Where(goqu.C("source_id").In(ids), goqu.C("state").In(states), goqu.C("blocks_field_id").IsNull()).
+		Order(goqu.C("source_id").Asc(), goqu.C("state").Asc(), goqu.C("field_id").Asc(), goqu.C("locale").Asc(),
+			goqu.C("position").Asc())
 	_, err := collect(ctx, w.tx, ds, func(row pgx.CollectableRow) (struct{}, error) {
 		var (
-			name, locale  string
-			field, target uuid.UUID
+			name, locale          string
+			source, field, target uuid.UUID
 		)
-		if err := row.Scan(&name, &field, &locale, &target); err != nil {
+		if err := row.Scan(&source, &name, &field, &locale, &target); err != nil {
 			return struct{}{}, err
 		}
 		f, ok := t.Field(field)
-		v := out[state(name)]
+		v := out[source][state(name)]
 		if !ok || f.Hidden || !f.Linked() || f.Translated != (locale != "") || v == nil {
 			return struct{}{}, nil
 		}

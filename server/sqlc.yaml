@@ -8,6 +8,8 @@ sql:
       - internal/db/queries/platform.sql
       - internal/db/queries/users.sql
       - internal/db/queries/providers.sql
+      - internal/db/queries/api.sql
+      - internal/db/queries/webhooks.sql
     gen:
       go:
         package: platformdb
@@ -20,6 +22,7 @@ sql:
     queries:
       - internal/db/queries/tenant.sql
       - internal/db/queries/assets.sql
+      - internal/db/queries/changes.sql
     gen:
       go:
         package: tenantdb

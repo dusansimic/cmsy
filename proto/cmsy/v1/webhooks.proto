@@ -1,0 +1,227 @@
+syntax = "proto3";
+
+package cmsy.v1;
+
+import "buf/validate/validate.proto";
+import "cmsy/v1/access.proto";
+import "google/protobuf/timestamp.proto";
+
+// WebhookService manages the webhooks of one tenant. A webhook is a POST request
+// that cmsy sends to an address after content changed. The requests follow the
+// format of Standard Webhooks (https://www.standardwebhooks.com). The deployment
+// admin cannot use it.
+service WebhookService {
+  rpc ListWebhooks(ListWebhooksRequest) returns (ListWebhooksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // CreateWebhook returns the secret for the signatures one time.
+  // LIMIT_REACHED: the tenant has 20 webhooks.
+  // ADDRESS_NOT_ALLOWED: the address is an IP address or a name of a private or
+  // local network, and the server does not allow it. A name is checked again
+  // before each request.
+  rpc CreateWebhook(CreateWebhookRequest) returns (CreateWebhookResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // UpdateWebhook can also turn a webhook on and off. While it is off, new
+  // events are not kept, and waiting deliveries are not sent.
+  rpc UpdateWebhook(UpdateWebhookRequest) returns (UpdateWebhookResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // ReplaceWebhookSecret makes a new secret. For 24 hours, each request has the
+  // signatures of the new and of the old secret.
+  rpc ReplaceWebhookSecret(ReplaceWebhookSecretRequest) returns (ReplaceWebhookSecretResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // DeleteWebhook also deletes its deliveries.
+  rpc DeleteWebhook(DeleteWebhookRequest) returns (DeleteWebhookResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // SendTestWebhook sends the event "webhook.test" now, also if the webhook is
+  // off. It makes a delivery that is not repeated.
+  rpc SendTestWebhook(SendTestWebhookRequest) returns (SendTestWebhookResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+  // SendAgain sends a delivery again now, with the same ID and content. It
+  // starts the attempts from the beginning. The webhook must be on.
+  // FAILED_PRECONDITION if the delivery still collects events or is on its way.
+  rpc SendAgain(SendAgainRequest) returns (SendAgainResponse) {
+    option (cmsy.v1.access) = {tenant_role: ROLE_ADMIN};
+  }
+}
+
+enum WebhookEvent {
+  WEBHOOK_EVENT_UNSPECIFIED = 0;
+  // An entry, or one of its languages, goes to the website or changes there.
+  WEBHOOK_EVENT_ENTRY_PUBLISHED = 1;
+  WEBHOOK_EVENT_ENTRY_UNPUBLISHED = 2;
+  // Only for an entry that was published until then.
+  WEBHOOK_EVENT_ENTRY_DELETED = 3;
+  // An asset that a published entry uses has a new file, text or focus point.
+  WEBHOOK_EVENT_ASSET_CHANGED = 4;
+  // A content type, block type or language changed.
+  WEBHOOK_EVENT_SCHEMA_CHANGED = 5;
+}
+
+message WebhookSettings {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "^[^\\x00]*$"
+  }];
+  // It can have a secret part, so only admins see it.
+  string url = 2 [(buf.validate.field).string = {
+    max_len: 1000
+    pattern: "^https?://[^\\x00\\s#]+$"
+  }];
+  repeated WebhookEvent events = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // How long to collect events after the first one, before one request sends
+  // all of them. 0 sends one request for each event.
+  int32 collect_seconds = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 600
+  }];
+  bool enabled = 5;
+}
+
+message Webhook {
+  string id = 1;
+  WebhookSettings settings = 2;
+  google.protobuf.Timestamp created_at = 3;
+  // The state of the newest delivery that is sent or failed. Not set: none.
+  DeliveryStatus last_status = 4;
+  google.protobuf.Timestamp last_at = 5;
+  // The receiver answered 410 Gone, so the server turned the webhook off. The
+  // next change with enabled = true removes this mark.
+  bool gone = 6;
+}
+
+message ListWebhooksRequest {}
+
+message ListWebhooksResponse {
+  repeated Webhook webhooks = 1;
+}
+
+message CreateWebhookRequest {
+  WebhookSettings settings = 1 [(buf.validate.field).required = true];
+}
+
+message CreateWebhookResponse {
+  Webhook webhook = 1;
+  // "whsec_" and base64.
+  string secret = 2;
+}
+
+message UpdateWebhookRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  WebhookSettings settings = 2 [(buf.validate.field).required = true];
+}
+
+message UpdateWebhookResponse {
+  Webhook webhook = 1;
+}
+
+message ReplaceWebhookSecretRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message ReplaceWebhookSecretResponse {
+  string secret = 1;
+}
+
+message DeleteWebhookRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message DeleteWebhookResponse {}
+
+message SendTestWebhookRequest {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message SendTestWebhookResponse {
+  string delivery_id = 1;
+}
+
+enum DeliveryStatus {
+  DELIVERY_STATUS_UNSPECIFIED = 0;
+  // It collects events.
+  DELIVERY_STATUS_COLLECTING = 1;
+  // It waits for its first or next attempt.
+  DELIVERY_STATUS_WAITING = 2;
+  // The receiver answered with a status from 200 to 299.
+  DELIVERY_STATUS_SENT = 3;
+  // All attempts failed, or the webhook was turned off.
+  DELIVERY_STATUS_FAILED = 4;
+}
+
+enum DeliveryProblem {
+  DELIVERY_PROBLEM_UNSPECIFIED = 0;
+  // Another status than 200 to 299. See response_status. Redirects also.
+  DELIVERY_PROBLEM_STATUS = 1;
+  // No answer in time.
+  DELIVERY_PROBLEM_TIMEOUT = 2;
+  // The name has no address.
+  DELIVERY_PROBLEM_NAME = 3;
+  // The address is in a private or local network.
+  DELIVERY_PROBLEM_ADDRESS_NOT_ALLOWED = 4;
+  DELIVERY_PROBLEM_TLS = 5;
+  // No connection, or the connection broke.
+  DELIVERY_PROBLEM_CONNECTION = 6;
+  // The webhook was off.
+  DELIVERY_PROBLEM_WEBHOOK_OFF = 7;
+}
+
+message Delivery {
+  // Also the header "webhook-id".
+  string id = 1;
+  DeliveryStatus status = 2;
+  // The kinds of the events, each one time. Empty for a test.
+  repeated WebhookEvent events = 3;
+  int32 event_count = 4;
+  // The body of the request.
+  string body = 5;
+  int32 attempts = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp last_attempt_at = 8;
+  google.protobuf.Timestamp next_attempt_at = 9;
+  // Of the last attempt.
+  DeliveryProblem problem = 10;
+  int32 response_status = 11;
+  int32 duration_ms = 12;
+}
+
+message ListDeliveriesRequest {
+  string webhook_id = 1 [(buf.validate.field).string.uuid = true];
+  // 0 means 25.
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  string page_token = 3 [(buf.validate.field).string.max_len = 100];
+}
+
+message ListDeliveriesResponse {
+  // Newest first. The server deletes them after 30 days.
+  repeated Delivery deliveries = 1;
+  string next_page_token = 2;
+}
+
+message SendAgainRequest {
+  string delivery_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message SendAgainResponse {}

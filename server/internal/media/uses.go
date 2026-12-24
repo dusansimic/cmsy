@@ -89,6 +89,20 @@ func usedIn(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, error) {
 	return used[id], err
 }
 
+// publishedUse tells if a published entry uses the asset.
+func publishedUse(ctx context.Context, tx pgx.Tx, id uuid.UUID) (used bool, err error) {
+	types, err := schema.Load(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM ("+usedBy(types, listedAsset)+
+		") u WHERE u.state = 'published')", noCache, pgx.NamedArgs{"assets": []uuid.UUID{id}}).Scan(&used)
+	if err != nil {
+		return false, fmt.Errorf("find the published uses of the asset: %w", err)
+	}
+	return used, nil
+}
+
 // Use is one field of one entry that has the asset.
 type Use struct {
 	Entry uuid.UUID

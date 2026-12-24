@@ -38,6 +38,8 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	// MaxUpload is the largest size of an uploaded file in bytes.
 	MaxUpload int64
+	// WebhookAllowPrivate lets webhooks reach private and local networks.
+	WebhookAllowPrivate bool
 }
 
 // S3 holds the object storage settings.
@@ -67,6 +69,8 @@ func Load(getenv func(string) string) (Config, error) {
 		},
 		TrustedProxies: r.trustedProxies(),
 		MaxUpload:      r.maxUpload(),
+
+		WebhookAllowPrivate: r.flag("CMSY_WEBHOOK_ALLOW_PRIVATE"),
 	}
 	cfg.S3.Endpoint, cfg.S3.Secure = r.s3Endpoint()
 
@@ -175,6 +179,18 @@ func (r *reader) secretKey() []byte {
 	}
 	r.fail("CMSY_SECRET_KEY", "must be 32 bytes in base64 or hex, for example the output of: openssl rand -base64 32")
 	return nil
+}
+
+// flag reads an optional true or false.
+func (r *reader) flag(name string) bool {
+	switch r.getenv(name) {
+	case "", "false":
+		return false
+	case "true":
+		return true
+	}
+	r.fail(name, "must be true or false")
+	return false
 }
 
 func (r *reader) maxUpload() int64 {

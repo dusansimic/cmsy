@@ -231,12 +231,21 @@ func (s *sso) count(t testing.TB, table string) int {
 	return n
 }
 
+// events reads the audit log of the tenant "a", the newest first. It reads the
+// table: the deployment admin cannot read the log, and another user would change
+// what the tests count.
 func (s *sso) events(t testing.TB, action string) []*cmsyv1.AuditEvent {
 	t.Helper()
-	res, err := s.root.on("a").audit.ListAuditEvents(context.Background(),
-		&cmsyv1.ListAuditEventsRequest{PageSize: 200})
-	must(t, err)
-	return slices.DeleteFunc(res.GetEvents(), func(e *cmsyv1.AuditEvent) bool { return e.GetAction() != action })
+	rows := s.strings(t, `SELECT json_strip_nulls(json_build_object(
+			'action', l.action, 'details', l.details, 'actorUserId', l.actor_user_id))::text
+		FROM platform.audit_log l JOIN platform.tenants t ON t.id = l.tenant_id
+		WHERE t.slug = 'a' AND l.action = $1 ORDER BY l.id DESC`, action)
+	events := make([]*cmsyv1.AuditEvent, len(rows))
+	for i, row := range rows {
+		events[i] = &cmsyv1.AuditEvent{}
+		must(t, protojson.Unmarshal([]byte(row), events[i]))
+	}
+	return events
 }
 
 func TestProviderSettings(t *testing.T) {
@@ -900,7 +909,8 @@ func TestProviderSecretsStaySecret(t *testing.T) {
 	keep(admin.providers.GetProviderTest(ctx, &cmsyv1.GetProviderTestRequest{TestId: res.GetTestId()}))
 	callback := b.startLogin(t, person("a", "a@example.com"))
 	b.land(t, callback)
-	keep(admin.audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{}))
+	boss := s.member(t, s.root, "a", cmsyv1.Role_ROLE_ADMIN)
+	keep(boss.audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{}))
 	refused := b.startLogin(t, person("a", "a@example.com", "case", oidctest.CaseExpired))
 	b.land(t, refused)
 	keep(admin.providers.DeleteProvider(ctx, &cmsyv1.DeleteProviderRequest{}))

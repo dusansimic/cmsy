@@ -9,6 +9,10 @@ SELECT pg_advisory_xact_lock(hashtextextended('cmsy-idp-' || sqlc.arg(tenant_id)
 -- name: GetProvider :one
 SELECT * FROM platform.idps WHERE tenant_id = @tenant_id;
 
+-- name: ListProviderSecrets :many
+-- Of all tenants, for the check of the secret key at start.
+SELECT tenant_id, client_secret FROM platform.idps;
+
 -- name: SaveProvider :one
 INSERT INTO platform.idps
     (tenant_id, preset, address, application, issuer, client_id, client_secret,

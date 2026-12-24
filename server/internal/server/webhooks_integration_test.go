@@ -866,6 +866,41 @@ func TestWebhookOff(t *testing.T) {
 	noErrors(t, a)
 }
 
+// A secret that cannot be decrypted, for example after CMSY_SECRET_KEY was
+// lost, fails only the deliveries of its webhook. One new secret repairs it.
+func TestWebhookLostSecret(t *testing.T) {
+	ctx := context.Background()
+	c := hooksCMS(t)
+	a, admin := c.app, c.admin.browser
+	broken, good := newReceiver(t), newReceiver(t)
+	h := addHook(t, admin, broken.url, 0, published)
+	other := addHook(t, admin, good.url, 0, published)
+	// Not a sealed value of this key.
+	a.exec(t, "UPDATE platform.webhooks SET secret = '\\x01ff' WHERE id = $1", h.GetId())
+
+	c.mustPublish(c.product("one", nil), "en")
+	good.wait(t, a, 1)
+	lost := func(d *cmsyv1.Delivery) {
+		t.Helper()
+		equal(t, "problem", d.GetProblem(), cmsyv1.DeliveryProblem_DELIVERY_PROBLEM_SECRET)
+		equal(t, "attempts", d.GetAttempts(), int32(0))
+	}
+	first := deliveries(t, admin, h)[0].GetId()
+	lost(waitDelivery(t, a, admin, h, first, "no secret", has(failedStatus)))
+	lost(waitDelivery(t, a, admin, h, sendTest(t, admin, h), "test", has(failedStatus)))
+	equal(t, "no request", len(broken.got()), 0)
+
+	// The lost secret stays as the old one for 24 hours. It signs nothing.
+	res, err := admin.webhooks().ReplaceWebhookSecret(ctx, &cmsyv1.ReplaceWebhookSecretRequest{Id: h.GetId()})
+	must(t, err)
+	must(t, sendAgain(admin, first))
+	broken.wait(t, a, 1)[0].signedBy(t, res.GetSecret())
+	waitDelivery(t, a, admin, h, first, "sent", has(sentStatus))
+	settle(t, a)
+	equal(t, "the other webhook", deliveries(t, admin, other)[0].GetStatus(), sentStatus)
+	noErrors(t, a)
+}
+
 // A tenant with a slow receiver has at most 3 requests, and the others do not
 // wait for it.
 func TestWebhookFairness(t *testing.T) {

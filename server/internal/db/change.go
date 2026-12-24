@@ -51,6 +51,9 @@ func (d *DB) ChangeSchema(ctx context.Context, tenant Tenant, fn func(pgx.Tx, Te
 	if err != nil {
 		return ErrTenantNotFound
 	}
+	if d.isDamaged(tenant.Key) {
+		return ErrTenantOffline
+	}
 	release, err := d.changes.enter(ctx, tenant.ID)
 	if err != nil {
 		return err
@@ -160,6 +163,9 @@ func (d *DB) InTenantSchema(ctx context.Context, tenant Tenant, fn func(tx pgx.T
 	schema, err := schemaName(tenant.Key)
 	if err != nil {
 		return ErrTenantNotFound
+	}
+	if d.isDamaged(tenant.Key) {
+		return ErrTenantOffline
 	}
 	release, err := d.work.enter(ctx, tenant.ID)
 	if err != nil {

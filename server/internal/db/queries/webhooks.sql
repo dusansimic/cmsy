@@ -5,6 +5,10 @@
 -- One new webhook of a tenant at a time, until the transaction ends.
 SELECT pg_advisory_xact_lock(hashtextextended('cmsy-webhooks-' || sqlc.arg(tenant_id)::uuid::text, 0));
 
+-- name: ListWebhookSecrets :many
+-- Of all tenants, for the check of the secret key at start.
+SELECT tenant_id, secret FROM platform.webhooks;
+
 -- name: CountWebhooks :one
 SELECT count(*) FROM platform.webhooks WHERE tenant_id = $1;
 
@@ -188,9 +192,10 @@ SET status = @status, attempts = attempts + 1, last_attempt_at = @last_attempt_a
 WHERE tenant_id = @tenant_id AND id = @id AND claimed_until = @claimed_until::timestamptz;
 
 -- name: FailDelivery :exec
+-- For a delivery that is not sent. It is no attempt.
 UPDATE platform.webhook_deliveries
-SET status = 'failed', problem = 'webhook_off', next_attempt_at = NULL, claimed_until = NULL
-WHERE tenant_id = $1 AND id = $2;
+SET status = 'failed', problem = @problem, next_attempt_at = NULL, claimed_until = NULL
+WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: FailWaitingDeliveries :exec
 -- A delivery with a running request records its own result.

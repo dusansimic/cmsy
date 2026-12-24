@@ -19,7 +19,7 @@ var (
 	// ErrTenantNotFound means that there is no such tenant.
 	ErrTenantNotFound = errors.New("tenant not found")
 	// ErrTenantOffline means that the schema of the tenant does not have all
-	// migrations.
+	// migrations, or that its access rules are wrong.
 	ErrTenantOffline = errors.New("tenant is offline")
 	// ErrTenantBusy means that other work uses the schema of the tenant.
 	ErrTenantBusy = errors.New("the tenant is in use, try again later")
@@ -37,7 +37,7 @@ type Tenant struct {
 	Name      string
 	CreatedAt time.Time
 	// Online is false while the schema of the tenant does not have all
-	// migrations.
+	// migrations, or if the start check found wrong access rules.
 	Online bool
 	Limits Limits
 }
@@ -58,7 +58,7 @@ func (d *DB) tenant(row platformdb.PlatformTenant) Tenant {
 		Slug:      row.Slug,
 		Name:      row.Name,
 		CreatedAt: row.CreatedAt,
-		Online:    row.MigrationVersion >= d.tenantVersion,
+		Online:    row.MigrationVersion >= d.tenantVersion && !d.isDamaged(row.Key),
 		Limits:    Limits{ContentTypes: row.MaxContentTypes, Fields: row.MaxFields, BlockTypes: row.MaxBlockTypes},
 	}
 }
@@ -143,6 +143,9 @@ func (d *DB) InTenant(ctx context.Context, tenant Tenant, fn func(pgx.Tx) error)
 	schema, err := schemaName(tenant.Key)
 	if err != nil {
 		return ErrTenantNotFound
+	}
+	if d.isDamaged(tenant.Key) {
+		return ErrTenantOffline
 	}
 	return d.inEntered(ctx, schema, pgx.TxOptions{}, func(tx pgx.Tx) error {
 		// All settings are local to the transaction.

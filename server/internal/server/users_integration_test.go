@@ -381,10 +381,14 @@ func TestAuditLogAndNoSecrets(t *testing.T) {
 	if !slices.Equal(actions, want) {
 		t.Errorf("actions = %v", actions)
 	}
-	asRoot, err := root.on("bakery").audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{})
+	// The log of a tenant has names of content, so the deployment admin does not
+	// read it.
+	_, err = root.on("bakery").audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{})
+	wantCode(t, "the deployment admin", err, connect.CodePermissionDenied)
+	own, err := root.audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{})
 	must(t, err)
-	if len(asRoot.GetEvents()) != len(want) {
-		t.Errorf("the deployment admin sees %d events", len(asRoot.GetEvents()))
+	if len(own.GetEvents()) == 0 {
+		t.Error("the log of the deployment is empty")
 	}
 	_, err = boss.audit.ListAuditEvents(ctx, &cmsyv1.ListAuditEventsRequest{PageToken: "nothing"})
 	wantCode(t, "a wrong page token", err, connect.CodeInvalidArgument)

@@ -183,6 +183,9 @@ enum DeliveryProblem {
   DELIVERY_PROBLEM_CONNECTION = 6;
   // The webhook was off.
   DELIVERY_PROBLEM_WEBHOOK_OFF = 7;
+  // The signing secret cannot be decrypted, so no request was sent. A new
+  // secret helps. See CMSY_SECRET_KEY.
+  DELIVERY_PROBLEM_SECRET = 8;
 }
 
 message Delivery {

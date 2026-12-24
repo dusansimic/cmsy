@@ -11,9 +11,12 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/dusansimic/cmsy/server/internal/auth"
 	"github.com/dusansimic/cmsy/server/internal/config"
 	"github.com/dusansimic/cmsy/server/internal/db"
+	"github.com/dusansimic/cmsy/server/internal/gen/platformdb"
 	"github.com/dusansimic/cmsy/server/internal/jobs"
 	"github.com/dusansimic/cmsy/server/internal/media"
 	"github.com/dusansimic/cmsy/server/internal/secret"
@@ -70,6 +73,7 @@ func New(ctx context.Context, cfg config.Config, version string) (*Server, error
 		s.Close()
 		return nil, err
 	}
+	warnLostSecrets(ctx, database, secrets, hookSecrets)
 	authz := auth.New(database, cfg.PublicURL, cfg.TrustedProxies)
 	library := media.New(database, store, authz, cfg.MaxUpload)
 	hooks := webhooks.New(database, hookSecrets, cfg.WebhookAllowPrivate)
@@ -105,6 +109,43 @@ func logSetupLink(ctx context.Context, database *db.DB, publicURL *url.URL) erro
 	}
 	slog.WarnContext(ctx, "setup is needed: open this link to make the deployment admin", "link", link)
 	return nil
+}
+
+// warnLostSecrets tells in the log if CMSY_SECRET_KEY does not decrypt the
+// stored secrets. cmsy starts: only the login providers and webhooks with these
+// secrets do not work. The log has only their number.
+func warnLostSecrets(ctx context.Context, database *db.DB, providerSecrets, hookSecrets *secret.Box) {
+	var providers, hooks int
+	err := database.InDeployment(ctx, func(tx pgx.Tx) error {
+		q := platformdb.New(tx)
+		storedProviders, err := q.ListProviderSecrets(ctx)
+		if err != nil {
+			return err
+		}
+		for _, row := range storedProviders {
+			if _, err := providerSecrets.Open(row.TenantID, row.ClientSecret); err != nil {
+				providers++
+			}
+		}
+		storedHooks, err := q.ListWebhookSecrets(ctx)
+		if err != nil {
+			return err
+		}
+		for _, row := range storedHooks {
+			if _, err := hookSecrets.Open(row.TenantID, row.Secret); err != nil {
+				hooks++
+			}
+		}
+		return nil
+	})
+	switch {
+	case err != nil:
+		slog.WarnContext(ctx, "cannot check the stored secrets", "error", err)
+	case providers+hooks > 0:
+		slog.WarnContext(ctx, "CMSY_SECRET_KEY does not decrypt stored secrets. Check that it is the key of this "+
+			"installation. Else enter the client secrets again and make new webhook secrets",
+			"login_providers", providers, "webhooks", hooks)
+	}
 }
 
 // Close releases the connections.

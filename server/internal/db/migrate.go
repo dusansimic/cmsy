@@ -26,11 +26,15 @@ const (
 )
 
 // Migrate applies the platform migrations, removes tenants that were never
-// complete, and then migrates each old tenant. A tenant that fails is logged and
-// stays offline. More than one server can start at the same time.
+// complete, migrates each old tenant and then checks the access rules. A tenant
+// that fails is logged and stays offline. More than one server can start at the
+// same time.
 func (d *DB) Migrate(ctx context.Context) error {
 	return d.withLock(ctx, func() error {
 		if err := d.checkLoginRole(ctx); err != nil {
+			return err
+		}
+		if err := d.checkRestoredRoles(ctx); err != nil {
 			return err
 		}
 		// The version table is in this schema, because the login role has no
@@ -48,7 +52,10 @@ func (d *DB) Migrate(ctx context.Context) error {
 		if err := d.removeAllUnfinished(ctx); err != nil {
 			return err
 		}
-		return d.migrateTenants(ctx)
+		if err := d.migrateTenants(ctx); err != nil {
+			return err
+		}
+		return d.checkRights(ctx)
 	})
 }
 
@@ -85,7 +92,8 @@ func (d *DB) checkLoginRole(ctx context.Context) error {
 	}
 	if len(foreign) > 0 {
 		return fmt.Errorf("the role %s exists, but the database role %s cannot manage it. "+
-			"Another cmsy installation uses this Postgres server. Each installation needs its own Postgres server",
+			"Another cmsy installation uses this Postgres server (each installation needs its own), "+
+			"or the roles were restored wrong. See docs/backup.md",
 			foreign[0], quotedRole)
 	}
 	return nil

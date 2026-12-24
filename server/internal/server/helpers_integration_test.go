@@ -319,26 +319,16 @@ func must(t testing.TB, err error) {
 	}
 }
 
-// sql runs fn with a connection that can change all rows, also columns that
-// cmsy itself cannot change. Only for tests.
+// sql runs fn with a connection of the superuser, who can read and change all
+// rows, also columns that cmsy itself cannot change. Only for tests.
 func (a *app) sql(t testing.TB, fn func(ctx context.Context, conn *pgx.Conn) error) {
 	t.Helper()
 	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, a.databaseURL)
+	conn, err := pgx.Connect(ctx, testenv.SuperuserURL(t, a.databaseURL))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { must(t, conn.Close(ctx)) }()
-	// The owner of the tables can give the rights. Row-level security is forced
-	// also for the owner, so the deployment role reads the rows.
-	for _, statement := range []string{
-		"GRANT ALL ON ALL TABLES IN SCHEMA platform TO cmsy_deploy",
-		"SET ROLE cmsy_deploy",
-	} {
-		if _, err := conn.Exec(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if err := fn(ctx, conn); err != nil {
 		t.Fatal(err)
 	}

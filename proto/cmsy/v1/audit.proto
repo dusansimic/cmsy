@@ -6,9 +6,9 @@ import "buf/validate/validate.proto";
 import "cmsy/v1/access.proto";
 import "google/protobuf/timestamp.proto";
 
-// AuditService reads the audit log. With Cmsy-Tenant it gives the events of the
-// tenant. The deployment admin without Cmsy-Tenant gets the events of the
-// installation.
+// AuditService reads the audit log. A tenant admin gets the events of the
+// tenant. The deployment admin gets only the events of the installation, without
+// Cmsy-Tenant: the log of a tenant has names of its content.
 service AuditService {
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;

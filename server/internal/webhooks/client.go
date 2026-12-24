@@ -35,6 +35,7 @@ const (
 	problemTLS        = "tls"
 	problemConnection = "connection"
 	problemOff        = "webhook_off"
+	problemSecret     = "secret"
 )
 
 // newTransport makes the connections of the requests. It uses no proxy of the

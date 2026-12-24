@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
+	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -28,6 +29,11 @@ type auditService struct{ db *db.DB }
 
 func (s auditService) ListAuditEvents(ctx context.Context, req *cmsyv1.ListAuditEventsRequest) (*cmsyv1.ListAuditEventsResponse, error) {
 	call := auth.CallFrom(ctx)
+	// The log of a tenant has names of files and entries, and the deployment
+	// admin has no access to content.
+	if call.Deployment && call.Tenant != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, "you cannot do this")
+	}
 	// Without a tenant it is the log of the deployment. Only the deployment
 	// admin can leave out the tenant.
 	var tenantID *uuid.UUID

@@ -910,6 +910,7 @@ export const en = {
       tls: "The secure connection failed.",
       connection: "No connection, or the connection broke.",
       off: "The webhook was off.",
+      secret: "The secret of this webhook cannot be read, so cmsy sent nothing.",
       unknown: "The delivery failed.",
     },
     hint: {
@@ -924,6 +925,7 @@ export const en = {
       tls: "Check the certificate of the receiver. It must be valid and trusted.",
       connection: "Check that the receiver runs and accepts connections.",
       off: "Turn the webhook on, then send again.",
+      secret: "Make a new secret, put it into the receiver, then send again.",
       unknown: "Send again, or look at the log of the receiver.",
     },
   },

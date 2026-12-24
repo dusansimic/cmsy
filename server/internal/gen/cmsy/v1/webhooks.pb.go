@@ -161,6 +161,9 @@ const (
 	DeliveryProblem_DELIVERY_PROBLEM_CONNECTION DeliveryProblem = 6
 	// The webhook was off.
 	DeliveryProblem_DELIVERY_PROBLEM_WEBHOOK_OFF DeliveryProblem = 7
+	// The signing secret cannot be decrypted, so no request was sent. A new
+	// secret helps. See CMSY_SECRET_KEY.
+	DeliveryProblem_DELIVERY_PROBLEM_SECRET DeliveryProblem = 8
 )
 
 // Enum value maps for DeliveryProblem.
@@ -174,6 +177,7 @@ var (
 		5: "DELIVERY_PROBLEM_TLS",
 		6: "DELIVERY_PROBLEM_CONNECTION",
 		7: "DELIVERY_PROBLEM_WEBHOOK_OFF",
+		8: "DELIVERY_PROBLEM_SECRET",
 	}
 	DeliveryProblem_value = map[string]int32{
 		"DELIVERY_PROBLEM_UNSPECIFIED":         0,
@@ -184,6 +188,7 @@ var (
 		"DELIVERY_PROBLEM_TLS":                 5,
 		"DELIVERY_PROBLEM_CONNECTION":          6,
 		"DELIVERY_PROBLEM_WEBHOOK_OFF":         7,
+		"DELIVERY_PROBLEM_SECRET":              8,
 	}
 )
 
@@ -1330,7 +1335,7 @@ const file_cmsy_v1_webhooks_proto_rawDesc = "" +
 	"\x1aDELIVERY_STATUS_COLLECTING\x10\x01\x12\x1b\n" +
 	"\x17DELIVERY_STATUS_WAITING\x10\x02\x12\x18\n" +
 	"\x14DELIVERY_STATUS_SENT\x10\x03\x12\x1a\n" +
-	"\x16DELIVERY_STATUS_FAILED\x10\x04*\x90\x02\n" +
+	"\x16DELIVERY_STATUS_FAILED\x10\x04*\xad\x02\n" +
 	"\x0fDeliveryProblem\x12 \n" +
 	"\x1cDELIVERY_PROBLEM_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17DELIVERY_PROBLEM_STATUS\x10\x01\x12\x1c\n" +
@@ -1339,7 +1344,8 @@ const file_cmsy_v1_webhooks_proto_rawDesc = "" +
 	"$DELIVERY_PROBLEM_ADDRESS_NOT_ALLOWED\x10\x04\x12\x18\n" +
 	"\x14DELIVERY_PROBLEM_TLS\x10\x05\x12\x1f\n" +
 	"\x1bDELIVERY_PROBLEM_CONNECTION\x10\x06\x12 \n" +
-	"\x1cDELIVERY_PROBLEM_WEBHOOK_OFF\x10\a2\xe5\x05\n" +
+	"\x1cDELIVERY_PROBLEM_WEBHOOK_OFF\x10\a\x12\x1b\n" +
+	"\x17DELIVERY_PROBLEM_SECRET\x10\b2\xe5\x05\n" +
 	"\x0eWebhookService\x12V\n" +
 	"\fListWebhooks\x12\x1c.cmsy.v1.ListWebhooksRequest\x1a\x1d.cmsy.v1.ListWebhooksResponse\"\t\x8a\xb5\x18\x02\x10\x03\x90\x02\x01\x12V\n" +
 	"\rCreateWebhook\x12\x1d.cmsy.v1.CreateWebhookRequest\x1a\x1e.cmsy.v1.CreateWebhookResponse\"\x06\x8a\xb5\x18\x02\x10\x03\x12V\n" +

@@ -27,7 +27,7 @@ import { isPending, pollDelay } from "./poll-delay";
 import { eventKey, useDeliveryStatus } from "./webhook-labels";
 
 type ProblemKey =
-  "status" | "timeout" | "name" | "address" | "tls" | "connection" | "off" | "unknown";
+  "status" | "timeout" | "name" | "address" | "tls" | "connection" | "off" | "secret" | "unknown";
 
 const problems: Partial<Record<number, ProblemKey>> = {
   [DeliveryProblem.STATUS]: "status",
@@ -37,6 +37,7 @@ const problems: Partial<Record<number, ProblemKey>> = {
   [DeliveryProblem.TLS]: "tls",
   [DeliveryProblem.CONNECTION]: "connection",
   [DeliveryProblem.WEBHOOK_OFF]: "off",
+  [DeliveryProblem.SECRET]: "secret",
 };
 
 /** What the user can do about a problem. */

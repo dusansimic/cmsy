@@ -136,6 +136,9 @@ func TestEntryList(t *testing.T) {
 	got = c.all(&cmsyv1.ListEntriesRequest{TypeId: untitled, PageSize: 2, Sort: cmsyv1.EntrySort_ENTRY_SORT_TITLE_ASC})
 	equal(t, "untitled", titles(got), []string{""})
 	equal(t, "untitled search", len(c.all(&cmsyv1.ListEntriesRequest{TypeId: untitled, Search: "x"})), 0)
+	c.mustCreate("plain", obj{"title": "Čaj Ђак"}, nil)
+	got = c.all(&cmsyv1.ListEntriesRequest{TypeId: plain, Search: "čAJ ђАК"})
+	equal(t, "case of other letters", titles(got), []string{"Čaj Ђак"})
 
 	// A token is checked.
 	token := c.list(&cmsyv1.ListEntriesRequest{TypeId: typ, PageSize: 2}).GetNextPageToken()

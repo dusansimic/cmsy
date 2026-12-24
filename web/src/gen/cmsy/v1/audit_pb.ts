@@ -160,9 +160,9 @@ export const ActorKindSchema: GenEnum<ActorKind> = /*@__PURE__*/
   enumDesc(file_cmsy_v1_audit, 0);
 
 /**
- * AuditService reads the audit log. With Cmsy-Tenant it gives the events of the
- * tenant. The deployment admin without Cmsy-Tenant gets the events of the
- * installation.
+ * AuditService reads the audit log. A tenant admin gets the events of the
+ * tenant. The deployment admin gets only the events of the installation, without
+ * Cmsy-Tenant: the log of a tenant has names of its content.
  *
  * @generated from service cmsy.v1.AuditService
  */

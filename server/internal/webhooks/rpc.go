@@ -57,6 +57,7 @@ var problems = map[string]cmsyv1.DeliveryProblem{
 	problemTLS:        cmsyv1.DeliveryProblem_DELIVERY_PROBLEM_TLS,
 	problemConnection: cmsyv1.DeliveryProblem_DELIVERY_PROBLEM_CONNECTION,
 	problemOff:        cmsyv1.DeliveryProblem_DELIVERY_PROBLEM_WEBHOOK_OFF,
+	problemSecret:     cmsyv1.DeliveryProblem_DELIVERY_PROBLEM_SECRET,
 }
 
 type service struct{ *Webhooks }

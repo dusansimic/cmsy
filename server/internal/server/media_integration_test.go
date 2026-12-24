@@ -623,12 +623,18 @@ func TestMediaUploadLimit(t *testing.T) {
 // waits.
 func (c *cms) stall(t *testing.T, name string, size int, part []byte) net.Conn {
 	t.Helper()
-	address := c.writer.address(t)
+	return stall(t, c.writer.browser, name, size, part)
+}
+
+// stall is cms.stall for any user of the tenant "a".
+func stall(t *testing.T, b *browser, name string, size int, part []byte) net.Conn {
+	t.Helper()
+	address := b.address(t)
 	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", address.Host)
 	must(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	cookie := ""
-	for _, k := range c.writer.jar.Cookies(address) {
+	for _, k := range b.jar.Cookies(address) {
 		cookie += k.Name + "=" + k.Value + "; "
 	}
 	head := "POST /upload/a HTTP/1.1\r\nHost: " + address.Host + "\r\nCookie: " + cookie +
@@ -708,12 +714,21 @@ func TestMediaInterruptedUpload(t *testing.T) {
 		return res.status
 	}
 
-	// Four uploads of one tenant take all its places.
+	// Two uploads of one user take all its places. Other users go on.
 	var stalled []net.Conn
-	for range 4 {
+	for range 2 {
 		stalled = append(stalled, c.stall(t, "a.jpg", len(photograph), part))
 	}
-	// A probe takes a place for a moment, so it waits for the four.
+	// A probe takes a place for a moment, so it waits for the two.
+	time.Sleep(time.Second)
+	own := func() int { return c.writer.send(t, "a", "", "b.jpg", bytes.NewReader(part)).status }
+	a.waitFor(t, "the user has no place", func() bool { return own() == http.StatusServiceUnavailable })
+	equal(t, "another user", probe(), http.StatusUnprocessableEntity)
+	// Two more of another user take all places of the tenant.
+	other := a.member(t, c.root, "a", cmsyv1.Role_ROLE_WRITER)
+	for range 2 {
+		stalled = append(stalled, stall(t, other.browser, "a.jpg", len(photograph), part))
+	}
 	time.Sleep(time.Second)
 	a.waitFor(t, "the uploads hold the places", func() bool { return probe() == http.StatusServiceUnavailable })
 	// The clients go away.

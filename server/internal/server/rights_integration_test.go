@@ -69,7 +69,9 @@ var rights = map[string][]string{
 	"/cmsy.v1.UserService/ListUserSessions":    admins,
 	"/cmsy.v1.UserService/EndUserSession":      admins,
 	"/cmsy.v1.UserService/EndUserSessions":     admins,
-	"/cmsy.v1.AuditService/ListAuditEvents":    admins,
+	// The deployment admin reads only the log of the deployment, without a
+	// tenant. TestAuditLogAndNoSecrets calls that.
+	"/cmsy.v1.AuditService/ListAuditEvents": tenantAdmins,
 
 	"/cmsy.v1.TenantService/ListTenants":      deploymentOnly,
 	"/cmsy.v1.TenantService/CreateTenant":     deploymentOnly,

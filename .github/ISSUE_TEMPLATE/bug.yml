@@ -1,0 +1,29 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        For a security problem, do not use this form. See
+        [SECURITY.md](https://github.com/dusansimic/cmsy/blob/main/SECURITY.md).
+        Remove passwords, tokens, keys and real content from logs.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of "docker compose exec cmsy cmsy version".
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What did you do, what did you expect, and what did you get?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

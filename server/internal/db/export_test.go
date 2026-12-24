@@ -23,3 +23,8 @@ func (d *DB) StartTenant(ctx context.Context, in NewTenant) (uuid.UUID, string, 
 	row, err := d.startTenant(ctx, in)
 	return row.ID, row.Key, err
 }
+
+// PlatformRules returns the access rules that the start check reads.
+func (d *DB) PlatformRules(ctx context.Context) ([]string, error) {
+	return d.stringRows(ctx, platformRulesQuery, fixedRoles, []string{platformSchema, riverSchema})
+}

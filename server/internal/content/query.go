@@ -284,6 +284,13 @@ func (q query) dataset() *goqu.SelectDataset {
 
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
+// containsText keeps the values of the column with the text in it. Upper and
+// lower case are the same. pg_c_utf8 is a collation of Postgres for all of
+// Unicode. With it, ILIKE is much faster than with the one of the database.
+func containsText(column exp.IdentifierExpression, text string) exp.Expression {
+	return goqu.L("? COLLATE pg_c_utf8", column).ILike("%" + likeEscape.Replace(text) + "%")
+}
+
 // titleContains keeps the entries with the text in the title, in any language
 // of the draft. Upper and lower case are the same.
 func titleContains(text string) condition {
@@ -292,13 +299,12 @@ func titleContains(text string) condition {
 		if !ok {
 			return goqu.L("false")
 		}
-		pattern := "%" + likeEscape.Replace(text) + "%"
 		if !f.Translated {
-			return goqu.T(sharedAlias).Col(f.Name).ILike(pattern)
+			return containsText(goqu.T(sharedAlias).Col(f.Name), text)
 		}
 		return goqu.L("EXISTS ?", q.languageRows(goqu.L("1")).Where(
 			goqu.T(languageAlias).Col("locale").In(q.languages),
-			goqu.T(languageAlias).Col(f.Name).ILike(pattern),
+			containsText(goqu.T(languageAlias).Col(f.Name), text),
 		))
 	}
 }

@@ -1,0 +1,9 @@
+# For the load test only (mise run test:load). The containers get only the CPU
+# cores that the test does not keep for itself and for the computer.
+services:
+  cmsy:
+    cpuset: ${LOAD_SERVER_CPUS:?}
+  postgres:
+    cpuset: ${LOAD_SERVER_CPUS:?}
+  s3:
+    cpuset: ${LOAD_SERVER_CPUS:?}

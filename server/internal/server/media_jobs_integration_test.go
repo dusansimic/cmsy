@@ -379,6 +379,41 @@ func TestMediaRightsDuringUpload(t *testing.T) {
 	}
 }
 
+// A change of the schema makes the end of an upload wait. A user who is
+// disabled in that time cannot store the file.
+func TestMediaDisabledWhileUploadWaits(t *testing.T) {
+	ctx := context.Background()
+	c := newCMS(t)
+	a := c.app
+	key := a.strings(t, "SELECT key FROM platform.tenants")[0]
+	writer := a.member(t, c.root, "a", cmsyv1.Role_ROLE_WRITER)
+
+	// The lock that a change of the schema takes.
+	conn, err := pgx.Connect(ctx, a.databaseURL)
+	must(t, err)
+	defer func() { must(t, conn.Close(ctx)) }()
+	_, err = conn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", "cmsy.schema:"+key)
+	must(t, err)
+
+	done := make(chan uploaded, 1)
+	go func() { done <- writer.send(t, "a", "", "late.txt", strings.NewReader("late")) }()
+	a.waitFor(t, "the upload waits for the schema", func() bool {
+		return len(a.strings(t, "SELECT pid::text FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")) == 1
+	})
+	_, err = c.admin.users.DisableUser(ctx, &cmsyv1.DisableUserRequest{UserId: writer.id})
+	must(t, err)
+	_, err = conn.Exec(ctx, "SELECT pg_advisory_unlock_all()")
+	must(t, err)
+
+	res := <-done
+	if res.status != http.StatusUnauthorized || res.answer.GetError() != cmsyv1.UploadError_UPLOAD_ERROR_DENIED {
+		t.Errorf("upload: %d %v", res.status, res.answer)
+	}
+	equal(t, "files", a.files(t), []string{})
+	equal(t, "rows", a.owner(t, "SELECT id::text FROM t_"+key+".assets"), []string{})
+	equal(t, "noted uploads", a.pending(t, key), []string{})
+}
+
 // A page with new pictures is opened for the first time, on a small machine.
 // All of them come, and another tenant can upload in that time.
 func TestMediaManyNewPictures(t *testing.T) {

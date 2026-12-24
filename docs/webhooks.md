@@ -2,7 +2,8 @@
 
 cmsy sends a `POST` request to your address after content changes. The requests
 use the format of [Standard Webhooks](https://www.standardwebhooks.com). A
-tenant admin adds webhooks in the tenant settings. A tenant can have 20.
+tenant admin adds webhooks on the page **Webhooks** in the menu. A tenant can
+have 20.
 
 **Answer fast, and expect a delivery twice.** Answer `2xx` before you do slow
 work. Use the header `webhook-id` to find a delivery that you got before.

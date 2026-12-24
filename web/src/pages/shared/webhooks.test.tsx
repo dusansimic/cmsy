@@ -293,6 +293,11 @@ describe("deliveries", () => {
               problem: DeliveryProblem.TLS,
               responseStatus: 0,
             }),
+            delivery(4, {
+              status: DeliveryStatus.FAILED,
+              problem: DeliveryProblem.SECRET,
+              responseStatus: 0,
+            }),
           ],
         }),
       },
@@ -308,6 +313,9 @@ describe("deliveries", () => {
     await expect
       .element(items(screen).nth(2))
       .toMatchTextContent(/Test.*secure connection failed.*Check the certificate/);
+    await expect
+      .element(items(screen).nth(3))
+      .toMatchTextContent(/secret of this webhook cannot be read.*Make a new secret/);
     await expect.element(items(screen).nth(0).getByRole("region")).not.toBeInTheDocument();
     await items(screen).nth(0).getByText("Request body").click();
     await expect

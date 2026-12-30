@@ -48,7 +48,7 @@ services:
   postgres:
     # A new major version of Postgres cannot read the data of an old one. See
     # docs/backup.md before you change the number.
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     logging: *logging
     # pg_dump locks all tables at the same time. With many tenants, the default
